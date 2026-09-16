@@ -8,6 +8,7 @@ export * from './fornecedores';
 export * from './movimentacoes-estoque';
 export * from './formas-pagamento';
 export * from './vendas';
+export * from './vendedores';
 export * from './ordens-servico';
 export * from './contas-receber';
 export * from './contas-pagar';

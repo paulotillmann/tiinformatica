@@ -2,71 +2,25 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { UserCheck, Award, TrendingUp, ChevronRight } from 'lucide-react';
+import { Award, ChevronRight, Users } from 'lucide-react';
 import { brl } from '@/lib/utils/format';
 import { cn } from '@/lib/utils/cn';
-
 import { DashboardSellerRank } from '@/app/actions/dashboard';
-
-interface SellerRank {
-  id: string;
-  name: string;
-  role: string;
-  initials: string;
-  salesTotal: number;
-  salesCount: number;
-  target?: number;
-  commission: number;
-  avatarColor: string;
-}
-
-const DEFAULT_SELLERS: SellerRank[] = [
-  {
-    id: '1',
-    name: 'Otávio Silveira',
-    role: 'Vendedor Sênior / Balcão',
-    initials: 'OS',
-    salesTotal: 218400,
-    salesCount: 76,
-    target: 200000,
-    commission: 6552,
-    avatarColor: 'from-[#00e5ff] via-[#38bdf8] to-[#0284c7]',
-  },
-  {
-    id: '2',
-    name: 'Mariana Duarte',
-    role: 'Executiva Comercial / B2B',
-    initials: 'MD',
-    salesTotal: 134200,
-    salesCount: 44,
-    target: 150000,
-    commission: 4026,
-    avatarColor: 'from-blue-600 to-indigo-500',
-  },
-  {
-    id: '3',
-    name: 'Carlos Eduardo',
-    role: 'Consultor de TI / Suporte',
-    initials: 'CE',
-    salesTotal: 59855,
-    salesCount: 22,
-    target: 80000,
-    commission: 1795,
-    avatarColor: 'from-emerald-600 to-teal-500',
-  },
-];
 
 export interface SalesTeamCardProps {
   sellers?: DashboardSellerRank[];
   periodBadge?: string;
+  masked?: boolean;
 }
 
 export function SalesTeamCard({
-  sellers = DEFAULT_SELLERS,
+  sellers = [],
   periodBadge = 'Desempenho',
+  masked = false,
 }: SalesTeamCardProps) {
-  const activeSellers = sellers && sellers.length > 0 ? sellers : DEFAULT_SELLERS;
-  const maxSales = Math.max(...activeSellers.map((s) => s.salesTotal), 1);
+  const activeSellers = sellers ?? [];
+  const maxSales = Math.max(...activeSellers.map((s) => s.salesTotal), 0);
+  const totalCommission = activeSellers.reduce((acc, s) => acc + s.commission, 0);
 
   return (
     <div className="flex flex-col justify-between rounded-5 border border-border/80 bg-surface p-5 sm:p-6 shadow-1">
@@ -96,79 +50,88 @@ export function SalesTeamCard({
 
       {/* Sellers List */}
       <div className="my-3 space-y-4">
-        {activeSellers.map((seller, idx) => {
-          const isWinner = idx === 0 && seller.salesTotal > 0;
-          const sharePercent = Math.round((seller.salesTotal / maxSales) * 100);
+        {activeSellers.length === 0 ? (
+          <div className="py-8 text-center text-fg-muted text-xs flex flex-col items-center justify-center gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-fg-muted">
+              <Users size={18} />
+            </div>
+            <p>Nenhum vendedor cadastrado ou com movimentação no período.</p>
+          </div>
+        ) : (
+          activeSellers.map((seller, idx) => {
+            const isWinner = idx === 0 && seller.salesTotal > 0;
+            const sharePercent = maxSales > 0 ? Math.round((seller.salesTotal / maxSales) * 100) : 0;
 
-          return (
-            <div key={seller.id} className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative">
-                    <div
-                      className={cn(
-                        'flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr text-white text-xs font-extrabold shadow-sm',
-                        seller.avatarColor,
-                      )}
-                    >
-                      {seller.initials}
-                    </div>
-                    {isWinner && (
-                      <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] text-white shadow-xs">
-                        <Award size={10} />
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-tgph-1 font-bold text-fg-primary truncate">
-                        {seller.name}
-                      </p>
+            return (
+              <div key={seller.id} className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative">
+                      <div
+                        className={cn(
+                          'flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr text-white text-xs font-extrabold shadow-sm',
+                          seller.avatarColor,
+                        )}
+                      >
+                        {seller.initials}
+                      </div>
                       {isWinner && (
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-black text-amber-600 dark:text-amber-400">
-                          Top Vendedor 🏆
+                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] text-white shadow-xs" title="Líder de Vendas">
+                          <Award size={10} />
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-fg-muted">
-                      {seller.salesCount} pedidos • Comissão: {brl(seller.commission, false)}
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-tgph-1 font-bold text-fg-primary truncate">
+                          {seller.name}
+                        </p>
+                        {isWinner && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-black text-amber-600 dark:text-amber-400">
+                            Top Vendedor 🏆
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-fg-muted">
+                        {seller.salesCount} {seller.salesCount === 1 ? 'pedido' : 'pedidos'} • Comissão: {masked ? 'R$ ••••••' : brl(seller.commission, false)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <p className="text-tgph-2 font-bold text-fg-primary tabular-nums">
+                      {masked ? 'R$ ••••••' : brl(seller.salesTotal, false)}
+                    </p>
+                    <p className="text-[11px] text-fg-muted font-medium">
+                      {masked ? '••••••' : `${seller.salesCount} ${seller.salesCount === 1 ? 'venda' : 'vendas'}`}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  <p className="text-tgph-2 font-bold text-fg-primary tabular-nums">
-                    {brl(seller.salesTotal, false)}
-                  </p>
-                  <p className="text-[11px] text-fg-muted font-medium">
-                    {seller.salesCount} vendas
-                  </p>
+                {/* Progress Bar */}
+                <div className="h-1.5 w-full rounded-full bg-brand-200 overflow-hidden">
+                  <div
+                    className={cn(
+                      'h-full rounded-full transition-all duration-500',
+                      isWinner ? 'bg-emerald-500' : 'bg-accent-9',
+                    )}
+                    style={{ width: `${seller.salesTotal > 0 ? Math.min(100, Math.max(sharePercent, 4)) : 0}%` }}
+                  />
                 </div>
               </div>
-
-              {/* Progress Bar */}
-              <div className="h-1.5 w-full rounded-full bg-brand-200 overflow-hidden">
-                <div
-                  className={cn(
-                    'h-full rounded-full transition-all duration-500',
-                    isWinner ? 'bg-emerald-500' : 'bg-accent-9',
-                  )}
-                  style={{ width: `${Math.min(100, Math.max(sharePercent, 4))}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
 
+      {/* Footer */}
       <div className="pt-3 border-t border-border/50 flex items-center justify-between text-[11px] text-fg-muted">
         <span>Comissão total estimada no período:</span>
         <strong className="text-tgph-2 font-bold text-fg-primary">
-          {brl(activeSellers.reduce((acc, s) => acc + s.commission, 0), false)}
+          {masked ? 'R$ ••••••' : brl(totalCommission, false)}
         </strong>
       </div>
     </div>
   );
 }
-

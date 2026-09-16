@@ -31,94 +31,23 @@ interface SaleItem {
   itemsCount?: number;
 }
 
-const DEFAULT_RECENT_SALES: SaleItem[] = [
-  {
-    id: '1',
-    code: '0000000138',
-    clientName: 'CLAYDSON CAMPOS ALMEIDA',
-    clientDoc: '22.252.112/0001-89',
-    date: '2026-08-22',
-    time: '14:32',
-    amount: 26150.0,
-    status: 'Aberto',
-    seller: 'OTÁVIO',
-    itemsCount: 8,
-  },
-  {
-    id: '2',
-    code: '0000000144',
-    clientName: 'CELMINAS LTDA',
-    clientDoc: '04.892.100/0001-44',
-    date: '2026-08-22',
-    time: '15:10',
-    amount: 90.0,
-    status: 'Fechado',
-    seller: 'OTÁVIO',
-    itemsCount: 1,
-  },
-  {
-    id: '3',
-    code: '0000000145',
-    clientName: 'ESTANCIA DO CUPIM CHOPERIA RESTAURANTE LTDA',
-    clientDoc: '15.071.427/0001-32',
-    date: '2026-08-23',
-    time: '10:15',
-    amount: 5480.0,
-    status: 'Faturado',
-    seller: 'MARIANA',
-    itemsCount: 3,
-  },
-  {
-    id: '4',
-    code: '0000000146',
-    clientName: 'UNIMED ARAGUARI COOPERATIVA DE TRABALHO',
-    clientDoc: '00.640.115/0001-01',
-    date: '2026-08-24',
-    time: '11:45',
-    amount: 14000.0,
-    status: 'Faturado',
-    seller: 'OTÁVIO',
-    itemsCount: 5,
-  },
-  {
-    id: '5',
-    code: '0000000147',
-    clientName: 'TGM COMERCIO E SERVICOS LTDA',
-    clientDoc: '00.450.071/0001-11',
-    date: '2026-08-25',
-    time: '16:20',
-    amount: 1550.0,
-    status: 'Fechado',
-    seller: 'CARLOS',
-    itemsCount: 2,
-  },
-  {
-    id: '6',
-    code: '0000000148',
-    clientName: 'SANTA CASA DE MISERICORDIA DE ARAGUARI',
-    clientDoc: '00.680.119/0001-91',
-    date: '2026-08-26',
-    time: '09:05',
-    amount: 5280.0,
-    status: 'Aberto',
-    seller: 'OTÁVIO',
-    itemsCount: 4,
-  },
-];
+
 
 export interface RecentSalesTableProps {
   sales?: DashboardRecentSale[];
   periodBadge?: string;
+  masked?: boolean;
 }
 
 export function RecentSalesTable({
-  sales = DEFAULT_RECENT_SALES,
+  sales,
   periodBadge,
+  masked = false,
 }: RecentSalesTableProps) {
   const [searchTerm, setSearchTerm] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<string>('todos');
 
-  const activeSales = sales && sales.length > 0 ? sales : DEFAULT_RECENT_SALES;
+  const activeSales = sales ?? [];
 
   const filteredSales = activeSales.filter((sale) => {
     const matchesSearch =
@@ -278,7 +207,7 @@ export function RecentSalesTable({
                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
                   <div className="flex items-center justify-end gap-1.5">
                     <span className="font-display text-[9pt] font-extrabold text-fg-primary tabular-nums uppercase">
-                      {brl(sale.amount, false)}
+                      {masked ? 'R$ ••••••' : brl(sale.amount, false)}
                     </span>
                     <Link
                       href={`/pre-venda?id=${sale.code}`}
@@ -303,11 +232,11 @@ export function RecentSalesTable({
 
       {/* Footer */}
       <div className="pt-3 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-fg-muted">
-        <span>Exibindo {filteredSales.length} de 142 vendas registradas no mês</span>
+        <span>Exibindo {filteredSales.length} de {activeSales.length} vendas registradas{periodBadge ? ` — ${periodBadge}` : ''}</span>
         <div className="flex items-center gap-3">
           <span>Total Selecionado:</span>
           <strong className="text-tgph-2 font-bold text-fg-primary">
-            {brl(filteredSales.reduce((acc, s) => acc + s.amount, 0), false)}
+            {masked ? 'R$ ••••••' : brl(filteredSales.reduce((acc, s) => acc + s.amount, 0), false)}
           </strong>
         </div>
       </div>

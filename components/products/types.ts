@@ -66,4 +66,4 @@ export interface ProdutoFormData {
 
 export type ViewMode = 'list' | 'create' | 'edit';
 
-export type FormTab = 'identificacao' | 'fiscal' | 'precos' | 'impostos' | 'estoque' | 'comercial';
+export type FormTab = 'identificacao' | 'estoque' | 'precos' | 'comercial' | 'fiscal' | 'impostos';

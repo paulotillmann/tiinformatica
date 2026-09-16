@@ -1,37 +1,27 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Wallet, TrendingUp } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Wallet } from 'lucide-react';
 import { brl } from '@/lib/utils/format';
 import { cn } from '@/lib/utils/cn';
-
 import { DashboardFlowItem } from '@/app/actions/dashboard';
-
-const DEFAULT_FLOW_DATA: DashboardFlowItem[] = [
-  { period: 'Jan/26', inflow: 305000, outflow: 198000 },
-  { period: 'Fev/26', inflow: 290000, outflow: 185000 },
-  { period: 'Mar/26', inflow: 340000, outflow: 215000 },
-  { period: 'Abr/26', inflow: 365000, outflow: 230000 },
-  { period: 'Mai/26', inflow: 388000, outflow: 242000 },
-  { period: 'Jun/26', inflow: 395000, outflow: 251000 },
-  { period: 'Jul/26', inflow: 402000, outflow: 248000 },
-  { period: 'Ago/26', inflow: 412455, outflow: 258900 },
-];
 
 export interface FinancialFlowChartProps {
   flowData?: DashboardFlowItem[];
   totalInflow?: number;
   totalOutflow?: number;
   netBalance?: number;
+  masked?: boolean;
 }
 
 export function FinancialFlowChart({
-  flowData = DEFAULT_FLOW_DATA,
+  flowData = [],
   totalInflow: propTotalInflow,
   totalOutflow: propTotalOutflow,
   netBalance: propNetBalance,
+  masked = false,
 }: FinancialFlowChartProps) {
-  const activeFlowData = flowData && flowData.length > 0 ? flowData : DEFAULT_FLOW_DATA;
+  const activeFlowData = flowData ?? [];
 
   const totalInflow = propTotalInflow ?? activeFlowData.reduce((acc, d) => acc + d.inflow, 0);
   const totalOutflow = propTotalOutflow ?? activeFlowData.reduce((acc, d) => acc + d.outflow, 0);
@@ -52,12 +42,18 @@ export function FinancialFlowChart({
             <span
               className={cn(
                 'rounded-full px-2 py-0.5 text-[11px] font-bold',
-                isSuperavit
+                totalInflow === 0 && totalOutflow === 0
+                  ? 'bg-brand-200 text-fg-muted'
+                  : isSuperavit
                   ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                   : 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
               )}
             >
-              {isSuperavit ? 'Superavitário' : 'Déficit no Período'}
+              {totalInflow === 0 && totalOutflow === 0
+                ? 'Sem Movimentação'
+                : isSuperavit
+                ? 'Superavitário'
+                : 'Déficit no Período'}
             </span>
           </div>
           <p className="text-tgph-1 text-fg-muted mt-0.5">
@@ -78,48 +74,66 @@ export function FinancialFlowChart({
       </div>
 
       {/* Bar Chart Visualization */}
-      <div
-        className="my-6 grid gap-1.5 sm:gap-2.5 items-end h-52 pt-4"
-        style={{
-          gridTemplateColumns: `repeat(${activeFlowData.length}, minmax(0, 1fr))`,
-        }}
-      >
-        {activeFlowData.map((item, idx) => {
-          const inPercent = Math.max((item.inflow / maxVal) * 100, item.inflow > 0 ? 4 : 0);
-          const outPercent = Math.max((item.outflow / maxVal) * 100, item.outflow > 0 ? 4 : 0);
-          const monthBalance = item.inflow - item.outflow;
+      {activeFlowData.length === 0 ? (
+        <div className="my-10 flex flex-col items-center justify-center text-center p-6 text-fg-muted">
+          <div className="rounded-full bg-brand-100 p-3 mb-2 text-fg-muted">
+            <Wallet size={24} />
+          </div>
+          <p className="text-sm font-semibold text-fg-primary">Nenhum lançamento financeiro registrado no ano</p>
+          <p className="text-xs text-fg-muted mt-1 max-w-[260px]">
+            O fluxo de caixa exibirá entradas e saídas mensais com base nos títulos a pagar e a receber.
+          </p>
+        </div>
+      ) : (
+        <div
+          className="my-6 grid gap-1.5 sm:gap-2.5 items-end h-52 pt-4"
+          style={{
+            gridTemplateColumns: `repeat(${activeFlowData.length}, minmax(0, 1fr))`,
+          }}
+        >
+          {activeFlowData.map((item, idx) => {
+            const inPercent = item.inflow > 0 ? Math.max((item.inflow / maxVal) * 100, 4) : 0;
+            const outPercent = item.outflow > 0 ? Math.max((item.outflow / maxVal) * 100, 4) : 0;
+            const monthBalance = item.inflow - item.outflow;
 
-          return (
-            <div key={idx} className="group flex flex-col items-center h-full justify-end">
-              {/* Tooltip on group hover */}
-              <div className="opacity-0 group-hover:opacity-100 transition-opacity mb-2 text-center text-[10px] font-bold text-fg-muted whitespace-nowrap">
-                Saldo: {monthBalance >= 0 ? `+${brl(monthBalance, false)}` : `-${brl(Math.abs(monthBalance), false)}`}
+            return (
+              <div key={idx} className="group flex flex-col items-center h-full justify-end">
+                {/* Tooltip on group hover */}
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity mb-2 text-center text-[10px] font-bold text-fg-muted whitespace-nowrap">
+                  Saldo: {monthBalance >= 0 ? `+${brl(monthBalance, false)}` : `-${brl(Math.abs(monthBalance), false)}`}
+                </div>
+
+                {/* Bars side-by-side */}
+                <div className="flex items-end gap-1 sm:gap-1.5 w-full max-w-[38px] sm:max-w-[44px] h-38">
+                  {/* Inflow Bar */}
+                  <div
+                    className={cn(
+                      'flex-1 rounded-t-2 transition-all duration-300 group-hover:brightness-110 group-hover:scale-y-[1.02] origin-bottom shadow-xs relative cursor-pointer',
+                      item.inflow > 0 ? 'bg-emerald-500/90' : 'bg-brand-200/40'
+                    )}
+                    style={{ height: `${Math.max(inPercent, 2)}%` }}
+                    title={`Entradas: ${brl(item.inflow, false)}`}
+                  />
+                  {/* Outflow Bar */}
+                  <div
+                    className={cn(
+                      'flex-1 rounded-t-2 transition-all duration-300 group-hover:brightness-110 group-hover:scale-y-[1.02] origin-bottom shadow-xs cursor-pointer',
+                      item.outflow > 0 ? 'bg-rose-500/80' : 'bg-brand-200/40'
+                    )}
+                    style={{ height: `${Math.max(outPercent, 2)}%` }}
+                    title={`Saídas: ${brl(item.outflow, false)}`}
+                  />
+                </div>
+
+                {/* X Label */}
+                <span className="mt-2 text-[10px] sm:text-[11px] font-semibold text-fg-muted group-hover:text-fg-primary whitespace-nowrap">
+                  {item.period}
+                </span>
               </div>
-
-              {/* Bars side-by-side */}
-              <div className="flex items-end gap-1 sm:gap-1.5 w-full max-w-[38px] sm:max-w-[44px] h-38">
-                {/* Inflow Bar */}
-                <div
-                  className="flex-1 rounded-t-2 bg-emerald-500/90 transition-all duration-300 group-hover:brightness-110 group-hover:scale-y-[1.02] origin-bottom shadow-xs relative cursor-pointer"
-                  style={{ height: `${inPercent}%` }}
-                  title={`Entradas: ${brl(item.inflow, false)}`}
-                />
-                {/* Outflow Bar */}
-                <div
-                  className="flex-1 rounded-t-2 bg-rose-500/80 transition-all duration-300 group-hover:brightness-110 group-hover:scale-y-[1.02] origin-bottom shadow-xs cursor-pointer"
-                  style={{ height: `${outPercent}%` }}
-                  title={`Saídas: ${brl(item.outflow, false)}`}
-                />
-              </div>
-
-              {/* X Label */}
-              <span className="mt-2 text-[10px] sm:text-[11px] font-semibold text-fg-muted group-hover:text-fg-primary whitespace-nowrap">
-                {item.period}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Financial Summary Footer */}
       <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border/50">
@@ -129,7 +143,7 @@ export function FinancialFlowChart({
             <span>Total Recebido</span>
           </div>
           <p className="text-tgph-2 sm:text-tgph-3 font-bold text-fg-primary mt-1 tabular-nums">
-            {brl(totalInflow, false)}
+            {masked ? 'R$ ••••••' : brl(totalInflow, false)}
           </p>
         </div>
 
@@ -139,7 +153,7 @@ export function FinancialFlowChart({
             <span>Total Pago</span>
           </div>
           <p className="text-tgph-2 sm:text-tgph-3 font-bold text-fg-primary mt-1 tabular-nums">
-            {brl(totalOutflow, false)}
+            {masked ? 'R$ ••••••' : brl(totalOutflow, false)}
           </p>
         </div>
 
@@ -151,14 +165,17 @@ export function FinancialFlowChart({
           <p
             className={cn(
               'text-tgph-2 sm:text-tgph-3 font-bold mt-1 tabular-nums',
-              isSuperavit ? 'text-accent-9' : 'text-rose-600 dark:text-rose-400',
+              netBalance >= 0 ? 'text-accent-9' : 'text-rose-600 dark:text-rose-400',
             )}
           >
-            {isSuperavit ? `+${brl(netBalance, false)}` : `-${brl(Math.abs(netBalance), false)}`}
+            {masked
+              ? 'R$ ••••••'
+              : netBalance >= 0
+              ? `+${brl(netBalance, false)}`
+              : `-${brl(Math.abs(netBalance), false)}`}
           </p>
         </div>
       </div>
     </div>
   );
 }
-

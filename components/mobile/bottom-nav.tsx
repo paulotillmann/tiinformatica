@@ -3,7 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, ClipboardList, CalendarDays, LogOut, Loader2 } from 'lucide-react';
+import {
+  LayoutDashboard,
+  ClipboardList,
+  ShoppingBag,
+  Users,
+  CalendarDays,
+  LogOut,
+  Loader2,
+} from 'lucide-react';
 import { signOut } from '@/lib/auth/client';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/cn';
@@ -41,6 +49,18 @@ export function BottomNav({ osCount }: BottomNavProps) {
       isActive: pathname === '/mobile/dashboard' || pathname === '/mobile',
     },
     {
+      href: '/mobile/clientes',
+      label: 'Clientes',
+      icon: Users,
+      isActive: pathname.startsWith('/mobile/clientes'),
+    },
+    {
+      href: '/mobile/vendas',
+      label: 'Vendas',
+      icon: ShoppingBag,
+      isActive: pathname.startsWith('/mobile/vendas'),
+    },
+    {
       href: '/mobile/crm',
       label: 'OS & CRM',
       icon: ClipboardList,
@@ -57,7 +77,7 @@ export function BottomNav({ osCount }: BottomNavProps) {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0a0f1d]/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-sky-500/20 pb-[max(env(safe-area-inset-bottom),8px)] shadow-[0_-4px_25px_rgba(0,0,0,0.06)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.6)] transition-colors">
-      <div className="max-w-md mx-auto flex items-center justify-around px-3 py-2">
+      <div className="max-w-md mx-auto flex items-center justify-between px-1.5 py-1.5">
         {navItems.map((item) => {
           const Icon = item.icon;
 
@@ -66,7 +86,7 @@ export function BottomNav({ osCount }: BottomNavProps) {
               key={item.href}
               href={item.href}
               className={cn(
-                'relative flex flex-col items-center justify-center min-w-[68px] py-1.5 px-3 rounded-2xl transition-all duration-200 active:scale-95 select-none focus:outline-none',
+                'relative flex flex-col items-center justify-center min-w-[48px] py-1 px-1 rounded-2xl transition-all duration-200 active:scale-95 select-none focus:outline-none',
                 item.isActive
                   ? 'bg-sky-500/10 text-sky-600 dark:bg-[#00e5ff]/10 dark:text-[#00e5ff] border border-sky-500/20 dark:border-[#00e5ff]/25 shadow-sm dark:shadow-[0_0_15px_rgba(0,229,255,0.15)]'
                   : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-slate-100/60 dark:hover:bg-white/5 border border-transparent'
@@ -75,7 +95,7 @@ export function BottomNav({ osCount }: BottomNavProps) {
               <div className="relative">
                 <Icon
                   className={cn(
-                    'h-5 w-5 transition-all duration-200',
+                    'h-4.5 w-4.5 transition-all duration-200',
                     item.isActive && 'scale-110 drop-shadow-[0_0_8px_rgba(2,132,199,0.3)] dark:drop-shadow-[0_0_10px_rgba(0,229,255,0.7)] text-sky-600 dark:text-[#00e5ff]'
                   )}
                 />
@@ -87,14 +107,14 @@ export function BottomNav({ osCount }: BottomNavProps) {
               </div>
               <span
                 className={cn(
-                  'text-[10px] mt-1 tracking-tight transition-colors duration-200',
+                  'text-[9.5px] mt-1 tracking-tight transition-colors duration-200',
                   item.isActive ? 'font-bold text-sky-600 dark:text-[#00e5ff]' : 'font-medium text-slate-500 dark:text-zinc-400'
                 )}
               >
                 {item.label}
               </span>
               {item.isActive && (
-                <div className="absolute -bottom-1 h-0.5 w-6 rounded-full bg-sky-600 dark:bg-[#00e5ff] shadow-sm dark:shadow-[0_0_8px_#00e5ff]" />
+                <div className="absolute -bottom-1 h-0.5 w-5 rounded-full bg-sky-600 dark:bg-[#00e5ff] shadow-sm dark:shadow-[0_0_8px_#00e5ff]" />
               )}
             </Link>
           );
@@ -104,14 +124,14 @@ export function BottomNav({ osCount }: BottomNavProps) {
         <button
           onClick={handleLogout}
           disabled={loggingOut}
-          className="relative flex flex-col items-center justify-center min-w-[68px] py-1.5 px-3 rounded-2xl text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 border border-transparent active:scale-95 transition-all select-none focus:outline-none cursor-pointer disabled:opacity-50"
+          className="relative flex flex-col items-center justify-center min-w-[48px] py-1 px-1 rounded-2xl text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 border border-transparent active:scale-95 transition-all select-none focus:outline-none cursor-pointer disabled:opacity-50"
         >
           {loggingOut ? (
-            <Loader2 className="h-5 w-5 animate-spin text-rose-500 dark:text-rose-400" />
+            <Loader2 className="h-4.5 w-4.5 animate-spin text-rose-500 dark:text-rose-400" />
           ) : (
-            <LogOut className="h-5 w-5 hover:rotate-12 transition-transform" />
+            <LogOut className="h-4.5 w-4.5 hover:rotate-12 transition-transform" />
           )}
-          <span className="text-[10px] mt-1 font-medium tracking-tight hover:text-rose-600 dark:hover:text-rose-400">
+          <span className="text-[9.5px] mt-1 font-medium tracking-tight hover:text-rose-600 dark:hover:text-rose-400">
             Sair
           </span>
         </button>

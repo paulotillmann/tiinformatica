@@ -23,8 +23,10 @@ import {
   DashboardPreset,
   DashboardDataResult,
 } from '@/app/actions/dashboard';
+import { useDashboardPreferences } from '@/lib/hooks/use-dashboard-preferences';
 
 export default function DashboardPage() {
+  const { hideValues, toggleHideValues } = useDashboardPreferences();
   const now = new Date();
   const [selectedYear, setSelectedYear] = React.useState<number>(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = React.useState<number | null>(now.getMonth());
@@ -97,6 +99,8 @@ export default function DashboardPage() {
         onSelectMonth={handleSelectMonth}
         onRefresh={() => fetchDashboardData(true)}
         isRefreshing={isRefreshing || isLoading}
+        hideValues={hideValues}
+        onToggleHideValues={toggleHideValues}
       />
 
       {/* 2. KPI Cards Grid (4 Core Business Metrics) */}
@@ -105,6 +109,7 @@ export default function DashboardPage() {
         <KpiCard
           title="Faturamento Bruto"
           value={brl(kpis?.revenue.value ?? 0, false)}
+          masked={hideValues}
           icon={DollarSign}
           variant="accent"
           trend={{
@@ -120,6 +125,7 @@ export default function DashboardPage() {
           title="Total de Vendas"
           value={(kpis?.orders.value ?? 0).toLocaleString('pt-BR')}
           suffix="vendas"
+          masked={hideValues}
           icon={ShoppingCart}
           variant="info"
           trend={{
@@ -134,6 +140,7 @@ export default function DashboardPage() {
         <KpiCard
           title="Contas a Receber"
           value={brl(kpis?.receivable.value ?? 0, false)}
+          masked={hideValues}
           icon={ArrowDownCircle}
           variant="success"
           trend={{
@@ -148,6 +155,7 @@ export default function DashboardPage() {
         <KpiCard
           title="Contas a Pagar"
           value={brl(kpis?.payable.value ?? 0, false)}
+          masked={hideValues}
           icon={ArrowUpCircle}
           variant="warning"
           trend={{
@@ -171,6 +179,7 @@ export default function DashboardPage() {
             topDayRevenue={dashboardData?.salesEvolution.topDayRevenue}
             topDayDate={dashboardData?.salesEvolution.topDayDate}
             dailyAvgRevenue={dashboardData?.salesEvolution.dailyAvgRevenue}
+            masked={hideValues}
           />
         </div>
         <div className="lg:col-span-2">
@@ -189,10 +198,12 @@ export default function DashboardPage() {
           totalInflow={dashboardData?.financialFlow.totalInflow}
           totalOutflow={dashboardData?.financialFlow.totalOutflow}
           netBalance={dashboardData?.financialFlow.netBalance}
+          masked={hideValues}
         />
         <TopProductsCard
           products={dashboardData?.topProducts}
           periodBadge={dashboardData?.periodBadge}
+          masked={hideValues}
         />
       </div>
 
@@ -202,14 +213,16 @@ export default function DashboardPage() {
           <RecentSalesTable
             sales={dashboardData?.recentSales}
             periodBadge={dashboardData?.periodBadge}
+            masked={hideValues}
           />
         </div>
         <div className="lg:col-span-1 space-y-4">
-          <CriticalAlertsCard alerts={dashboardData?.criticalAlerts} />
           <SalesTeamCard
             sellers={dashboardData?.salesTeam}
             periodBadge={dashboardData?.periodBadge}
+            masked={hideValues}
           />
+          <CriticalAlertsCard alerts={dashboardData?.criticalAlerts} />
         </div>
       </div>
     </div>

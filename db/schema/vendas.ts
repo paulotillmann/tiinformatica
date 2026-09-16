@@ -12,6 +12,7 @@ import {
 import { clientes } from './clientes';
 import { produtos } from './produtos';
 import { formasPagamento } from './formas-pagamento';
+import { vendedores } from './vendedores';
 import { users } from './auth';
 
 // ── Enums ────────────────────────────────────────────────────────────────────
@@ -43,9 +44,9 @@ export const vendas = pgTable('vendas', {
     .references(() => clientes.id, { onDelete: 'restrict' }),
   clienteNome: text('cliente_nome'), // Snapshot do nome para performance em listagens
 
-  // Vendedor (vinculado ao usuário do sistema)
-  vendedorId: text('vendedor_id')
-    .references(() => users.id, { onDelete: 'set null' }),
+  // Vendedor (vinculado ao cadastro de vendedores)
+  vendedorId: uuid('vendedor_id')
+    .references(() => vendedores.id, { onDelete: 'set null' }),
   vendedorNome: text('vendedor_nome'),
 
   // Datas

@@ -60,8 +60,8 @@ export function PermissionsProvider({ children }: { children: React.ReactNode })
 
       const target = route.toLowerCase().trim();
 
-      // Dashboard é sempre liberado para usuários autenticados
-      if (target === '/dashboard' || target === '/') {
+      // Dashboard, raiz e rotas mobile são liberadas para usuários autenticados
+      if (target === '/dashboard' || target === '/' || target.startsWith('/mobile')) {
         return true;
       }
 

@@ -10,6 +10,7 @@ interface KpiCardProps {
   suffix?: string;
   subtitle?: string;
   icon: LucideIcon;
+  masked?: boolean;
   trend?: {
     value: number; // ex: 18.4
     direction: 'up' | 'down' | 'neutral';
@@ -30,6 +31,7 @@ export function KpiCard({
   suffix,
   subtitle,
   icon: Icon,
+  masked = false,
   trend,
   sparkline,
   variant = 'default',
@@ -74,6 +76,18 @@ export function KpiCard({
     info: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
   }[variant];
 
+  // Máscara com símbolos quando a opção de ocultar estiver ativa
+  const displayValue = masked
+    ? value.includes('R$')
+      ? 'R$ ••••••'
+      : '••••••'
+    : value;
+
+  const displayTrendLabel =
+    masked && trend?.label
+      ? trend.label.replace(/R\$\s*[\d.,]+/g, 'R$ ••••••')
+      : trend?.label;
+
   return (
     <div
       className={cn(
@@ -109,12 +123,13 @@ export function KpiCard({
         <div className="mt-1 flex items-baseline gap-1.5 flex-wrap min-w-0 overflow-hidden">
           <span
             className={cn(
-              'font-display text-tgph-6 sm:text-tgph-7 font-extrabold tracking-tight tabular-nums whitespace-nowrap truncate leading-none',
-              isAccent ? 'text-white' : 'text-fg-primary'
+              'font-display text-tgph-6 sm:text-tgph-7 font-extrabold tracking-tight tabular-nums whitespace-nowrap truncate leading-none select-none',
+              isAccent ? 'text-white' : 'text-fg-primary',
+              masked && 'tracking-widest font-mono text-tgph-5'
             )}
-            title={value}
+            title={masked ? 'Valor oculto por privacidade' : value}
           >
-            {value}
+            {displayValue}
           </span>
           {suffix && (
             <span
@@ -183,16 +198,16 @@ export function KpiCard({
                   'text-[11px] truncate leading-tight mt-0.5',
                   isAccent ? 'text-slate-400' : 'text-fg-muted'
                 )}
-                title={trend.label}
+                title={displayTrendLabel}
               >
-                {trend.label}
+                {displayTrendLabel}
               </p>
             </div>
           )}
 
           {/* Inline Mini Sparkline */}
           {hasSparkline && (
-            <div className="w-18 sm:w-22 h-7.5 shrink-0">
+            <div className={cn("w-18 sm:w-22 h-7.5 shrink-0 transition-opacity", masked && "opacity-40")}>
               <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible">
                 <defs>
                   <linearGradient id={`grad-${title.replace(/\s+/g, '')}`} x1="0" y1="0" x2="0" y2="1">
@@ -218,7 +233,7 @@ export function KpiCard({
         </div>
       )}
 
-      {/* Optional Progress Bar (ex: Meta de vendas) */}
+      {/* Optional Progress Bar */}
       {progress && (
         <div
           className={cn(
@@ -239,7 +254,7 @@ export function KpiCard({
                 isAccent ? 'text-white' : 'text-fg-primary'
               )}
             >
-              {Math.round((progress.current / progress.target) * 100)}%
+              {masked ? '•••%' : `${Math.round((progress.current / progress.target) * 100)}%`}
             </span>
           </div>
           <div

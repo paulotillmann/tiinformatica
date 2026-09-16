@@ -7,56 +7,60 @@ import {
   Search,
   Filter,
   Download,
-  Award,
-  TrendingUp,
-  Percent,
   CheckCircle2,
+  XCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { brl } from '@/lib/utils/format';
+import {
+  getVendedoresAction,
+  type VendedorListItem,
+  type VendedorMetrics,
+} from '@/app/actions/vendedores';
 
 export default function RepresentantesPage() {
   const [search, setSearch] = React.useState('');
+  const [vendedores, setVendedores] = React.useState<VendedorListItem[]>([]);
+  const [metrics, setMetrics] = React.useState<VendedorMetrics>({
+    total: 0,
+    ativos: 0,
+    inativos: 0,
+    totalVendasMes: 0,
+    totalComissoesMes: 0,
+  });
+  const [isLoading, setIsLoading] = React.useState(true);
 
-  const REPS_SAMPLE = [
-    {
-      id: '1',
-      name: 'Marcos Vinícius Prado',
-      region: 'Porto Alegre & Região Metropolitana',
-      commission: '4.5%',
-      salesMonth: 'R$ 142.500,00',
-      target: 'R$ 120.000,00',
-      achievement: '118.7%',
-      status: 'Ativo',
-    },
-    {
-      id: '2',
-      name: 'Juliana Beatriz Santos',
-      region: 'Serra Gaúcha & Caxias do Sul',
-      commission: '5.0%',
-      salesMonth: 'R$ 98.200,00',
-      target: 'R$ 100.000,00',
-      achievement: '98.2%',
-      status: 'Ativo',
-    },
-    {
-      id: '3',
-      name: 'Lucas Antunes Silveira',
-      region: 'Pelotas & Sul do Estado',
-      commission: '4.0%',
-      salesMonth: 'R$ 84.600,00',
-      target: 'R$ 80.000,00',
-      achievement: '105.7%',
-      status: 'Ativo',
-    },
-  ];
+  const fetchData = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await getVendedoresAction();
+      if (res.success) {
+        setVendedores(res.data);
+        setMetrics(res.metrics);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar representantes:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const filteredReps = REPS_SAMPLE.filter(
-    (r) =>
-      r.name.toLowerCase().includes(search.toLowerCase()) ||
-      r.region.toLowerCase().includes(search.toLowerCase()),
-  );
+  React.useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const filteredReps = vendedores.filter((r) => {
+    const term = search.toLowerCase();
+    return (
+      r.nome.toLowerCase().includes(term) ||
+      (r.apelido && r.apelido.toLowerCase().includes(term)) ||
+      (r.email && r.email.toLowerCase().includes(term)) ||
+      (r.telefone && r.telefone.includes(term))
+    );
+  });
 
   return (
     <div className="space-y-4 sm:space-y-4.5 animate-in fade-in duration-300">
@@ -72,10 +76,22 @@ export default function RepresentantesPage() {
           { label: 'Representantes' },
         ]}
         actions={
-          <Button className="gap-2">
-            <Plus size={16} />
-            <span>Novo Representante</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchData}
+              disabled={isLoading}
+              className="gap-1.5 text-xs"
+            >
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              <span>Atualizar</span>
+            </Button>
+            <Button className="gap-2 text-xs">
+              <Plus size={16} />
+              <span>Novo Representante</span>
+            </Button>
+          </div>
         }
       />
 
@@ -84,25 +100,33 @@ export default function RepresentantesPage() {
         <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
           <span className="text-tgph-1 text-fg-muted font-medium">Equipe Comercial</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">14 Vendedores</span>
+            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+              {metrics.total} {metrics.total === 1 ? 'Vendedor' : 'Vendedores'}
+            </span>
             <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-              Ativos em campo
+              {metrics.ativos} {metrics.ativos === 1 ? 'ativo' : 'ativos'}
             </span>
           </div>
         </div>
+
         <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
           <span className="text-tgph-1 text-fg-muted font-medium">Faturamento da Equipe (Mês)</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">R$ 518.300</span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-              106.8% da Meta
+            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+              {brl(metrics.totalVendasMes, false)}
+            </span>
+            <span className="text-[11px] font-semibold text-accent-9 bg-accent-9/10 px-2 py-0.5 rounded-full">
+              Mês atual
             </span>
           </div>
         </div>
+
         <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Total Comissões a Pagar</span>
+          <span className="text-tgph-1 text-fg-muted font-medium">Total Comissões Provisionadas</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-accent-9">R$ 23.323,50</span>
+            <span className="font-display text-tgph-6 font-bold text-accent-9">
+              {brl(metrics.totalComissoesMes, false)}
+            </span>
             <span className="text-[11px] font-semibold text-fg-muted">base de comissionamento</span>
           </div>
         </div>
@@ -113,7 +137,7 @@ export default function RepresentantesPage() {
         <div className="relative w-full sm:w-80">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
           <Input
-            placeholder="Buscar por nome ou região..."
+            placeholder="Buscar por nome, apelido, email..."
             className="pl-9 h-9 text-xs"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -121,12 +145,8 @@ export default function RepresentantesPage() {
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
           <Button variant="outline" size="sm" className="gap-1.5 text-xs text-fg-secondary">
-            <Filter size={14} />
-            <span>Regiões</span>
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs text-fg-secondary">
             <Download size={14} />
-            <span>Relatório de Comissões</span>
+            <span>Relatório</span>
           </Button>
         </div>
       </div>
@@ -137,41 +157,90 @@ export default function RepresentantesPage() {
           <table className="w-full text-left text-[9pt] uppercase">
             <thead className="bg-brand-100/60 border-b border-border text-fg-muted font-bold uppercase tracking-wider text-[9pt]">
               <tr>
-                <th className="px-5 py-3">Representante Comercial</th>
-                <th className="px-4 py-3">Região de Atuação</th>
+                <th className="px-5 py-3">Código / Nome</th>
+                <th className="px-4 py-3">Contato</th>
                 <th className="px-4 py-3 text-center">Taxa Comissão</th>
                 <th className="px-4 py-3 text-right">Vendas do Mês</th>
-                <th className="px-4 py-3 text-right">Meta Estabelecida</th>
-                <th className="px-4 py-3 text-center">Atingimento</th>
+                <th className="px-4 py-3 text-right">Comissão Estimada</th>
                 <th className="px-4 py-3 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filteredReps.map((r) => (
-                <tr key={r.id} className="hover:bg-brand-100/40 transition-colors">
-                  <td className="px-5 py-3 font-medium text-fg-primary">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-6.5 w-6.5 items-center justify-center rounded-2 bg-brand-200 text-fg-secondary shrink-0">
-                        <UserCog size={13} />
-                      </div>
-                      <span className="font-bold text-fg-primary text-[9pt] uppercase tracking-tight">{r.name}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-fg-secondary text-[9pt] uppercase">{r.region}</td>
-                  <td className="px-4 py-3 text-center font-bold text-accent-9 text-[9pt] uppercase">{r.commission}</td>
-                  <td className="px-4 py-3 text-right font-bold text-fg-primary text-[9pt] uppercase">{r.salesMonth}</td>
-                  <td className="px-4 py-3 text-right text-fg-muted text-[9pt] uppercase">{r.target}</td>
-                  <td className="px-4 py-3 text-center font-bold text-emerald-600 dark:text-emerald-400 text-[9pt] uppercase">
-                    {r.achievement}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 size={11} />
-                      {r.status}
-                    </span>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-fg-muted text-xs normal-case">
+                    Carregando representantes comerciais...
                   </td>
                 </tr>
-              ))}
+              ) : filteredReps.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-fg-muted text-xs normal-case">
+                    Nenhum representante comercial encontrado.
+                  </td>
+                </tr>
+              ) : (
+                filteredReps.map((r) => {
+                  const comissaoPct = parseFloat(r.comissaoPercentual || '0');
+
+                  return (
+                    <tr key={r.id} className="hover:bg-brand-100/40 transition-colors">
+                      <td className="px-5 py-3 font-medium text-fg-primary">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-brand-200 text-fg-secondary shrink-0 font-bold text-xs">
+                            {r.nome.slice(0, 2).toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-accent-9">
+                                #{String(r.codigo).padStart(3, '0')}
+                              </span>
+                              <span className="font-bold text-fg-primary text-[9pt] uppercase tracking-tight">
+                                {r.nome}
+                              </span>
+                            </div>
+                            {r.apelido && (
+                              <p className="text-[10px] text-fg-muted normal-case font-medium">
+                                Conhecido como: {r.apelido}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-fg-secondary text-[9pt] normal-case">
+                        <div>{r.email || '—'}</div>
+                        {r.telefone && (
+                          <div className="text-[10px] text-fg-muted">{r.telefone}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-center font-bold text-accent-9 text-[9pt]">
+                        {comissaoPct > 0 ? `${comissaoPct.toFixed(1)}%` : '3.0% (Padrão)'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-bold text-fg-primary text-[9pt]">
+                        {brl(r.salesMonth, false)}
+                        <span className="block text-[10px] text-fg-muted font-normal normal-case">
+                          {r.salesCount} {r.salesCount === 1 ? 'pedido' : 'pedidos'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400 text-[9pt]">
+                        {brl(r.commissionMonth, false)}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        {r.ativo ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 size={11} />
+                            Ativo
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-brand-200 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-fg-muted">
+                            <XCircle size={11} />
+                            Inativo
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

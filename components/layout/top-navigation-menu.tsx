@@ -30,6 +30,8 @@ import {
   AlertTriangle,
   Moon,
   Sun,
+  Eye,
+  EyeOff,
   Settings,
   LogOut,
 } from 'lucide-react';
@@ -43,6 +45,7 @@ import {
 } from '@/components/ui/navigation-menu';
 import { useTheme } from '@/components/providers/theme-provider';
 import { usePermissions } from '@/components/providers/permissions-provider';
+import { useDashboardPreferences } from '@/lib/hooks/use-dashboard-preferences';
 import { useSession, signOut } from '@/lib/auth/client';
 import { cn } from '@/lib/utils/cn';
 
@@ -142,6 +145,7 @@ function NavItemCard({
 export function TopNavigationMenu() {
   const pathname = usePathname();
   const { theme, toggle } = useTheme();
+  const { hideValues, toggleHideValues } = useDashboardPreferences();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notificationsOpen, setNotificationsOpen] = React.useState(false);
 
@@ -226,7 +230,7 @@ export function TopNavigationMenu() {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-surface/95 backdrop-blur-md transition-colors">
       <div className="mx-auto flex h-16 w-full items-center justify-between px-[3%]">
-        
+
         {/* Brand & Main Navigation (Desktop) */}
         <div className="flex items-center gap-6 lg:gap-8">
           {/* Logo Oficial com Glow Neon */}
@@ -264,7 +268,7 @@ export function TopNavigationMenu() {
           <nav className="hidden lg:flex items-center">
             <NavigationMenu>
               <NavigationMenuList className="gap-1">
-                
+
                 {/* 1. Dashboard */}
                 {showDashboard && (
                   <NavigationMenuItem>
@@ -503,9 +507,33 @@ export function TopNavigationMenu() {
           </nav>
         </div>
 
-        {/* Right Section: Modo Escuro, Notificações, Configurações, Perfil, Sair */}
+        {/* Right Section: Modo Privacidade/Valores, Modo Escuro, Notificações, Configurações, Perfil, Sair */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          
+
+          {/* 0. Alternar Exibição / Ocultação de Valores dos Indicadores */}
+          <button
+            type="button"
+            onClick={toggleHideValues}
+            className={cn(
+              'flex h-9 w-9 items-center justify-center rounded-3 transition-colors focus-visible:ring-2 focus-visible:ring-accent-9 cursor-pointer',
+              hideValues
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25'
+                : 'text-fg-secondary hover:bg-brand-100 hover:text-fg-primary',
+            )}
+            title={
+              hideValues
+                ? 'Exibir valores reais dos indicadores'
+                : 'Ocultar valores dos indicadores (Modo Privacidade ativo)'
+            }
+            aria-label="Alternar valores dos indicadores"
+          >
+            {hideValues ? (
+              <EyeOff size={18} />
+            ) : (
+              <Eye size={18} />
+            )}
+          </button>
+
           {/* 1. Modo Escuro / Claro */}
           <button
             type="button"

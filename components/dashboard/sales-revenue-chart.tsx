@@ -2,37 +2,12 @@
 
 import * as React from 'react';
 import {
-  TrendingUp,
-  Calendar,
   DollarSign,
   ShoppingCart,
-  Sparkles,
-  Info,
 } from 'lucide-react';
 import { brl } from '@/lib/utils/format';
 import { cn } from '@/lib/utils/cn';
-
 import { DashboardSalesPoint } from '@/app/actions/dashboard';
-
-interface DataPoint {
-  date: string;
-  revenue: number;
-  orders: number;
-}
-
-const DEFAULT_MOCK_DATA: DataPoint[] = [
-  { date: '01/08', revenue: 9800, orders: 4 },
-  { date: '04/08', revenue: 14200, orders: 6 },
-  { date: '07/08', revenue: 18500, orders: 7 },
-  { date: '10/08', revenue: 22100, orders: 9 },
-  { date: '13/08', revenue: 16400, orders: 6 },
-  { date: '16/08', revenue: 28900, orders: 12 },
-  { date: '19/08', revenue: 31200, orders: 14 },
-  { date: '22/08', revenue: 26150, orders: 11 },
-  { date: '25/08', revenue: 34800, orders: 15 },
-  { date: '28/08', revenue: 41200, orders: 18 },
-  { date: '31/08', revenue: 48900, orders: 20 },
-];
 
 export interface SalesRevenueChartProps {
   periodBadge?: string;
@@ -43,29 +18,31 @@ export interface SalesRevenueChartProps {
   topDayRevenue?: number;
   topDayDate?: string;
   dailyAvgRevenue?: number;
+  masked?: boolean;
 }
 
 export function SalesRevenueChart({
-  periodBadge = 'Agosto/2026',
-  dataPoints = DEFAULT_MOCK_DATA,
+  periodBadge = 'Desempenho',
+  dataPoints = [],
   totalRevenue: propTotalRevenue,
   totalOrders: propTotalOrders,
   avgTicket: propAvgTicket,
   topDayRevenue: propTopDayRevenue,
-  topDayDate: propTopDayDate = '31/08',
+  topDayDate: propTopDayDate = '-',
   dailyAvgRevenue: propDailyAvgRevenue,
+  masked = false,
 }: SalesRevenueChartProps) {
   const [metric, setMetric] = React.useState<'revenue' | 'orders'>('revenue');
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
 
   const activeData = React.useMemo(() => {
-    if (!dataPoints) return [];
+    if (!dataPoints || dataPoints.length === 0) return [];
     return dataPoints.filter((d) => d.revenue > 0 || d.orders > 0);
   }, [dataPoints]);
 
   const hasData = activeData.length > 0;
   const values = hasData ? activeData.map((d) => (metric === 'revenue' ? d.revenue : d.orders)) : [0];
-  const maxVal = Math.max(...values, 10) * 1.04;
+  const maxVal = Math.max(...values, 10) * 1.05;
   const minVal = 0;
   const range = maxVal - minVal || 1;
 
@@ -147,11 +124,11 @@ export function SalesRevenueChart({
         </div>
       </div>
 
-      {/* SVG Interactive Chart (Expanded to fill full frame) */}
+      {/* SVG Interactive Chart */}
       <div className="relative mt-4 sm:mt-5 w-full flex-1 flex flex-col justify-end min-h-[220px] overflow-hidden">
         {!hasData ? (
           <div className="flex flex-col items-center justify-center h-64 text-center p-6 text-fg-muted">
-            <div className="rounded-full bg-brand-100 p-3 mb-2 text-fg-muted/60">
+            <div className="rounded-full bg-brand-100 p-3 mb-2 text-fg-muted">
               <ShoppingCart size={24} />
             </div>
             <p className="text-sm font-semibold text-fg-primary">Nenhuma venda registrada no período</p>
@@ -297,32 +274,31 @@ export function SalesRevenueChart({
       <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-border/50">
         <div>
           <p className="text-[11px] text-fg-muted font-medium">Total Período</p>
-          <p className="text-tgph-3 font-bold text-fg-primary mt-0.5">
-            {brl(totalRevenue, false)}
+          <p className="text-tgph-3 font-bold text-fg-primary mt-0.5 tabular-nums">
+            {masked ? 'R$ ••••••' : brl(totalRevenue, false)}
           </p>
         </div>
         <div>
           <p className="text-[11px] text-fg-muted font-medium">Ticket Médio</p>
-          <p className="text-tgph-3 font-bold text-fg-primary mt-0.5">
-            {brl(avgTicket, false)}
+          <p className="text-tgph-3 font-bold text-fg-primary mt-0.5 tabular-nums">
+            {masked ? 'R$ ••••••' : brl(avgTicket, false)}
           </p>
         </div>
         <div>
           <p className="text-[11px] text-fg-muted font-medium">Maior Dia de Vendas</p>
-          <p className="text-tgph-3 font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-            {brl(topDayRevenue, false)}{' '}
-            {topDayRevenue > 0 && <span className="text-[10px] text-fg-muted font-normal">({topDayDate})</span>}
+          <p className="text-tgph-3 font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
+            {masked ? 'R$ ••••••' : brl(topDayRevenue, false)}{' '}
+            {!masked && topDayRevenue > 0 && <span className="text-[10px] text-fg-muted font-normal">({topDayDate})</span>}
           </p>
         </div>
         <div>
           <p className="text-[11px] text-fg-muted font-medium">Total de Pedidos</p>
-          <p className="text-tgph-3 font-bold text-accent-9 mt-0.5">
-            {totalOrders} <span className="text-xs text-fg-muted font-normal">({brl(dailyAvgRevenue, false)}/dia)</span>
+          <p className="text-tgph-3 font-bold text-accent-9 mt-0.5 tabular-nums">
+            {masked ? '••••••' : totalOrders}{' '}
+            {!masked && <span className="text-xs text-fg-muted font-normal">({brl(dailyAvgRevenue, false)}/dia)</span>}
           </p>
         </div>
       </div>
     </div>
   );
 }
-
-

@@ -4,12 +4,9 @@ import * as React from 'react';
 import Link from 'next/link';
 import {
   Plus,
-  FileSpreadsheet,
-  Download,
-  Calendar,
-  Sparkles,
   RefreshCw,
-  Zap,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils/cn';
@@ -25,6 +22,8 @@ interface DashboardHeaderProps {
   onSelectMonth: (year: number, month: number | null) => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  hideValues?: boolean;
+  onToggleHideValues?: () => void;
 }
 
 export function DashboardHeader({
@@ -35,6 +34,8 @@ export function DashboardHeader({
   onSelectMonth,
   onRefresh,
   isRefreshing = false,
+  hideValues = true,
+  onToggleHideValues,
 }: DashboardHeaderProps) {
   const [internalRefreshing, setInternalRefreshing] = React.useState(false);
 
@@ -121,6 +122,27 @@ export function DashboardHeader({
           <RefreshCw size={14} className={cn(refreshing && 'animate-spin text-accent-9')} />
         </Button>
 
+        {/* Toggle Masked Values */}
+        {onToggleHideValues && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onToggleHideValues}
+            className={cn(
+              'h-9 px-2.5 text-xs font-semibold gap-1.5 transition-colors cursor-pointer',
+              hideValues
+                ? 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold'
+                : 'text-fg-muted hover:text-fg-primary',
+            )}
+            title={hideValues ? 'Exibir valores reais dos indicadores' : 'Ocultar valores dos indicadores (Modo Privacidade)'}
+          >
+            {hideValues ? <EyeOff size={14} /> : <Eye size={14} />}
+            <span className="hidden md:inline">
+              {hideValues ? 'Exibir Valores' : 'Ocultar Valores'}
+            </span>
+          </Button>
+        )}
+
         {/* Action Button: Nova Pré-Venda */}
         <Link href="/pre-venda">
           <Button size="sm" variant="primary" className="h-9 gap-1.5">
@@ -132,4 +154,3 @@ export function DashboardHeader({
     </div>
   );
 }
-

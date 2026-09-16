@@ -5,8 +5,9 @@ import { vendas, vendaItens } from '@/db/schema/vendas';
 import { contasReceber } from '@/db/schema/contas-receber';
 import { contasPagar } from '@/db/schema/contas-pagar';
 import { produtos, categoriasProduto } from '@/db/schema/produtos';
+import { vendedores } from '@/db/schema/vendedores';
 import { users } from '@/db/schema/auth';
-import { eq, and, ne, gte, lte, sql, desc, inArray } from 'drizzle-orm';
+import { eq, and, ne, gte, lte, sql, desc, asc, inArray } from 'drizzle-orm';
 import { MONTH_NAMES_SHORT, MONTH_NAMES_FULL } from '@/lib/dashboard-mock-data';
 
 export type DashboardPreset = 'today' | '7d' | 'current_month' | 'year' | null;
@@ -340,7 +341,9 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       contasPagarGeral,
       contasPagarProx7Dias,
       produtosEstoqueCritico,
-      usersList,
+      vendedoresList,
+      contasReceberVencidas,
+      contasPagarVencidas,
     ] = await Promise.all([
       // Contas a Receber do período (vencimento no período)
       db
@@ -444,15 +447,57 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
         )
         .limit(5),
 
-      // Lista de usuários para mapeamento de vendedores
+      // Lista de vendedores ativos cadastrados no sistema
       db
         .select({
-          id: users.id,
-          name: users.name,
-          email: users.email,
+          id: vendedores.id,
+          codigo: vendedores.codigo,
+          nome: vendedores.nome,
+          apelido: vendedores.apelido,
+          email: vendedores.email,
+          comissaoPercentual: vendedores.comissaoPercentual,
         })
-        .from(users)
-        .limit(20),
+        .from(vendedores)
+        .where(eq(vendedores.ativo, true))
+        .orderBy(asc(vendedores.nome)),
+
+      // Títulos a Receber Vencidos
+      db
+        .select({
+          id: contasReceber.id,
+          clienteNome: contasReceber.clienteNome,
+          saldoDevedor: contasReceber.saldoDevedor,
+          valorOriginal: contasReceber.valorOriginal,
+          dataVencimento: contasReceber.dataVencimento,
+        })
+        .from(contasReceber)
+        .where(
+          and(
+            eq(contasReceber.ativo, true),
+            inArray(contasReceber.status, ['ABERTO', 'LIQUIDADO_PARCIAL']),
+            sql`${contasReceber.dataVencimento} < ${todayStr}`,
+          ),
+        )
+        .limit(5),
+
+      // Títulos a Pagar Vencidos
+      db
+        .select({
+          id: contasPagar.id,
+          fornecedorNome: contasPagar.fornecedorNome,
+          saldoDevedor: contasPagar.saldoDevedor,
+          valorOriginal: contasPagar.valorOriginal,
+          dataVencimento: contasPagar.dataVencimento,
+        })
+        .from(contasPagar)
+        .where(
+          and(
+            eq(contasPagar.ativo, true),
+            inArray(contasPagar.status, ['ABERTO', 'LIQUIDADO_PARCIAL']),
+            sql`${contasPagar.dataVencimento} < ${todayStr}`,
+          ),
+        )
+        .limit(5),
     ]);
 
     // ── 3. Cálculos de KPIs de Faturamento e Vendas ─────────────────────────────
@@ -593,7 +638,6 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       categoryMap.set(catName, curr);
     });
 
-    // Se não houver itens com categoria nas vendas do período, cria fallback amigável
     let categoryItems: DashboardCategoryItem[] = [];
     const totalCategoryRevenue = Array.from(categoryMap.values()).reduce((acc, c) => acc + c.value, 0) || currentRevenue;
 
@@ -622,14 +666,10 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
         },
       ];
     } else {
-      categoryItems = [
-        { id: 'cat-0', name: 'Desktops & Servidores', value: 0, color: CATEGORY_COLORS[0], percentage: 0 },
-        { id: 'cat-1', name: 'Peças & Upgrades', value: 0, color: CATEGORY_COLORS[1], percentage: 0 },
-        { id: 'cat-2', name: 'Nobreaks & Energia', value: 0, color: CATEGORY_COLORS[2], percentage: 0 },
-      ];
+      categoryItems = [];
     }
 
-    const leadingCategory = categoryItems[0]?.name || 'Diversos';
+    const leadingCategory = categoryItems[0]?.name || 'Nenhuma no período';
 
     // ── 7. Gráfico de Fluxo Financeiro (Contas a Receber vs Contas a Pagar) ──────
     const currentYearNum = params.year || now.getFullYear();
@@ -772,28 +812,64 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       {
         id: string;
         name: string;
+        role: string;
+        comissaoPercentual: number;
         salesTotal: number;
         salesCount: number;
       }
     >();
 
-    currentSales.forEach((v) => {
-      const sellerId = v.vendedorId || 'loja';
-      const sellerName = v.vendedorNome || 'Equipe de Vendas';
-      const curr = sellerMap.get(sellerId) || {
-        id: sellerId,
-        name: sellerName,
+    // 1. Inicializa o mapa com todos os vendedores ativos da tabela `vendedores`
+    vendedoresList.forEach((v) => {
+      const displayName = v.apelido || v.nome;
+      sellerMap.set(v.id, {
+        id: v.id,
+        name: displayName,
+        role: v.apelido && v.apelido !== v.nome ? v.nome : 'Representante Comercial',
+        comissaoPercentual: parseFloat(v.comissaoPercentual || '0'),
         salesTotal: 0,
         salesCount: 0,
-      };
-      curr.salesTotal += parseFloat(v.valorTotal || '0');
-      curr.salesCount += 1;
-      sellerMap.set(sellerId, curr);
+      });
+    });
+
+    // 2. Agrega as vendas do período atual
+    currentSales.forEach((v) => {
+      const sellerId = v.vendedorId;
+      const sellerName = v.vendedorNome;
+
+      if (sellerId && sellerMap.has(sellerId)) {
+        const curr = sellerMap.get(sellerId)!;
+        curr.salesTotal += parseFloat(v.valorTotal || '0');
+        curr.salesCount += 1;
+      } else if (sellerName) {
+        // Se houver venda registrada com nome do vendedor mas sem FK vinculada
+        const matchByName = Array.from(sellerMap.values()).find(
+          (s) => s.name.toLowerCase() === sellerName.toLowerCase(),
+        );
+
+        if (matchByName) {
+          matchByName.salesTotal += parseFloat(v.valorTotal || '0');
+          matchByName.salesCount += 1;
+        } else {
+          const customKey = sellerId || `vendedor-${sellerName}`;
+          const curr = sellerMap.get(customKey) || {
+            id: customKey,
+            name: sellerName,
+            role: 'Consultor Comercial',
+            comissaoPercentual: 0,
+            salesTotal: 0,
+            salesCount: 0,
+          };
+          curr.salesTotal += parseFloat(v.valorTotal || '0');
+          curr.salesCount += 1;
+          sellerMap.set(customKey, curr);
+        }
+      }
     });
 
     const salesTeam: DashboardSellerRank[] = Array.from(sellerMap.values())
-      .sort((a, b) => b.salesTotal - a.salesTotal)
-      .slice(0, 4)
+      .sort((a, b) => b.salesTotal - a.salesTotal || b.salesCount - a.salesCount || a.name.localeCompare(b.name))
+      .slice(0, 5)
       .map((s, idx) => {
         const initials = s.name
           .split(' ')
@@ -802,14 +878,17 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
           .map((n) => n[0].toUpperCase())
           .join('');
 
+        const commissionRate = s.comissaoPercentual > 0 ? s.comissaoPercentual / 100 : 0.03;
+        const commission = Math.round(s.salesTotal * commissionRate);
+
         return {
           id: s.id,
           name: s.name,
-          role: idx === 0 ? 'Líder de Vendas' : 'Consultor Comercial',
+          role: s.salesTotal > 0 && idx === 0 ? 'Top Vendedor do Período' : s.role || 'Consultor Comercial',
           initials: initials || 'VD',
           salesTotal: Math.round(s.salesTotal),
           salesCount: s.salesCount,
-          commission: Math.round(s.salesTotal * 0.03), // 3% padrão
+          commission,
           avatarColor: SELLER_COLORS[idx % SELLER_COLORS.length],
         };
       });
@@ -817,8 +896,8 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
     // ── 11. Alertas Críticos Operacionais ───────────────────────────────────────
     const criticalAlerts: DashboardAlertItem[] = [];
 
-    // Alertas de estoque
-    produtosEstoqueCritico.forEach((p, idx) => {
+    // Alertas de estoque (ruptura)
+    produtosEstoqueCritico.forEach((p) => {
       criticalAlerts.push({
         id: `alert-stock-${p.id}`,
         type: 'stock',
@@ -830,7 +909,41 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       });
     });
 
-    // Alertas de títulos a pagar / receber vencendo
+    // Alertas de títulos a pagar vencidos
+    if (contasPagarVencidas.length > 0) {
+      const totalPagarVencido = contasPagarVencidas.reduce(
+        (acc, cp) => acc + parseFloat(cp.saldoDevedor || cp.valorOriginal || '0'),
+        0,
+      );
+      criticalAlerts.push({
+        id: 'alert-payable-overdue',
+        type: 'finance',
+        severity: 'high',
+        title: `${contasPagarVencidas.length} ${contasPagarVencidas.length === 1 ? 'Título a Pagar Vencido' : 'Títulos a Pagar Vencidos'}`,
+        description: `Total de R$ ${totalPagarVencido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} com pagamento em atraso`,
+        actionLabel: 'Ver Contas a Pagar',
+        actionHref: '/contas-pagar',
+      });
+    }
+
+    // Alertas de títulos a receber vencidos
+    if (contasReceberVencidas.length > 0) {
+      const totalReceberVencido = contasReceberVencidas.reduce(
+        (acc, cr) => acc + parseFloat(cr.saldoDevedor || cr.valorOriginal || '0'),
+        0,
+      );
+      criticalAlerts.push({
+        id: 'alert-receivable-overdue',
+        type: 'finance',
+        severity: 'high',
+        title: `${contasReceberVencidas.length} ${contasReceberVencidas.length === 1 ? 'Título a Receber Vencido' : 'Títulos a Receber Vencidos'}`,
+        description: `Total de R$ ${totalReceberVencido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em atraso aguardando cobrança`,
+        actionLabel: 'Ver Contas a Receber',
+        actionHref: '/contas-receber',
+      });
+    }
+
+    // Alertas de títulos a pagar nos próximos 7 dias
     if (payableNext7Days > 0) {
       criticalAlerts.push({
         id: 'alert-payable-7d',
@@ -843,6 +956,7 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       });
     }
 
+    // Alertas de títulos a receber nos próximos 7 dias
     if (receivableNext7Days > 0) {
       criticalAlerts.push({
         id: 'alert-receivable-7d',
