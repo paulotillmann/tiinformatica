@@ -13,3 +13,4 @@ export * from './ordens-servico';
 export * from './contas-receber';
 export * from './contas-pagar';
 export * from './agenda';
+export * from './notas-fiscais';

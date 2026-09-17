@@ -42,6 +42,11 @@ export const clientes = pgTable('clientes', {
 
   // Comercial
   representanteId: uuid('representante_id'),
+
+  // IDs externos (integrações fiscais/financeiras — ver db/schema/notas-fiscais.ts)
+  baseCustomerId: text('base_customer_id'),
+  asaasCustomerId: text('asaas_customer_id'),
+
   suframa: varchar('suframa', { length: 20 }),
   contribuinte: boolean('contribuinte').default(false),
   classificacao: text('classificacao'),
