@@ -143,7 +143,7 @@ function mensagemDeErro(err: unknown): string {
     }
     return `Erro ao falar com o Base ERP (HTTP ${err.status}).`;
   }
-  return err instanceof Error ? err.message : 'Erro desconhecido na emissão.';
+  return err instanceof Error ? err.message : 'Erro desconhecido na operação.';
 }
 
 // ── Tipos de saída ───────────────────────────────────────────────────────────
@@ -463,21 +463,30 @@ export async function listarNotasAction(): Promise<{
  * cancelamento definitivo (§12, §36.10, mesma regra que rege NFE_AUTHORIZED).
  *
  * C25 — por que esta action NÃO usa a trava de `integracao_requisicoes`
- * (obterOuCriarIdempotencyKey/registrarResultado) que `emitirNfeAction`
- * usa (C18): `invoiceCancel` é um PUT sobre um pedido que já existe, não um
- * POST que cria um novo documento fiscal — uma segunda chamada não duplica
- * a NF-e na SEFAZ como uma segunda emissão duplicaria. A própria máquina de
- * estados já bloqueia o reenvio: assim que o status local vira
- * NFE_CANCEL_REQUESTED, `podeTransicionar(NFE_CANCEL_REQUESTED, NFE_CANCEL_REQUESTED)`
- * é falso, então uma segunda chamada para a mesma nota é recusada aqui
- * embaixo antes de tocar o Base ERP de novo — sem precisar de uma trava à parte.
+ * (obterOuCriarIdempotencyKey/registrarResultado) que `emitirNfeAction` usa
+ * (C18): `invoiceCancel` é um PUT sobre um pedido que já existe, não um POST
+ * que cria um novo documento fiscal, e a assinatura de `TRANSICOES_VALIDAS`
+ * permite `NFE_CANCEL_REQUESTED → NFE_AUTHORIZED` (cancelamento rejeitado) —
+ * uma trava de sucesso único por nota bloquearia essa segunda tentativa
+ * LEGÍTIMA, o que é pior do que o risco que ela evitaria.
  *
- * O que continua exigindo cuidado é a janela entre a resposta do Base ERP e
- * a gravação local (C11b): se `cancelarNfe` for aceito e a gravação local
- * falhar depois, o operador não pode ficar sem saber que o cancelamento já
- * pode estar em curso lá fora — o erro que sai daqui nomeia o pedido do
- * Base ERP para reconciliação manual, e esta chamada nunca tenta cancelar
- * de novo sozinha.
+ * C27 — CORREÇÃO: uma versão anterior deste comentário afirmava que a
+ * máquina de estados por si só impede um reenvio duplicado ao Base ERP. Isso
+ * é falso e foi corrigido em revisão. `podeTransicionar` só bloqueia a
+ * segunda chamada DEPOIS que o `status` local já foi gravado como
+ * NFE_CANCEL_REQUESTED — exatamente a escrita que o bloco C11b abaixo existe
+ * para tratar quando ela falha. Se `cancelarNfe` for aceito pelo Base ERP e
+ * o `UPDATE` local falhar em seguida, `nota.status` permanece NFE_AUTHORIZED
+ * no banco; uma nova chamada desta action passa por `podeTransicionar` de
+ * novo e reenvia `cancelarNfe` ao Base ERP pela segunda vez. Essa janela de
+ * chamada duplicada é um RISCO RESIDUAL ACEITO, não protegido por esta
+ * action — decisão registrada no relatório da Tarefa 7 (C25/C27), pendente
+ * da verificação da Tarefa 9 sobre como o Base ERP reage a um
+ * `invoiceCancel` repetido para o mesmo pedido. O que esta action garante é
+ * apenas que a falha NUNCA fica silenciosa: o erro em C11b sempre nomeia o
+ * pedido do Base ERP para que o operador saiba que o cancelamento pode já
+ * estar em curso lá fora, mesmo que a proteção completa contra duplicidade
+ * ainda não exista.
  */
 export async function cancelarNfeAction(
   notaId: string,
@@ -519,9 +528,14 @@ export async function cancelarNfeAction(
 
     await cancelarNfe(nota.baseSalesOrderId, motivo);
 
-    // A partir daqui o Base ERP já aceitou o cancelamento. Se a gravação
-    // local falhar, o erro precisa nomear o pedido remoto (C11b) — nunca
-    // esconder atrás de uma mensagem genérica de banco.
+    // C11b: a partir daqui o Base ERP já aceitou o cancelamento. As duas
+    // gravações locais abaixo são separadas de propósito (reviewer round 1,
+    // Minor #2): uma falha no UPDATE do status e uma falha no INSERT da
+    // auditoria são situações DIFERENTES para o operador — a primeira deixa
+    // o status incerto, a segunda não. Um catch único que tratasse as duas
+    // como "verifique manualmente, o cancelamento pode não ter sido gravado"
+    // mandaria o operador reconciliar um status que na verdade já está
+    // correto, e esconderia que só a auditoria ficou faltando.
     try {
       await db
         .update(notasFiscais)
@@ -531,7 +545,17 @@ export async function cancelarNfeAction(
           updatedAt: new Date(),
         })
         .where(eq(notasFiscais.id, notaId));
+    } catch (erroStatus) {
+      throw new Error(
+        `O cancelamento da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) ` +
+          `foi aceito pelo Base ERP, mas não foi possível gravar o novo status no banco ` +
+          `local. Verifique manualmente o registro antes de tentar de novo — reenviar o ` +
+          `cancelamento pode ser rejeitado pelo Base ERP como duplicado. Erro original: ` +
+          `${erroStatus instanceof Error ? erroStatus.message : String(erroStatus)}`,
+      );
+    }
 
+    try {
       await db.insert(auditLogs).values({
         tabela: 'notas_fiscais',
         registroId: notaId,
@@ -544,13 +568,13 @@ export async function cancelarNfeAction(
         ipAddress: actor.ipAddress,
         userAgent: actor.userAgent,
       });
-    } catch (erroGravacao) {
+    } catch (erroAuditoria) {
       throw new Error(
-        `O cancelamento da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) ` +
-          `foi aceito pelo Base ERP, mas não foi possível gravar isso no banco local. ` +
-          `Verifique manualmente o registro antes de tentar de novo — reenviar o ` +
-          `cancelamento pode ser rejeitado pelo Base ERP como duplicado. Erro original: ` +
-          `${erroGravacao instanceof Error ? erroGravacao.message : String(erroGravacao)}`,
+        `O cancelamento da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) foi ` +
+          `aceito pelo Base ERP e o status já foi gravado como NFE_CANCEL_REQUESTED — NÃO ` +
+          `repita o cancelamento. Só o registro de auditoria (§21/§32) não pôde ser ` +
+          `gravado; registre o evento manualmente na auditoria. Erro original: ` +
+          `${erroAuditoria instanceof Error ? erroAuditoria.message : String(erroAuditoria)}`,
       );
     }
 
@@ -578,10 +602,21 @@ export async function cancelarNfeAction(
  *
  * C25 — mesma decisão de `cancelarNfeAction`: sem trava de
  * `integracao_requisicoes`. `invoiceReissue` é um PUT sobre um pedido
- * existente, e a máquina de estados (uma vez gravado NFE_REQUESTED) já
- * impede um reenvio imediato da mesma nota. A garantia que resta é C11b:
- * se `reemitirNfe` for aceito e a gravação local falhar, o erro nomeia o
- * pedido do Base ERP para reconciliação manual, sem retry automático.
+ * existente, e `NFE_ERROR → NFE_REQUESTED` pode legitimamente se repetir
+ * (uma segunda reemissão depois de corrigir o cadastro de novo) — uma trava
+ * de sucesso único por nota bloquearia esse caso válido.
+ *
+ * C27 — CORREÇÃO: uma versão anterior deste comentário afirmava que a
+ * máquina de estados "uma vez gravado NFE_REQUESTED" já impede reenvio.
+ * Isso é falso: `podeTransicionar` só bloqueia a PRÓXIMA chamada depois que
+ * o `UPDATE` de status abaixo tiver sucesso. Se `reemitirNfe` for aceito
+ * pelo Base ERP e esse `UPDATE` falhar, `nota.status` continua NFE_ERROR no
+ * banco, e uma nova chamada volta a passar pela checagem e reenvia
+ * `reemitirNfe` ao Base ERP. Esta é uma janela de chamada duplicada
+ * RESIDUAL E ACEITA (mesma decisão de `cancelarNfeAction`, registrada no
+ * relatório da Tarefa 7 sob C25/C27), pendente da verificação da Tarefa 9
+ * sobre como o Base ERP reage a um `invoiceReissue` repetido. O bloco C11b
+ * abaixo garante apenas que a falha nunca fica silenciosa.
  */
 export async function reemitirNfeAction(
   notaId: string,
@@ -624,8 +659,9 @@ export async function reemitirNfeAction(
 
     await reemitirNfe(nota.baseSalesOrderId);
 
-    // Mesma garantia do C11b do lado do cancelamento: a partir daqui o Base
-    // ERP já aceitou a reemissão.
+    // C11b: mesma separação de `cancelarNfeAction` (reviewer round 1, Minor
+    // #2) — falha no UPDATE do status vs. falha no INSERT da auditoria são
+    // situações diferentes para o operador, e merecem mensagens diferentes.
     try {
       await db
         .update(notasFiscais)
@@ -637,7 +673,16 @@ export async function reemitirNfeAction(
           updatedAt: new Date(),
         })
         .where(eq(notasFiscais.id, notaId));
+    } catch (erroStatus) {
+      throw new Error(
+        `A reemissão da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) ` +
+          `foi aceita pelo Base ERP, mas não foi possível gravar o novo status no banco ` +
+          `local. Verifique manualmente o registro antes de tentar de novo. Erro original: ` +
+          `${erroStatus instanceof Error ? erroStatus.message : String(erroStatus)}`,
+      );
+    }
 
+    try {
       await db.insert(auditLogs).values({
         tabela: 'notas_fiscais',
         registroId: notaId,
@@ -650,12 +695,13 @@ export async function reemitirNfeAction(
         ipAddress: actor.ipAddress,
         userAgent: actor.userAgent,
       });
-    } catch (erroGravacao) {
+    } catch (erroAuditoria) {
       throw new Error(
-        `A reemissão da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) ` +
-          `foi aceita pelo Base ERP, mas não foi possível gravar isso no banco local. ` +
-          `Verifique manualmente o registro antes de tentar de novo. Erro original: ` +
-          `${erroGravacao instanceof Error ? erroGravacao.message : String(erroGravacao)}`,
+        `A reemissão da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) foi ` +
+          `aceita pelo Base ERP e o status já foi gravado como NFE_REQUESTED — NÃO repita ` +
+          `a reemissão. Só o registro de auditoria (§21/§32) não pôde ser gravado; ` +
+          `registre o evento manualmente na auditoria. Erro original: ` +
+          `${erroAuditoria instanceof Error ? erroAuditoria.message : String(erroAuditoria)}`,
       );
     }
 

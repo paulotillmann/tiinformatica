@@ -158,11 +158,9 @@ describe('cancelarNfeAction', () => {
     expect(auditInsertMock.mock.calls[0][0].acao).toBe('NFE_CANCEL_REQUESTED');
   });
 
-  // C25/C11b: o Base ERP já aceitou o cancelamento quando a gravação local
-  // falha depois — o operador não pode ficar sem saber que o cancelamento já
-  // pode estar em curso lá fora, e a action nunca deve tentar cancelar de
-  // novo sozinha nesta mesma chamada.
-  it('C11b: quando o Base ERP aceita o cancelamento mas a gravação local falha, o erro nomeia o pedido do Base ERP', async () => {
+  // C11b: o Base ERP já aceitou o cancelamento quando a gravação do STATUS
+  // local falha depois — o erro precisa nomear o pedido do Base ERP.
+  it('C11b: quando o Base ERP aceita o cancelamento mas o UPDATE do status falha, o erro nomeia o pedido do Base ERP', async () => {
     notaUpdateMock.mockRejectedValue(new Error('conexão com o banco perdida'));
 
     const resultado = await cancelarNfeAction(NOTA_AUTORIZADA.id, MOTIVO_VALIDO);
@@ -170,7 +168,62 @@ describe('cancelarNfeAction', () => {
     expect(resultado.success).toBe(false);
     expect(resultado.error).toMatch(/BSO-999/);
     expect(resultado.error).toMatch(/foi aceito pelo Base ERP/);
+    expect(resultado.error).toMatch(/não foi possível gravar o novo status/);
     expect(cancelarNfeMock).toHaveBeenCalledTimes(1);
+    // A falha é no UPDATE — o INSERT de auditoria nem chega a rodar.
+    expect(auditInsertMock).not.toHaveBeenCalled();
+  });
+
+  // Reviewer round 1, Minor #2: uma falha SÓ na gravação de auditoria (o
+  // UPDATE do status teve sucesso) é uma situação diferente para o operador
+  // — o status já está correto, só a auditoria (§21/§32) ficou faltando. A
+  // mensagem não pode ser a mesma do caso acima, que manda "verificar antes
+  // de tentar de novo" como se o status estivesse incerto.
+  it('C11b: quando só o INSERT de auditoria falha (status já gravado), a mensagem distingue do caso de status incerto', async () => {
+    auditInsertMock.mockRejectedValue(new Error('conexão com o banco perdida'));
+
+    const resultado = await cancelarNfeAction(NOTA_AUTORIZADA.id, MOTIVO_VALIDO);
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.error).toMatch(/BSO-999/);
+    // O status já foi gravado — a mensagem não pode dizer para reconciliar
+    // o status ou reenviar o cancelamento.
+    expect(resultado.error).toMatch(/status já foi gravado/);
+    expect(resultado.error).toMatch(/NÃO repita o cancelamento/);
+    expect(resultado.error).not.toMatch(/não foi possível gravar o novo status/);
+    // O UPDATE do status realmente aconteceu antes do INSERT falhar.
+    expect(notaUpdateMock).toHaveBeenCalledTimes(1);
+  });
+
+  // C27 (correção de review): a máquina de estados NÃO protege a janela em
+  // que o Base ERP aceitou o cancelamento mas o UPDATE do status falhou —
+  // essa proteção dependeria exatamente da escrita que falhou. Uma segunda
+  // chamada, feita depois que a gravação volta a funcionar, reenvia
+  // `cancelarNfe` ao Base ERP pela segunda vez. Este teste fixa o
+  // comportamento REAL (risco residual aceito), não uma proteção que não
+  // existe — ver C25/C27 no relatório da Tarefa 7.
+  it('C27: janela residual — falha no UPDATE após o Base ERP aceitar faz uma segunda chamada REENVIAR o cancelamento', async () => {
+    notaUpdateMock.mockRejectedValueOnce(new Error('conexão com o banco perdida'));
+
+    const primeiraTentativa = await cancelarNfeAction(
+      NOTA_AUTORIZADA.id,
+      MOTIVO_VALIDO,
+    );
+    expect(primeiraTentativa.success).toBe(false);
+
+    // A nota nunca saiu de NFE_AUTHORIZED no banco real, porque o UPDATE da
+    // primeira tentativa falhou — o mock de select continua devolvendo o
+    // mesmo status (nada no setup precisa mudar: é exatamente isso que
+    // reproduz o banco real neste cenário).
+    const segundaTentativa = await cancelarNfeAction(
+      NOTA_AUTORIZADA.id,
+      MOTIVO_VALIDO,
+    );
+
+    expect(segundaTentativa.success).toBe(true);
+    // A garantia que NÃO existe: nada aqui impediu a segunda chamada de
+    // acionar o Base ERP de novo para o mesmo cancelamento.
+    expect(cancelarNfeMock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -250,8 +303,9 @@ describe('reemitirNfeAction', () => {
     expect(auditInsertMock.mock.calls[0][0].acao).toBe('NFE_REISSUE_REQUESTED');
   });
 
-  // C25/C11b: mesma garantia da action de cancelamento, do lado da reemissão.
-  it('C11b: quando o Base ERP aceita a reemissão mas a gravação local falha, o erro nomeia o pedido do Base ERP', async () => {
+  // C11b: mesma garantia da action de cancelamento, do lado do UPDATE de
+  // status na reemissão.
+  it('C11b: quando o Base ERP aceita a reemissão mas o UPDATE do status falha, o erro nomeia o pedido do Base ERP', async () => {
     notaUpdateMock.mockRejectedValue(new Error('conexão com o banco perdida'));
 
     const resultado = await reemitirNfeAction(NOTA_ERRO.id);
@@ -259,6 +313,41 @@ describe('reemitirNfeAction', () => {
     expect(resultado.success).toBe(false);
     expect(resultado.error).toMatch(/BSO-888/);
     expect(resultado.error).toMatch(/foi aceita pelo Base ERP/);
+    expect(resultado.error).toMatch(/não foi possível gravar o novo status/);
     expect(reemitirNfeMock).toHaveBeenCalledTimes(1);
+    expect(auditInsertMock).not.toHaveBeenCalled();
+  });
+
+  // Reviewer round 1, Minor #2 — lado da reemissão: falha só na auditoria
+  // (status já gravado) precisa de mensagem distinta da falha de status.
+  it('C11b: quando só o INSERT de auditoria falha (status já gravado), a mensagem distingue do caso de status incerto', async () => {
+    auditInsertMock.mockRejectedValue(new Error('conexão com o banco perdida'));
+
+    const resultado = await reemitirNfeAction(NOTA_ERRO.id);
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.error).toMatch(/BSO-888/);
+    expect(resultado.error).toMatch(/status já foi gravado/);
+    expect(resultado.error).toMatch(/NÃO repita a reemissão/);
+    expect(resultado.error).not.toMatch(/não foi possível gravar o novo status/);
+    expect(notaUpdateMock).toHaveBeenCalledTimes(1);
+  });
+
+  // C27 (correção de review) — lado da reemissão: mesma janela residual da
+  // action de cancelamento. Fixa o comportamento real, não uma proteção que
+  // não existe.
+  it('C27: janela residual — falha no UPDATE após o Base ERP aceitar faz uma segunda chamada REENVIAR a reemissão', async () => {
+    notaUpdateMock.mockRejectedValueOnce(new Error('conexão com o banco perdida'));
+
+    const primeiraTentativa = await reemitirNfeAction(NOTA_ERRO.id);
+    expect(primeiraTentativa.success).toBe(false);
+
+    // A nota nunca saiu de NFE_ERROR no banco real — o UPDATE da primeira
+    // tentativa falhou, então o mock de select segue devolvendo o mesmo
+    // status, reproduzindo o banco real neste cenário.
+    const segundaTentativa = await reemitirNfeAction(NOTA_ERRO.id);
+
+    expect(segundaTentativa.success).toBe(true);
+    expect(reemitirNfeMock).toHaveBeenCalledTimes(2);
   });
 });
