@@ -143,6 +143,7 @@ describe('emitirNfeAction', () => {
       responseAnterior: null,
       criadaAgora: true,
       status: 'PENDING',
+      criadaEm: new Date(),
     });
 
     const resultado = await emitirNfeAction(VENDA.id);
@@ -182,6 +183,7 @@ describe('emitirNfeAction', () => {
       responseAnterior: { status: 400 },
       criadaAgora: false,
       status: 'ERROR',
+      criadaEm: new Date(Date.now() - 60_000),
     });
 
     const resultado = await emitirNfeAction(VENDA.id);
@@ -212,6 +214,7 @@ describe('emitirNfeAction', () => {
       responseAnterior: { status: 'PROCESSING' },
       criadaAgora: false,
       status: 'SUCCESS',
+      criadaEm: new Date(Date.now() - 60_000),
     });
 
     const resultado = await emitirNfeAction(VENDA.id);
@@ -231,14 +234,16 @@ describe('emitirNfeAction', () => {
     expect(auditInsertMock).toHaveBeenCalledTimes(1);
   });
 
-  // C18 — segundo vetor: uma emissão concorrente ainda em andamento.
-  it('C18: recusa sem emitir de novo quando a trava já existe em PENDING e não foi criada por esta chamada', async () => {
+  // C18 — segundo vetor: uma emissão concorrente ainda em andamento, criada
+  // há pouco (C21: dentro da janela de "em andamento", não órfã).
+  it('C18/C21: recusa sem emitir de novo quando a trava já existe em PENDING recente e não foi criada por esta chamada', async () => {
     obterOuCriarIdempotencyKeyMock.mockResolvedValue({
       chave: 'chave-concorrente',
       jaExecutada: false,
       responseAnterior: null,
       criadaAgora: false,
       status: 'PENDING',
+      criadaEm: new Date(), // agora mesmo — bem dentro do limite de 15min
     });
 
     const resultado = await emitirNfeAction(VENDA.id);
@@ -255,6 +260,119 @@ describe('emitirNfeAction', () => {
     expect(registrarResultadoMock).not.toHaveBeenCalled();
   });
 
+  // C21 — PENDING órfã: mais de 15 minutos sem resolução. Não é mais "em
+  // andamento" — é indeterminada, e a recusa NUNCA reemite sozinha.
+  it('C21: recusa com mensagem de reconciliação (não "aguarde") quando a trava PENDING está órfã há mais de 15 minutos', async () => {
+    obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+      chave: 'chave-orfa',
+      jaExecutada: false,
+      responseAnterior: null,
+      criadaAgora: false,
+      status: 'PENDING',
+      criadaEm: new Date(Date.now() - 20 * 60 * 1000), // 20 minutos atrás
+    });
+
+    const resultado = await emitirNfeAction(VENDA.id);
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.error).toMatch(/pode já ter sido aceita pelo Base ERP/);
+    expect(resultado.error).not.toMatch(/em andamento\./i);
+
+    expect(notaInsertMock).not.toHaveBeenCalled();
+    expect(notaUpdateMock).not.toHaveBeenCalled();
+    expect(emitirNfeMock).not.toHaveBeenCalled();
+    expect(registrarResultadoMock).not.toHaveBeenCalled();
+  });
+
+  // C20 — a trava já foi marcada INDETERMINADO numa tentativa anterior
+  // (falha ambígua). A recusa é imediata, sem depender de idade.
+  it('C20: recusa com a mesma mensagem de reconciliação quando a trava já está em INDETERMINADO', async () => {
+    obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+      chave: 'chave-indeterminada',
+      jaExecutada: false,
+      responseAnterior: null,
+      criadaAgora: false,
+      status: 'INDETERMINADO',
+      criadaEm: new Date(Date.now() - 60_000),
+    });
+
+    const resultado = await emitirNfeAction(VENDA.id);
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.error).toMatch(/pode já ter sido aceita pelo Base ERP/);
+
+    expect(notaInsertMock).not.toHaveBeenCalled();
+    expect(notaUpdateMock).not.toHaveBeenCalled();
+    expect(emitirNfeMock).not.toHaveBeenCalled();
+    expect(registrarResultadoMock).not.toHaveBeenCalled();
+  });
+
+  // C20 — classificação da falha de emitirNfe: só a ambígua vira
+  // INDETERMINADO; a definitiva continua ERROR (e permitindo retry, já
+  // coberto pelo teste de "branch de update" acima, que reemite depois de
+  // uma ERROR anterior).
+  describe('C20: classificação de falha ao chamar emitirNfe', () => {
+    beforeEach(() => {
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-nova',
+        jaExecutada: false,
+        responseAnterior: null,
+        criadaAgora: true,
+        status: 'PENDING',
+        criadaEm: new Date(),
+      });
+    });
+
+    it.each([0, 502, 503, 504])(
+      'status %i (ambígua — rede/timeout ou gateway após esgotar tentativas) grava INDETERMINADO',
+      async (status) => {
+        emitirNfeMock.mockRejectedValue(
+          new BaseErpError(status, null, `Base ERP respondeu ${status}`),
+        );
+
+        const resultado = await emitirNfeAction(VENDA.id);
+
+        expect(resultado.success).toBe(false);
+        expect(registrarResultadoMock).toHaveBeenCalledTimes(1);
+        expect(registrarResultadoMock.mock.calls[0][2].status).toBe(
+          'INDETERMINADO',
+        );
+      },
+    );
+
+    it.each([400, 401, 404, 422, 409])(
+      'status %i (definitiva — Base ERP respondeu recusando) grava ERROR',
+      async (status) => {
+        emitirNfeMock.mockRejectedValue(
+          new BaseErpError(status, { erro: 'x' }, `Base ERP respondeu ${status}`),
+        );
+
+        const resultado = await emitirNfeAction(VENDA.id);
+
+        expect(resultado.success).toBe(false);
+        expect(registrarResultadoMock).toHaveBeenCalledTimes(1);
+        expect(registrarResultadoMock.mock.calls[0][2].status).toBe('ERROR');
+      },
+    );
+
+    // Minor do C18 round 2: uma falha ao GRAVAR o resultado não pode
+    // esconder o erro original do Base ERP atrás de um erro genérico de banco.
+    it('preserva o erro original do Base ERP mesmo quando registrarResultado falha ao gravar', async () => {
+      emitirNfeMock.mockRejectedValue(
+        new BaseErpError(422, { erro: 'cliente sem CPF' }, 'Base ERP respondeu 422'),
+      );
+      registrarResultadoMock.mockRejectedValueOnce(
+        new Error('conexão com o banco perdida'),
+      );
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(false);
+      expect(resultado.error).toMatch(/O Base ERP recusou os dados da nota/);
+      expect(resultado.error).not.toMatch(/conexão com o banco/);
+    });
+  });
+
   // Mapeamento de erro do Base ERP: nunca lança para a UI (§19 — "não ocultar
   // o erro original" está no log; o retorno é sempre { success, error }).
   describe('mapeamento de erro do Base ERP (nunca lança para a UI)', () => {
@@ -265,6 +383,7 @@ describe('emitirNfeAction', () => {
         responseAnterior: null,
         criadaAgora: true,
         status: 'PENDING',
+        criadaEm: new Date(),
       });
     });
 

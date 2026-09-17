@@ -27,6 +27,51 @@ import { BaseErpError } from '@/lib/integrations/base-erp/client';
  */
 const OPERACAO_EMISSAO = 'EMIT_INVOICE';
 
+/**
+ * C21: acima disso, uma linha PENDING não é mais "em andamento" — é órfã
+ * (uma tentativa que travou sem nunca gravar SUCCESS/ERROR/INDETERMINADO).
+ * A margem é generosa de propósito: o pior caso real é ~90s (timeout de 30s
+ * × 3 tentativas, mais backoff, em client.ts), então 15 minutos nunca vai
+ * classificar uma emissão realmente em andamento como órfã.
+ */
+const LIMITE_PENDING_MS = 15 * 60 * 1000;
+
+/**
+ * Usada tanto quando a trava já está em INDETERMINADO (C20) quanto quando
+ * uma PENDING órfã expira (C21): nos dois casos não sabemos se o Base ERP
+ * processou a emissão — não há endpoint de consulta documentado (§40) e
+ * POST /invoice não aceita Idempotency-Key (§10, §36.1), então perguntar de
+ * novo ao Base ERP não é seguro. Só o webhook (Tarefa 6) resolve a dúvida.
+ * Por isso a recusa aqui nunca reemite sozinha.
+ */
+const MSG_RECONCILIAR_VIA_WEBHOOK =
+  'A tentativa de emissão anterior desta venda não foi concluída e pode já ' +
+  'ter sido aceita pelo Base ERP. Aguarde a confirmação pelo webhook antes ' +
+  'de tentar novamente. Se persistir por muito tempo, verifique manualmente ' +
+  'o registro em integracao_requisicoes.';
+
+/**
+ * Classifica uma falha de `emitirNfe` (C20).
+ *
+ * A distinção importa porque só a definitiva permite retry automático:
+ * - Definitiva: o Base ERP respondeu e recusou de um jeito que não deixa
+ *   dúvida (ex.: 400/401/404/422 — erro de payload, credencial, recurso ou
+ *   validação). Sabemos que a solicitação NÃO foi processada.
+ * - Ambígua: rede/timeout (BaseErpError(0, ...) de client.ts) ou 502/503/504
+ *   depois de esgotadas as 3 tentativas — não sabemos se o Base ERP recebeu
+ *   e processou a solicitação antes da falha. Reenviar aqui arrisca duplicar
+ *   a emissão na SEFAZ; qualquer erro que nem chegou a virar BaseErpError
+ *   entra na mesma categoria, pela mesma incerteza.
+ */
+const STATUS_AMBIGUOS = new Set([0, 502, 503, 504]);
+
+function classificarFalhaEmissao(err: unknown): 'ERROR' | 'INDETERMINADO' {
+  if (err instanceof BaseErpError && !STATUS_AMBIGUOS.has(err.status)) {
+    return 'ERROR';
+  }
+  return 'INDETERMINADO';
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 async function getAuditActor() {
@@ -218,15 +263,29 @@ export async function emitirNfeAction(vendaId: string): Promise<{
     const emissao = await obterOuCriarIdempotencyKey(OPERACAO_EMISSAO, vendaId);
 
     if (emissao.status === 'PENDING' && !emissao.criadaAgora) {
-      // Outra chamada já está com a linha em PENDING — concorrente ou uma
-      // tentativa anterior que não terminou de gravar o resultado. Recusar é
-      // mais seguro que arriscar uma segunda emissão no Base ERP: uma NF-e
-      // duplicada exige cancelamento formal na SEFAZ, não é reversível aqui.
-      return {
-        success: false,
-        error:
-          'Já existe uma emissão em andamento para esta venda. Aguarde a conclusão antes de tentar novamente.',
-      };
+      const idadeMs = Date.now() - emissao.criadaEm.getTime();
+      if (idadeMs < LIMITE_PENDING_MS) {
+        // Outra chamada já está com a linha em PENDING, criada há pouco —
+        // concorrente, ou uma tentativa ainda em curso. Recusar é mais
+        // seguro que arriscar uma segunda emissão no Base ERP: uma NF-e
+        // duplicada exige cancelamento formal na SEFAZ, não é reversível aqui.
+        return {
+          success: false,
+          error:
+            'Já existe uma emissão em andamento para esta venda. Aguarde a conclusão antes de tentar novamente.',
+        };
+      }
+      // C21: PENDING há mais de 15 minutos não é mais "em andamento" — é
+      // órfã (uma tentativa que travou sem nunca gravar o resultado). A
+      // mesma incerteza do C20 se aplica: não sabemos se o Base ERP
+      // processou. Recusa, mas NUNCA reemite sozinha.
+      return { success: false, error: MSG_RECONCILIAR_VIA_WEBHOOK };
+    }
+
+    if (emissao.status === 'INDETERMINADO') {
+      // C20: uma tentativa anterior falhou de um jeito que não permite saber
+      // se o Base ERP processou a emissão. Só o webhook resolve a dúvida.
+      return { success: false, error: MSG_RECONCILIAR_VIA_WEBHOOK };
     }
 
     // 3. Cria/atualiza o registro local em ORDER_CREATED — só agora, com a
@@ -288,13 +347,27 @@ export async function emitirNfeAction(vendaId: string): Promise<{
     try {
       respostaEmissao = await emitirNfe(baseSalesOrderId);
     } catch (err) {
-      await registrarResultado(OPERACAO_EMISSAO, vendaId, {
-        requestPayload: { type: '55' },
-        responsePayload:
-          err instanceof BaseErpError ? (err.body as object) : String(err),
-        httpStatus: err instanceof BaseErpError ? err.status : 0,
-        status: 'ERROR',
-      });
+      // Minor: se registrarResultado falhar aqui, isso NÃO pode substituir o
+      // erro original (ex.: uma mensagem de validação 422 específica do Base
+      // ERP) por um erro genérico de gravação. O erro que segue para o
+      // operador é sempre `err`, nunca uma falha desta gravação de apoio.
+      try {
+        await registrarResultado(OPERACAO_EMISSAO, vendaId, {
+          requestPayload: { type: '55' },
+          responsePayload:
+            err instanceof BaseErpError ? (err.body as object) : String(err),
+          httpStatus: err instanceof BaseErpError ? err.status : 0,
+          status: classificarFalhaEmissao(err),
+        });
+      } catch (erroGravacao) {
+        console.error('[nfe] falha ao registrar resultado da emissão', {
+          vendaId,
+          erro:
+            erroGravacao instanceof Error
+              ? erroGravacao.message
+              : String(erroGravacao),
+        });
+      }
       throw err;
     }
 

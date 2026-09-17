@@ -36,8 +36,14 @@ export interface ChaveIdempotencia {
    * ou se precisa recusar por já haver outra tentativa em andamento.
    */
   criadaAgora: boolean;
-  /** Status bruto da linha (PENDING | SUCCESS | ERROR), para o chamador decidir. */
+  /** Status bruto da linha (PENDING | SUCCESS | ERROR | INDETERMINADO), para o chamador decidir. */
   status: string;
+  /**
+   * Quando a linha foi criada. Permite ao chamador decidir se uma linha
+   * parada em PENDING ainda está "em andamento" ou se é órfã — uma tentativa
+   * que travou sem nunca gravar o resultado (C21).
+   */
+  criadaEm: Date;
 }
 
 /**
@@ -70,6 +76,7 @@ export async function obterOuCriarIdempotencyKey(
       responseAnterior: registro.responsePayload,
       criadaAgora: false,
       status: registro.status,
+      criadaEm: registro.createdAt,
     };
   }
 
@@ -114,6 +121,7 @@ export async function obterOuCriarIdempotencyKey(
       responseAnterior: ganhador.responsePayload,
       criadaAgora: false,
       status: ganhador.status,
+      criadaEm: ganhador.createdAt,
     };
   }
 
@@ -123,6 +131,7 @@ export async function obterOuCriarIdempotencyKey(
     responseAnterior: null,
     criadaAgora: true,
     status: inserido[0].status,
+    criadaEm: inserido[0].createdAt,
   };
 }
 
@@ -155,12 +164,18 @@ async function gravarBaseSalesOrderId(
 }
 
 /**
- * Grava o resultado (SUCCESS/ERROR) de uma requisição de integração.
+ * Grava o resultado (SUCCESS/ERROR/INDETERMINADO) de uma requisição de integração.
  *
  * Exportada (C18) para ser reaproveitada por outras operações de efeito
  * único no Base ERP — hoje `createSalesOrder` aqui e `EMIT_INVOICE` em
  * app/actions/notas-fiscais.ts — que precisam do mesmo padrão de trava por
  * (operation, entityId) sem duplicar esta gravação.
+ *
+ * `INDETERMINADO` (C20) é o status quando não dá pra saber se o Base ERP
+ * processou a solicitação (falha de rede/timeout, ou 502/503/504 depois de
+ * esgotar as tentativas) — distinto de `ERROR`, que significa que o Base ERP
+ * respondeu recusando. `status` é `text` puro no schema, não `pgEnum`, então
+ * este quarto valor não exige migração.
  */
 export async function registrarResultado(
   operation: string,
@@ -169,7 +184,7 @@ export async function registrarResultado(
     requestPayload?: unknown;
     responsePayload?: unknown;
     httpStatus?: number;
-    status: 'SUCCESS' | 'ERROR';
+    status: 'SUCCESS' | 'ERROR' | 'INDETERMINADO';
     durationMs?: number;
   },
 ): Promise<void> {
