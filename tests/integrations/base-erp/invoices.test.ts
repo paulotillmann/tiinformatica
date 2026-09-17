@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   emitirNfe,
   podeTransicionar,
+  cancelarNfe,
 } from '@/lib/integrations/base-erp/invoices';
 
 describe('emitirNfe', () => {
@@ -60,6 +61,46 @@ describe('podeTransicionar', () => {
     );
     expect(podeTransicionar('NFE_PROCESSING', 'NFE_CANCEL_REQUESTED')).toBe(
       false,
+    );
+  });
+});
+
+// C5: `cancelarNfe` já existia desde a Tarefa 5 (com a validação de 15
+// caracteres incluída) — os dois casos abaixo são cobertura de regressão,
+// não um RED→GREEN novo. Rodaram verdes na primeira execução.
+describe('cancelarNfe', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    Object.assign(process.env, {
+      BASE_ERP_BASE_URL: 'https://api-sandbox.baseerp.com.br',
+      BASE_ERP_API_KEY: 'chave-de-teste',
+      BASE_WEBHOOK_TOKEN: 'token-de-teste',
+    });
+  });
+
+  it('recusa motivo com menos de 15 caracteres sem chamar a API', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(cancelarNfe('10040055', 'errei')).rejects.toThrow(
+      /15 caracteres/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('usa PUT em invoiceCancel com o motivo', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await cancelarNfe('10040055', 'Cliente desistiu da compra antes da entrega');
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/api/v1/salesOrders/10040055/invoiceCancel');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body).reason).toBe(
+      'Cliente desistiu da compra antes da entrega',
     );
   });
 });

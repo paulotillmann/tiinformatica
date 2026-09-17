@@ -13,7 +13,12 @@ import {
   obterOuCriarIdempotencyKey,
   registrarResultado,
 } from '@/lib/integrations/base-erp/sales-orders';
-import { emitirNfe, podeTransicionar } from '@/lib/integrations/base-erp/invoices';
+import {
+  emitirNfe,
+  cancelarNfe,
+  reemitirNfe,
+  podeTransicionar,
+} from '@/lib/integrations/base-erp/invoices';
 import { BaseErpError } from '@/lib/integrations/base-erp/client';
 
 /**
@@ -446,5 +451,218 @@ export async function listarNotasAction(): Promise<{
   } catch (err) {
     console.error('[nfe] falha ao listar', err);
     return { success: false, error: 'Não foi possível carregar as notas.' };
+  }
+}
+
+/**
+ * Cancela uma NF-e autorizada.
+ *
+ * Só sai de NFE_AUTHORIZED (via `podeTransicionar`) — o único caminho para
+ * NFE_CANCEL_REQUESTED no mapa de transições. O status gravado aqui é
+ * SEMPRE NFE_CANCEL_REQUESTED, nunca NFE_CANCELLED: só o webhook confirma o
+ * cancelamento definitivo (§12, §36.10, mesma regra que rege NFE_AUTHORIZED).
+ *
+ * C25 — por que esta action NÃO usa a trava de `integracao_requisicoes`
+ * (obterOuCriarIdempotencyKey/registrarResultado) que `emitirNfeAction`
+ * usa (C18): `invoiceCancel` é um PUT sobre um pedido que já existe, não um
+ * POST que cria um novo documento fiscal — uma segunda chamada não duplica
+ * a NF-e na SEFAZ como uma segunda emissão duplicaria. A própria máquina de
+ * estados já bloqueia o reenvio: assim que o status local vira
+ * NFE_CANCEL_REQUESTED, `podeTransicionar(NFE_CANCEL_REQUESTED, NFE_CANCEL_REQUESTED)`
+ * é falso, então uma segunda chamada para a mesma nota é recusada aqui
+ * embaixo antes de tocar o Base ERP de novo — sem precisar de uma trava à parte.
+ *
+ * O que continua exigindo cuidado é a janela entre a resposta do Base ERP e
+ * a gravação local (C11b): se `cancelarNfe` for aceito e a gravação local
+ * falhar depois, o operador não pode ficar sem saber que o cancelamento já
+ * pode estar em curso lá fora — o erro que sai daqui nomeia o pedido do
+ * Base ERP para reconciliação manual, e esta chamada nunca tenta cancelar
+ * de novo sozinha.
+ */
+export async function cancelarNfeAction(
+  notaId: string,
+  motivo: string,
+): Promise<{ success: boolean; error?: string }> {
+  const actor = await getAuditActor();
+
+  try {
+    if (motivo.trim().length < 15) {
+      return {
+        success: false,
+        error: 'O motivo do cancelamento precisa ter pelo menos 15 caracteres.',
+      };
+    }
+
+    const [nota] = await db
+      .select()
+      .from(notasFiscais)
+      .where(eq(notasFiscais.id, notaId))
+      .limit(1);
+
+    if (!nota) {
+      return { success: false, error: 'Nota fiscal não encontrada.' };
+    }
+
+    if (!podeTransicionar(nota.status, 'NFE_CANCEL_REQUESTED')) {
+      return {
+        success: false,
+        error: `Nota no status ${nota.status} não pode ser cancelada.`,
+      };
+    }
+
+    if (!nota.baseSalesOrderId) {
+      return {
+        success: false,
+        error: 'Nota sem pedido vinculado no Base ERP.',
+      };
+    }
+
+    await cancelarNfe(nota.baseSalesOrderId, motivo);
+
+    // A partir daqui o Base ERP já aceitou o cancelamento. Se a gravação
+    // local falhar, o erro precisa nomear o pedido remoto (C11b) — nunca
+    // esconder atrás de uma mensagem genérica de banco.
+    try {
+      await db
+        .update(notasFiscais)
+        .set({
+          status: 'NFE_CANCEL_REQUESTED',
+          motivoCancelamento: motivo.trim(),
+          updatedAt: new Date(),
+        })
+        .where(eq(notasFiscais.id, notaId));
+
+      await db.insert(auditLogs).values({
+        tabela: 'notas_fiscais',
+        registroId: notaId,
+        acao: 'NFE_CANCEL_REQUESTED',
+        dadosAntigos: { status: nota.status },
+        dadosNovos: { status: 'NFE_CANCEL_REQUESTED', motivo: motivo.trim() },
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    } catch (erroGravacao) {
+      throw new Error(
+        `O cancelamento da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) ` +
+          `foi aceito pelo Base ERP, mas não foi possível gravar isso no banco local. ` +
+          `Verifique manualmente o registro antes de tentar de novo — reenviar o ` +
+          `cancelamento pode ser rejeitado pelo Base ERP como duplicado. Erro original: ` +
+          `${erroGravacao instanceof Error ? erroGravacao.message : String(erroGravacao)}`,
+      );
+    }
+
+    revalidatePath('/nfe');
+    return { success: true };
+  } catch (err) {
+    console.error('[nfe] falha ao cancelar', { notaId, erro: String(err) });
+    return { success: false, error: mensagemDeErro(err) };
+  }
+}
+
+/**
+ * Reemite uma nota que deu erro.
+ *
+ * Exige status NFE_ERROR — é uma ação explícita do operador depois de
+ * corrigir o cadastro fiscal (§20 proíbe retry cego de emissão). O check de
+ * status é redundante com `podeTransicionar` de propósito: NFE_ERROR não é
+ * o único estado de onde `podeTransicionar(_, 'NFE_REQUESTED')` é verdadeiro
+ * — ORDER_CREATED também é, mas esse é o caminho de PRIMEIRA emissão
+ * (`emitirNfeAction`, que chama o endpoint `/invoice`), não de reemissão
+ * (que chama `/invoiceReissue`, um endpoint diferente para um documento que
+ * já existe). O check explícito de NFE_ERROR garante que só o caso certo
+ * chega em `reemitirNfe`; `podeTransicionar` continua sendo a validação de
+ * domínio (constraint global: toda mudança de status passa por ele).
+ *
+ * C25 — mesma decisão de `cancelarNfeAction`: sem trava de
+ * `integracao_requisicoes`. `invoiceReissue` é um PUT sobre um pedido
+ * existente, e a máquina de estados (uma vez gravado NFE_REQUESTED) já
+ * impede um reenvio imediato da mesma nota. A garantia que resta é C11b:
+ * se `reemitirNfe` for aceito e a gravação local falhar, o erro nomeia o
+ * pedido do Base ERP para reconciliação manual, sem retry automático.
+ */
+export async function reemitirNfeAction(
+  notaId: string,
+): Promise<{ success: boolean; error?: string }> {
+  const actor = await getAuditActor();
+
+  try {
+    const [nota] = await db
+      .select()
+      .from(notasFiscais)
+      .where(eq(notasFiscais.id, notaId))
+      .limit(1);
+
+    if (!nota) {
+      return { success: false, error: 'Nota fiscal não encontrada.' };
+    }
+
+    if (nota.status !== 'NFE_ERROR') {
+      return {
+        success: false,
+        error:
+          `Reemissão só vale para nota com erro. ` +
+          `Esta está em ${nota.status}.`,
+      };
+    }
+
+    if (!podeTransicionar(nota.status, 'NFE_REQUESTED')) {
+      return {
+        success: false,
+        error: `Nota no status ${nota.status} não pode ser reemitida.`,
+      };
+    }
+
+    if (!nota.baseSalesOrderId) {
+      return {
+        success: false,
+        error: 'Nota sem pedido vinculado no Base ERP.',
+      };
+    }
+
+    await reemitirNfe(nota.baseSalesOrderId);
+
+    // Mesma garantia do C11b do lado do cancelamento: a partir daqui o Base
+    // ERP já aceitou a reemissão.
+    try {
+      await db
+        .update(notasFiscais)
+        .set({
+          status: 'NFE_REQUESTED',
+          erroCodigo: null,
+          erroMensagem: null,
+          requestedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(notasFiscais.id, notaId));
+
+      await db.insert(auditLogs).values({
+        tabela: 'notas_fiscais',
+        registroId: notaId,
+        acao: 'NFE_REISSUE_REQUESTED',
+        dadosAntigos: { status: 'NFE_ERROR', erro: nota.erroMensagem },
+        dadosNovos: { status: 'NFE_REQUESTED' },
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    } catch (erroGravacao) {
+      throw new Error(
+        `A reemissão da nota ${notaId} (pedido Base ERP ${nota.baseSalesOrderId}) ` +
+          `foi aceita pelo Base ERP, mas não foi possível gravar isso no banco local. ` +
+          `Verifique manualmente o registro antes de tentar de novo. Erro original: ` +
+          `${erroGravacao instanceof Error ? erroGravacao.message : String(erroGravacao)}`,
+      );
+    }
+
+    revalidatePath('/nfe');
+    return { success: true };
+  } catch (err) {
+    console.error('[nfe] falha ao reemitir', { notaId, erro: String(err) });
+    return { success: false, error: mensagemDeErro(err) };
   }
 }
