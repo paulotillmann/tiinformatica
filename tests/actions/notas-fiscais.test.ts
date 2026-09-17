@@ -323,8 +323,14 @@ describe('emitirNfeAction', () => {
       });
     });
 
-    it.each([0, 502, 503, 504])(
-      'status %i (ambígua — rede/timeout ou gateway após esgotar tentativas) grava INDETERMINADO',
+    // 409 entra no grupo ambíguo (C23): BaseErpError.isConflito e
+    // mensagemDeErro já tratam 409 como possível emissão em andamento, e a
+    // spec (linha 427, §29) manda verificar estado antes de qualquer nova
+    // criação — sem endpoint de consulta (§40) e sem Idempotency-Key em
+    // POST /invoice, um 409 aqui é o mesmo tipo de incerteza de uma falha
+    // de rede.
+    it.each([0, 409, 502, 503, 504])(
+      'status %i (ambígua — rede/timeout, gateway após esgotar tentativas, ou 409) grava INDETERMINADO',
       async (status) => {
         emitirNfeMock.mockRejectedValue(
           new BaseErpError(status, null, `Base ERP respondeu ${status}`),
@@ -340,7 +346,7 @@ describe('emitirNfeAction', () => {
       },
     );
 
-    it.each([400, 401, 404, 422, 409])(
+    it.each([400, 401, 404, 422])(
       'status %i (definitiva — Base ERP respondeu recusando) grava ERROR',
       async (status) => {
         emitirNfeMock.mockRejectedValue(
@@ -354,6 +360,48 @@ describe('emitirNfeAction', () => {
         expect(registrarResultadoMock.mock.calls[0][2].status).toBe('ERROR');
       },
     );
+
+    // C22 — um erro que nem chegou a virar BaseErpError (ex.: env var do
+    // Base ERP ausente/quebrada, estourada por getIntegrationEnv() ANTES do
+    // fetch) é classificado ERROR, não INDETERMINADO: emitirNfe não tem
+    // nenhum código depois de baseRequest capaz de lançar, então esse erro
+    // é provadamente pré-rede — sem risco de duplicação, e não deve travar
+    // a venda atrás da mensagem de reconciliação por um motivo que não tem
+    // nada a ver com o Base ERP ter processado algo.
+    it('erro que não é BaseErpError (ex.: falha de configuração) grava ERROR, não INDETERMINADO, e permite retry', async () => {
+      emitirNfeMock.mockRejectedValue(
+        new Error(
+          'Variável de ambiente BASE_ERP_API_KEY não configurada. Local: defina no .env.',
+        ),
+      );
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(false);
+      expect(registrarResultadoMock).toHaveBeenCalledTimes(1);
+      expect(registrarResultadoMock.mock.calls[0][2].status).toBe('ERROR');
+
+      // E o retry seguinte não fica bloqueado pela mensagem de reconciliação:
+      // uma linha ERROR permite nova tentativa (mesmo caminho do teste de
+      // "branch de update" acima, que reemite depois de uma ERROR anterior).
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-nova',
+        jaExecutada: false,
+        responseAnterior: null,
+        criadaAgora: false,
+        status: 'ERROR',
+        criadaEm: new Date(),
+      });
+      emitirNfeMock.mockResolvedValue({ status: 'PROCESSING' });
+      notaSelectMock.mockResolvedValue([
+        { id: 'nota-retry-id', status: 'NFE_ERROR' },
+      ]);
+
+      const segundaTentativa = await emitirNfeAction(VENDA.id);
+
+      expect(segundaTentativa.success).toBe(true);
+      expect(emitirNfeMock).toHaveBeenCalledTimes(2);
+    });
 
     // Minor do C18 round 2: uma falha ao GRAVAR o resultado não pode
     // esconder o erro original do Base ERP atrás de um erro genérico de banco.
@@ -371,6 +419,52 @@ describe('emitirNfeAction', () => {
       expect(resultado.error).toMatch(/O Base ERP recusou os dados da nota/);
       expect(resultado.error).not.toMatch(/conexão com o banco/);
     });
+  });
+
+  // C23 — cadeia completa: um 409 na emissão grava INDETERMINADO, e a
+  // PRÓXIMA chamada (que encontra a trava já em INDETERMINADO) recusa com a
+  // mensagem de reconciliação em vez de reemitir como se 409 fosse uma
+  // recusa definitiva do Base ERP.
+  it('C23: 409 grava INDETERMINADO, e a chamada seguinte recusa sem reemitir', async () => {
+    obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+      chave: 'chave-409',
+      jaExecutada: false,
+      responseAnterior: null,
+      criadaAgora: true,
+      status: 'PENDING',
+      criadaEm: new Date(),
+    });
+    emitirNfeMock.mockRejectedValue(
+      new BaseErpError(409, { message: 'conflict' }, 'Base ERP respondeu 409'),
+    );
+
+    const primeiraTentativa = await emitirNfeAction(VENDA.id);
+
+    expect(primeiraTentativa.success).toBe(false);
+    expect(registrarResultadoMock).toHaveBeenCalledTimes(1);
+    expect(registrarResultadoMock.mock.calls[0][2].status).toBe(
+      'INDETERMINADO',
+    );
+
+    // A trava agora está em INDETERMINADO (é o que a linha acima acabou de
+    // gravar) — a chamada seguinte precisa encontrá-la assim.
+    obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+      chave: 'chave-409',
+      jaExecutada: false,
+      responseAnterior: null,
+      criadaAgora: false,
+      status: 'INDETERMINADO',
+      criadaEm: new Date(),
+    });
+
+    const segundaTentativa = await emitirNfeAction(VENDA.id);
+
+    expect(segundaTentativa.success).toBe(false);
+    expect(segundaTentativa.error).toMatch(
+      /pode já ter sido aceita pelo Base ERP/,
+    );
+    // A emissão nunca roda de novo: só a UMA tentativa da primeira chamada.
+    expect(emitirNfeMock).toHaveBeenCalledTimes(1);
   });
 
   // Mapeamento de erro do Base ERP: nunca lança para a UI (§19 — "não ocultar

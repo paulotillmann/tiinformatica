@@ -60,16 +60,33 @@ const MSG_RECONCILIAR_VIA_WEBHOOK =
  * - Ambígua: rede/timeout (BaseErpError(0, ...) de client.ts) ou 502/503/504
  *   depois de esgotadas as 3 tentativas — não sabemos se o Base ERP recebeu
  *   e processou a solicitação antes da falha. Reenviar aqui arrisca duplicar
- *   a emissão na SEFAZ; qualquer erro que nem chegou a virar BaseErpError
- *   entra na mesma categoria, pela mesma incerteza.
+ *   a emissão na SEFAZ.
+ *   409 entra aqui também (C23): `BaseErpError.isConflito` e a mensagem em
+ *   `mensagemDeErro` já tratam 409 como possível emissão em andamento;
+ *   spec linha 427 e §29 mandam verificar idempotência/estado antes de
+ *   qualquer nova criação, e §40 não dá endpoint pra verificar. Sem
+ *   Idempotency-Key em POST /invoice (§10, §36.1), um 409 aqui muito
+ *   provavelmente significa que o Base ERP já tem uma nota para este
+ *   pedido — o mesmo tipo de incerteza das falhas de rede.
+ *
+ * Um erro que nem chegou a virar BaseErpError (C22) é ERROR, não
+ * INDETERMINADO: `emitirNfe` só faz `return data` depois de `baseRequest`
+ * resolver — não existe código pós-HTTP nele capaz de lançar. Um erro que
+ * não é BaseErpError, então, só pode ter acontecido ANTES do fetch (ex.:
+ * `getIntegrationEnv()` disparando por env var ausente) — provadamente
+ * pré-rede, sem risco de duplicação. Tratar como INDETERMINADO travaria a
+ * venda atrás da mensagem de reconciliação para sempre, por um motivo que
+ * não tem nada a ver com o Base ERP ter processado algo. Se algum dia
+ * `emitirNfe` ganhar código depois de `baseRequest` que possa lançar, esta
+ * suposição deixa de valer e a classificação precisa ser revisada.
  */
-const STATUS_AMBIGUOS = new Set([0, 502, 503, 504]);
+const STATUS_AMBIGUOS = new Set([0, 409, 502, 503, 504]);
 
 function classificarFalhaEmissao(err: unknown): 'ERROR' | 'INDETERMINADO' {
-  if (err instanceof BaseErpError && !STATUS_AMBIGUOS.has(err.status)) {
-    return 'ERROR';
+  if (err instanceof BaseErpError) {
+    return STATUS_AMBIGUOS.has(err.status) ? 'INDETERMINADO' : 'ERROR';
   }
-  return 'INDETERMINADO';
+  return 'ERROR';
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
