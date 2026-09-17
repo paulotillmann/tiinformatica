@@ -27,6 +27,17 @@ export interface ChaveIdempotencia {
   chave: string;
   jaExecutada: boolean;
   responseAnterior: unknown;
+  /**
+   * true somente quando ESTA chamada inseriu a linha agora — venceu a
+   * corrida do onConflictDoNothing() ou não havia linha nenhuma antes dela.
+   * Uma chamada que encontrou uma linha já existente, mesmo em PENDING,
+   * nunca criou nada agora (C18): é essa distinção que permite ao chamador
+   * saber se pode prosseguir com uma operação de efeito único no Base ERP,
+   * ou se precisa recusar por já haver outra tentativa em andamento.
+   */
+  criadaAgora: boolean;
+  /** Status bruto da linha (PENDING | SUCCESS | ERROR), para o chamador decidir. */
+  status: string;
 }
 
 /**
@@ -57,6 +68,8 @@ export async function obterOuCriarIdempotencyKey(
       chave: registro.idempotencyKey,
       jaExecutada: registro.status === 'SUCCESS',
       responseAnterior: registro.responsePayload,
+      criadaAgora: false,
+      status: registro.status,
     };
   }
 
@@ -99,6 +112,8 @@ export async function obterOuCriarIdempotencyKey(
       chave: ganhador.idempotencyKey,
       jaExecutada: ganhador.status === 'SUCCESS',
       responseAnterior: ganhador.responsePayload,
+      criadaAgora: false,
+      status: ganhador.status,
     };
   }
 
@@ -106,6 +121,8 @@ export async function obterOuCriarIdempotencyKey(
     chave: inserido[0].idempotencyKey,
     jaExecutada: false,
     responseAnterior: null,
+    criadaAgora: true,
+    status: inserido[0].status,
   };
 }
 
@@ -137,7 +154,15 @@ async function gravarBaseSalesOrderId(
   }
 }
 
-async function registrarResultado(
+/**
+ * Grava o resultado (SUCCESS/ERROR) de uma requisição de integração.
+ *
+ * Exportada (C18) para ser reaproveitada por outras operações de efeito
+ * único no Base ERP — hoje `createSalesOrder` aqui e `EMIT_INVOICE` em
+ * app/actions/notas-fiscais.ts — que precisam do mesmo padrão de trava por
+ * (operation, entityId) sem duplicar esta gravação.
+ */
+export async function registrarResultado(
   operation: string,
   entityId: string,
   dados: {

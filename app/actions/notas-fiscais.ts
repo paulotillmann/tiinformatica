@@ -8,9 +8,24 @@ import { auth } from '@/lib/auth/server';
 import { headers } from 'next/headers';
 import { eq, desc, and } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { criarPedidoVenda } from '@/lib/integrations/base-erp/sales-orders';
+import {
+  criarPedidoVenda,
+  obterOuCriarIdempotencyKey,
+  registrarResultado,
+} from '@/lib/integrations/base-erp/sales-orders';
 import { emitirNfe, podeTransicionar } from '@/lib/integrations/base-erp/invoices';
 import { BaseErpError } from '@/lib/integrations/base-erp/client';
+
+/**
+ * Nome da operação de trava em `integracao_requisicoes` para a emissão (C18).
+ *
+ * Sem isto, um `emitirNfe` que teve sucesso mas cuja gravação local de
+ * NFE_REQUESTED falhou depois é reexecutado no retry — e o Base ERP recebe
+ * uma segunda solicitação de emissão para o MESMO pedido. Isso não é uma
+ * linha descartável: uma NF-e duplicada na SEFAZ exige cancelamento formal.
+ * A trava garante que `emitirNfe` roda no máximo uma vez por venda.
+ */
+const OPERACAO_EMISSAO = 'EMIT_INVOICE';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -84,13 +99,60 @@ export interface NotaFiscalRow {
   createdAt: Date;
 }
 
+/**
+ * Marca a nota como NFE_REQUESTED e grava o log de auditoria.
+ *
+ * Chamada tanto no caminho normal (emissão acabou de ser aceita pelo Base
+ * ERP agora) quanto no caminho de cura do C18 (a emissão já tinha sido
+ * aceita numa tentativa anterior — só a gravação local do status é que
+ * ficou pra trás e precisa ser refeita, sem chamar `emitirNfe` de novo).
+ */
+async function finalizarComoRequested(
+  notaId: string,
+  vendaId: string,
+  baseSalesOrderId: string,
+  externalReference: string,
+  actor: Awaited<ReturnType<typeof getAuditActor>>,
+  reconciliado: boolean,
+): Promise<{ success: true; data: { notaId: string; status: StatusNfe } }> {
+  await db
+    .update(notasFiscais)
+    .set({
+      status: 'NFE_REQUESTED',
+      requestedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(notasFiscais.id, notaId));
+
+  await db.insert(auditLogs).values({
+    tabela: 'notas_fiscais',
+    registroId: notaId,
+    acao: 'NFE_REQUESTED',
+    dadosNovos: { vendaId, baseSalesOrderId, externalReference, reconciliado },
+    userId: actor.currentUserId,
+    userName: actor.currentUserName,
+    userEmail: actor.currentUserEmail,
+    ipAddress: actor.ipAddress,
+    userAgent: actor.userAgent,
+  });
+
+  revalidatePath('/nfe');
+  revalidatePath('/pre-venda');
+
+  return {
+    success: true,
+    data: { notaId, status: 'NFE_REQUESTED' as StatusNfe },
+  };
+}
+
 // ── Actions ──────────────────────────────────────────────────────────────────
 
 /**
  * Emite a NF-e de uma venda.
  *
- * Fluxo: cria (ou reaproveita) o pedido no Base ERP → grava ORDER_CREATED →
- * dispara a emissão → grava NFE_REQUESTED. O status final vem pelo webhook.
+ * Fluxo: cria (ou reaproveita) o pedido no Base ERP → trava a operação de
+ * emissão (C18) → grava ORDER_CREATED → dispara a emissão → grava
+ * NFE_REQUESTED. O status final vem pelo webhook.
  *
  * NÃO mexe em estoque: a baixa já acontece quando a venda vira APROVADA.
  * Baixar aqui seria baixa dupla.
@@ -149,7 +211,26 @@ export async function emitirNfeAction(vendaId: string): Promise<{
     // 1. Pedido no Base ERP (idempotente)
     const baseSalesOrderId = await criarPedidoVenda(vendaId);
 
-    // 2. Cria/atualiza o registro local em ORDER_CREATED
+    // 2. Trava a operação de emissão ANTES de tocar em notasFiscais (C18).
+    //    Isto precisa acontecer antes do insert/update da nota: se refusarmos
+    //    aqui, a nota não deve nem ser criada — só a chamada que de fato vai
+    //    tentar emitir pode gravar o registro local.
+    const emissao = await obterOuCriarIdempotencyKey(OPERACAO_EMISSAO, vendaId);
+
+    if (emissao.status === 'PENDING' && !emissao.criadaAgora) {
+      // Outra chamada já está com a linha em PENDING — concorrente ou uma
+      // tentativa anterior que não terminou de gravar o resultado. Recusar é
+      // mais seguro que arriscar uma segunda emissão no Base ERP: uma NF-e
+      // duplicada exige cancelamento formal na SEFAZ, não é reversível aqui.
+      return {
+        success: false,
+        error:
+          'Já existe uma emissão em andamento para esta venda. Aguarde a conclusão antes de tentar novamente.',
+      };
+    }
+
+    // 3. Cria/atualiza o registro local em ORDER_CREATED — só agora, com a
+    //    trava da emissão garantida.
     let notaId: string;
     if (notaExistente) {
       notaId = notaExistente.id;
@@ -184,38 +265,54 @@ export async function emitirNfeAction(vendaId: string): Promise<{
       notaId = criada.id;
     }
 
-    // 3. Solicita a emissão
-    await emitirNfe(baseSalesOrderId);
+    // 4. A trava já estava em SUCCESS: a emissão já foi aceita pelo Base ERP
+    //    numa tentativa anterior (a gravação local de NFE_REQUESTED que
+    //    falhou depois é exatamente o cenário do C18). Não chama `emitirNfe`
+    //    de novo — só cura o status local.
+    if (emissao.status === 'SUCCESS') {
+      return finalizarComoRequested(
+        notaId,
+        vendaId,
+        baseSalesOrderId,
+        externalReference,
+        actor,
+        true,
+      );
+    }
 
-    // 4. NFE_REQUESTED — e só. A autorização vem pelo webhook (§12).
-    await db
-      .update(notasFiscais)
-      .set({
-        status: 'NFE_REQUESTED',
-        requestedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(notasFiscais.id, notaId));
+    // 5. Só chega aqui com a linha recém-criada (1ª tentativa) ou uma linha
+    //    anterior em ERROR (retry legítimo depois de falha definitiva). Só
+    //    agora `emitirNfe` é chamado — no máximo uma vez por venda enquanto a
+    //    trava não virar SUCCESS.
+    let respostaEmissao: Awaited<ReturnType<typeof emitirNfe>>;
+    try {
+      respostaEmissao = await emitirNfe(baseSalesOrderId);
+    } catch (err) {
+      await registrarResultado(OPERACAO_EMISSAO, vendaId, {
+        requestPayload: { type: '55' },
+        responsePayload:
+          err instanceof BaseErpError ? (err.body as object) : String(err),
+        httpStatus: err instanceof BaseErpError ? err.status : 0,
+        status: 'ERROR',
+      });
+      throw err;
+    }
 
-    await db.insert(auditLogs).values({
-      tabela: 'notas_fiscais',
-      registroId: notaId,
-      acao: 'NFE_REQUESTED',
-      dadosNovos: { vendaId, baseSalesOrderId, externalReference },
-      userId: actor.currentUserId,
-      userName: actor.currentUserName,
-      userEmail: actor.currentUserEmail,
-      ipAddress: actor.ipAddress,
-      userAgent: actor.userAgent,
+    await registrarResultado(OPERACAO_EMISSAO, vendaId, {
+      requestPayload: { type: '55' },
+      responsePayload: respostaEmissao,
+      status: 'SUCCESS',
     });
 
-    revalidatePath('/nfe');
-    revalidatePath('/pre-venda');
-
-    return {
-      success: true,
-      data: { notaId, status: 'NFE_REQUESTED' as StatusNfe },
-    };
+    // 6. NFE_REQUESTED — e só. A autorização vem pelo webhook (§12).
+    return finalizarComoRequested(
+      notaId,
+      vendaId,
+      baseSalesOrderId,
+      externalReference,
+      actor,
+      false,
+    );
   } catch (err) {
     console.error('[nfe] falha ao emitir', {
       vendaId,
