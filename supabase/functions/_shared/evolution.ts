@@ -5,7 +5,7 @@
 
 export const EVOLUTION_API_URL = (Deno.env.get('EVOLUTION_API_URL') ?? '').replace(/\/+$/, '');
 export const EVOLUTION_APIKEY = Deno.env.get('EVOLUTION_APIKEY') ?? '';
-export const EVOLUTION_INSTANCE = Deno.env.get('EVOLUTION_INSTANCE') ?? 'ti informatica';
+export const EVOLUTION_INSTANCE = 'TI Informatica';
 
 /** true quando dá para chamar a API; usado para falhar cedo com erro claro. */
 export function evolutionConfigurado(): boolean {

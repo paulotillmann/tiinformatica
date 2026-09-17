@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authClient } from '@/lib/auth/client';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,6 +21,9 @@ import {
   Cpu,
   Code2,
   MessageSquare,
+  ArrowLeft,
+  ArrowRight,
+  Globe,
 } from 'lucide-react';
 
 const MONTH_DATA = [
@@ -107,9 +111,13 @@ export default function LoginPage() {
           }}
         />
 
-        {/* Top bar: Brand Logo Oficial com Brilho Neon */}
+        {/* Top bar: Brand Logo Oficial com Brilho Neon + Link para Landing Page */}
         <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-4 group cursor-default">
+          <Link
+            href="/"
+            className="flex items-center gap-4 group cursor-pointer transition-all duration-200 hover:opacity-90"
+            title="Ir para a Landing Page"
+          >
             <div className="relative flex items-center justify-center transition-all duration-300 group-hover:scale-105">
               <Image
                 src="/img/logo_tiinformatica.png"
@@ -129,15 +137,21 @@ export default function LoginPage() {
                 ERP Enterprise
               </span>
             </div>
-          </div>
+          </Link>
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-950/40 px-3.5 py-1 text-xs font-medium text-[#38bdf8] backdrop-blur-md shadow-[0_0_15px_rgba(0,229,255,0.15)]">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-950/40 px-3.5 py-1.5 text-xs font-medium text-[#38bdf8] backdrop-blur-md shadow-[0_0_15px_rgba(0,229,255,0.15)] hover:bg-sky-900/60 hover:border-[#00e5ff]/50 hover:text-white transition-all group"
+            title="Abrir a Landing Page institucional"
+          >
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#00e5ff] opacity-75" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-[#00e5ff]" />
             </span>
-            <span className="tracking-wide">ERP CLOUD • ONLINE</span>
-          </div>
+            <span className="tracking-wide flex items-center gap-1.5">
+              Landing Page <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
         </div>
 
         {/* Hero headline & description */}
@@ -248,7 +262,7 @@ export default function LoginPage() {
       <div className="flex flex-1 flex-col justify-between bg-white px-6 py-10 sm:px-12 md:px-16 lg:px-16 xl:px-24">
         {/* Mobile Header (Shown on small screens) */}
         <div className="flex items-center justify-between lg:hidden mb-8">
-          <div className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3 group" title="Ir para a Landing Page">
             <div className="relative flex items-center justify-center">
               <Image
                 src="/img/logo_tiinformatica.png"
@@ -262,16 +276,35 @@ export default function LoginPage() {
             <span className="font-display text-2xl font-bold text-slate-900 leading-tight">
               TI<span className="text-[#0284c7]">informatica</span>
             </span>
-          </div>
+          </Link>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 border border-sky-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0284c7] animate-pulse" />
-            Online
-          </span>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 border border-sky-200 hover:bg-sky-100 hover:border-sky-300 transition-colors"
+            title="Abrir a Landing Page"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#0284c7]" />
+            <span>Landing Page</span>
+            <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
 
-        {/* Top spacer on desktop to balance vertical layout */}
-        <div className="hidden lg:block h-6" />
+        {/* Top bar on desktop with link to Landing Page */}
+        <div className="hidden lg:flex items-center justify-between py-1">
+          <Link
+            href="/"
+            className="group inline-flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors py-1.5 px-3 rounded-lg hover:bg-slate-100/80"
+            title="Voltar para a Landing Page"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 transition-transform group-hover:-translate-x-0.5" />
+            <span>Voltar à Landing Page</span>
+          </Link>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-500 border border-slate-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Sistema Seguro
+          </span>
+        </div>
 
         {/* Form Container */}
         <div className="mx-auto w-full max-w-[420px] space-y-7">

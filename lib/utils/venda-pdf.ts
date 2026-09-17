@@ -478,7 +478,7 @@ export function generateVendaPdf(venda: VendaComItens) {
               <div class="empresa-text">
                 <div class="empresa-nome">T.I INFORMATICA</div>
                 <div class="empresa-doc">CNPJ: 14.133.397/0001-02 - INSC.ESTADUAL: 001.823347-0090</div>
-                <div class="empresa-end">RUA PAULINO ABDALA115 - BOSQUE</div>
+                <div class="empresa-end">AVENIDA TEODOLINO PEREIRA DE ARAUJO, 1273 - SALA 511</div>
                 <div class="empresa-end">ARAGUARI-MG - Cep 38440-000</div>
               </div>
             </div>

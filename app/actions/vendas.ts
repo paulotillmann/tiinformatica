@@ -5,6 +5,7 @@ import { vendas, vendaItens, type Venda } from '@/db/schema/vendas';
 import { clientes } from '@/db/schema/clientes';
 import { produtos } from '@/db/schema/produtos';
 import { formasPagamento } from '@/db/schema/formas-pagamento';
+import { vendedores } from '@/db/schema/vendedores';
 import { movimentacoesEstoque } from '@/db/schema/movimentacoes-estoque';
 import { contasReceber } from '@/db/schema/contas-receber';
 import { auditLogs } from '@/db/schema/audit-logs';
@@ -388,6 +389,32 @@ export async function createVendaAction(
     const frete = parseFloat(normalizeNumeric(formData.valorFrete));
     const valorTotal = Math.max(0, subtotal - descValorGeral + acrescimo + frete);
 
+    // Resolver vendedorId (vendedores.id é UUID, enquanto actor.currentUserId é text de auth.users)
+    let resolvedVendedorId: string | null = null;
+    let resolvedVendedorNome: string = actor.currentUserName || 'Sistema';
+
+    if (formData.vendedorId && formData.vendedorId.trim() !== '') {
+      resolvedVendedorId = formData.vendedorId.trim();
+      if (formData.vendedorNome?.trim()) {
+        resolvedVendedorNome = formData.vendedorNome.trim();
+      }
+    } else if (actor.currentUserId) {
+      try {
+        const [vend] = await db
+          .select({ id: vendedores.id, nome: vendedores.nome })
+          .from(vendedores)
+          .where(eq(vendedores.usuarioId, actor.currentUserId))
+          .limit(1);
+
+        if (vend) {
+          resolvedVendedorId = vend.id;
+          resolvedVendedorNome = vend.nome;
+        }
+      } catch {
+        // Fallback: mantém resolvedVendedorId = null
+      }
+    }
+
     let vendaResult: Venda;
 
     await db.transaction(async (tx) => {
@@ -397,13 +424,13 @@ export async function createVendaAction(
         .values({
           tipo: formData.tipo || 'ORCAMENTO',
           status: formData.status || 'RASCUNHO',
-          clienteId: formData.clienteId || null,
+          clienteId: formData.clienteId?.trim() || null,
           clienteNome: formData.clienteNome?.trim() || null,
-          vendedorId: actor.currentUserId,
-          vendedorNome: actor.currentUserName,
+          vendedorId: resolvedVendedorId,
+          vendedorNome: resolvedVendedorNome,
           dataEmissao: formData.dataEmissao ? new Date(formData.dataEmissao) : new Date(),
-          dataValidade: formData.dataValidade || null,
-          formaPagamentoId: formData.formaPagamentoId || null,
+          dataValidade: formData.dataValidade?.trim() || null,
+          formaPagamentoId: formData.formaPagamentoId?.trim() || null,
           condicaoPagamento: formData.condicaoPagamento?.trim() || null,
           subtotal: subtotal.toFixed(2),
           descontoPercentual: normalizeNumeric(formData.descontoPercentual, 4),
@@ -526,10 +553,10 @@ export async function updateVendaAction(
         .update(vendas)
         .set({
           tipo: formData.tipo || existing.tipo,
-          clienteId: formData.clienteId || null,
+          clienteId: formData.clienteId?.trim() || null,
           clienteNome: formData.clienteNome?.trim() || null,
-          dataValidade: formData.dataValidade || null,
-          formaPagamentoId: formData.formaPagamentoId || null,
+          dataValidade: formData.dataValidade?.trim() || null,
+          formaPagamentoId: formData.formaPagamentoId?.trim() || null,
           condicaoPagamento: formData.condicaoPagamento?.trim() || null,
           subtotal: subtotal.toFixed(2),
           descontoPercentual: normalizeNumeric(formData.descontoPercentual, 4),
