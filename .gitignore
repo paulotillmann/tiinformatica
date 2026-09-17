@@ -49,3 +49,6 @@ drizzle/
 # supabase cli
 supabase/.temp/
 supabase/.branches/
+
+# Superpowers SDD scratch (ledger, briefs, review packages)
+.superpowers/
