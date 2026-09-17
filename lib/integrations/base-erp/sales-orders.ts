@@ -60,7 +60,7 @@ export async function obterOuCriarIdempotencyKey(
     };
   }
 
-  const [inserido] = await db
+  const inserido = await db
     .insert(integracaoRequisicoes)
     .values({
       provider: 'BASE_ERP',
@@ -69,9 +69,72 @@ export async function obterOuCriarIdempotencyKey(
       entityId,
       status: 'PENDING',
     })
+    // Duas chamadas concorrentes para a mesma (operation, entityId) disputam a
+    // unique de C17. Quem perde a corrida não deve estourar erro — deve
+    // reaproveitar a linha de quem venceu (§10).
+    .onConflictDoNothing()
     .returning();
 
-  return { chave: inserido.idempotencyKey, jaExecutada: false, responseAnterior: null };
+  if (inserido.length === 0) {
+    const [ganhador] = await db
+      .select()
+      .from(integracaoRequisicoes)
+      .where(
+        and(
+          eq(integracaoRequisicoes.operation, operation),
+          eq(integracaoRequisicoes.entityId, entityId),
+        ),
+      )
+      .limit(1);
+
+    if (!ganhador) {
+      // Não deveria acontecer: o conflito só ocorre se uma linha já existe.
+      throw new Error(
+        `Corrida ao criar a requisição de integração para ${operation}/${entityId}, ` +
+          `mas a linha vencedora não foi encontrada ao reconsultar.`,
+      );
+    }
+
+    return {
+      chave: ganhador.idempotencyKey,
+      jaExecutada: ganhador.status === 'SUCCESS',
+      responseAnterior: ganhador.responsePayload,
+    };
+  }
+
+  return {
+    chave: inserido[0].idempotencyKey,
+    jaExecutada: false,
+    responseAnterior: null,
+  };
+}
+
+/**
+ * Grava `vendas.baseSalesOrderId` localmente. Se a gravação falhar, o pedido
+ * JÁ existe no Base ERP — a mensagem precisa nomear o id remoto para que o
+ * operador vincule à mão, senão a próxima tentativa cria um segundo pedido no
+ * ERP fiscal, silenciosamente (C11b).
+ */
+async function gravarBaseSalesOrderId(
+  vendaId: string,
+  vendaNumero: number,
+  baseSalesOrderId: string,
+): Promise<void> {
+  try {
+    await db
+      .update(vendas)
+      .set({ baseSalesOrderId, updatedAt: new Date() })
+      .where(eq(vendas.id, vendaId));
+  } catch (err) {
+    throw new Error(
+      `Pedido da venda ${vendaNumero} foi criado no Base ERP com o id ` +
+        `${baseSalesOrderId}, mas não foi possível gravar esse id no banco local. ` +
+        `Vincule manualmente antes de emitir NF-e para esta venda, ou um ` +
+        `segundo pedido será criado no ERP. Erro original: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+    );
+  }
 }
 
 async function registrarResultado(
@@ -150,10 +213,39 @@ export async function criarPedidoVenda(vendaId: string): Promise<string> {
   const { chave, jaExecutada, responseAnterior } =
     await obterOuCriarIdempotencyKey(OPERACAO_PEDIDO, vendaId);
 
-  // A operação já rodou com sucesso antes: reaproveita o id sem nova chamada.
+  // A operação já rodou com sucesso antes: reaproveita o id sem nova chamada
+  // ao Base ERP (evitar duplicar o pedido remoto continua sendo a prioridade —
+  // C11b proíbe repetir a chamada remota, não a gravação local).
   if (jaExecutada && responseAnterior) {
     const anterior = responseAnterior as BaseEntityResponse;
-    return String(anterior.id);
+
+    if (
+      anterior?.id === undefined ||
+      anterior?.id === null ||
+      String(anterior.id).trim() === ''
+    ) {
+      throw new Error(
+        `Requisição de "${OPERACAO_PEDIDO}" da venda ${venda.numero} está marcada ` +
+          `como concluída com sucesso, mas o response salvo não tem um id ` +
+          `utilizável. Verifique o registro em integracao_requisicoes.`,
+      );
+    }
+
+    const baseSalesOrderIdAnterior = String(anterior.id);
+
+    // C15: a última vez que este pedido tentou gravar localmente pode ter
+    // falhado (é exatamente o cenário do C11b) — a coluna fica null para
+    // sempre se este atalho simplesmente devolver o id sem tentar de novo.
+    // Uma única tentativa de cura local, sem repetir a chamada remota.
+    if (!venda.baseSalesOrderId) {
+      await gravarBaseSalesOrderId(
+        vendaId,
+        venda.numero,
+        baseSalesOrderIdAnterior,
+      );
+    }
+
+    return baseSalesOrderIdAnterior;
   }
 
   const payload: BaseSalesOrderInput = {
@@ -220,24 +312,7 @@ export async function criarPedidoVenda(vendaId: string): Promise<string> {
     durationMs,
   });
 
-  try {
-    await db
-      .update(vendas)
-      .set({ baseSalesOrderId, updatedAt: new Date() })
-      .where(eq(vendas.id, vendaId));
-  } catch (err) {
-    // O pedido JÁ existe no Base ERP, mas não conseguimos guardar o id aqui.
-    // Sem esta mensagem a próxima tentativa criaria um segundo pedido no ERP
-    // fiscal, silenciosamente. O operador precisa vincular o id à mão.
-    throw new Error(
-      `Pedido da venda ${venda.numero} foi criado no Base ERP com o id ` +
-        `${baseSalesOrderId}, mas não foi possível gravar esse id no banco local. ` +
-        `Vincule manualmente antes de emitir NF-e para esta venda, ou um ` +
-        `segundo pedido será criado no ERP. Erro original: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-    );
-  }
+  await gravarBaseSalesOrderId(vendaId, venda.numero, baseSalesOrderId);
 
   return baseSalesOrderId;
 }

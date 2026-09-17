@@ -15,10 +15,19 @@ const updateMock = vi.fn();
  * criarPedidoVenda consulta nesta ordem:
  *   1. vendas                 → .where().limit(1)   (1ª chamada a limit)
  *   2. venda_itens            → .where().orderBy()  (única que usa orderBy)
- *   3. integracao_requisicoes → .where().limit(1)   (2ª chamada a limit)
+ *   3. integracao_requisicoes → .where().limit(1)   (2ª chamada em diante a limit,
+ *      inclusive a reconsulta de obterOuCriarIdempotencyKey quando perde a
+ *      corrida do onConflictDoNothing — C17)
  */
 let chamadasLimit = 0;
 
+/**
+ * insertMock CAPTURA o objeto passado a `.values()` e o devolve dentro do
+ * array de `.returning()`, como um `INSERT ... RETURNING` real faria para uma
+ * coluna sem default/trigger (`idempotency_key` é `text` puro — ver
+ * db/schema/notas-fiscais.ts). Um valor fixo aqui faria o teste validar o
+ * próprio mock em vez do comportamento do código (C14).
+ */
 vi.mock('@/lib/db/client', () => ({
   db: {
     select: () => ({
@@ -33,7 +42,11 @@ vi.mock('@/lib/db/client', () => ({
       }),
     }),
     insert: () => ({
-      values: () => ({ returning: () => insertMock() }),
+      values: (valores: unknown) => ({
+        onConflictDoNothing: () => ({
+          returning: () => insertMock(valores),
+        }),
+      }),
     }),
     update: () => ({ set: () => ({ where: () => updateMock() }) }),
   },
@@ -90,9 +103,8 @@ describe('criarPedidoVenda', () => {
     vendaSelectMock.mockResolvedValue([VENDA]);
     itensSelectMock.mockResolvedValue(ITENS);
     reqSelectMock.mockResolvedValue([]);
-    insertMock.mockResolvedValue([
-      { idempotencyKey: '550e8400-e29b-41d4-a716-446655440000' },
-    ]);
+    // Eco do que foi passado a `.values()` — ver comentário do mock acima (C14).
+    insertMock.mockImplementation((valores) => Promise.resolve([valores]));
     updateMock.mockResolvedValue(undefined);
   });
 
@@ -114,10 +126,15 @@ describe('criarPedidoVenda', () => {
     expect(body.orderItems).toEqual([
       { productId: 1234567890, unitPrice: 3450, quantity: 1 },
     ]);
-    // Idempotency-Key precisa ir no header (§10)
-    expect(init.headers['Idempotency-Key']).toBe(
-      '550e8400-e29b-41d4-a716-446655440000',
-    );
+    // Idempotency-Key precisa ir no header (§10) e ser EXATAMENTE a chave que
+    // foi persistida em integracao_requisicoes — não um valor hardcoded do
+    // mock (C14). A chave em si é gerada por crypto.randomUUID() dentro do
+    // código, então comparamos contra o que foi de fato gravado.
+    expect(insertMock).toHaveBeenCalledTimes(1);
+    const chaveGravada = insertMock.mock.calls[0][0].idempotencyKey;
+    expect(typeof chaveGravada).toBe('string');
+    expect(chaveGravada.length).toBeGreaterThan(0);
+    expect(init.headers['Idempotency-Key']).toBe(chaveGravada);
   });
 
   // T04 do §34
@@ -199,5 +216,92 @@ describe('criarPedidoVenda', () => {
 
     await expect(criarPedidoVenda(VENDA.id)).rejects.toThrow(/10040055/);
     expect(updateMock).toHaveBeenCalledTimes(2);
+  });
+
+  // C16 — a réplica de uma requisição já concluída com sucesso não tinha
+  // cobertura nenhuma. É essa lacuna que deixou o C15 passar despercebido.
+  describe('quando a requisição já foi concluída com sucesso antes (réplica)', () => {
+    it('devolve o id salvo sem chamar o Base ERP, e cura a coluna local que ficou null', async () => {
+      reqSelectMock.mockResolvedValue([
+        {
+          idempotencyKey: 'chave-ja-executada',
+          status: 'SUCCESS',
+          responsePayload: { id: 10040055 },
+        },
+      ]);
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      const salesOrderId = await criarPedidoVenda(VENDA.id);
+
+      expect(salesOrderId).toBe('10040055');
+      expect(fetchMock).not.toHaveBeenCalled();
+      // C15: venda.baseSalesOrderId (na fixture) está null — a réplica precisa
+      // tentar gravar localmente UMA vez para curar a coluna, em vez de só
+      // devolver o id e deixar a inconsistência do C11b para sempre.
+      expect(updateMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('avisa com o id remoto quando a cura da gravação local falha de novo', async () => {
+      reqSelectMock.mockResolvedValue([
+        {
+          idempotencyKey: 'chave-ja-executada',
+          status: 'SUCCESS',
+          responsePayload: { id: 10040055 },
+        },
+      ]);
+      updateMock.mockRejectedValue(new Error('conexão perdida'));
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(criarPedidoVenda(VENDA.id)).rejects.toThrow(/10040055/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejeita quando o response salvo da réplica não tem um id utilizável', async () => {
+      reqSelectMock.mockResolvedValue([
+        {
+          idempotencyKey: 'chave-ja-executada',
+          status: 'SUCCESS',
+          responsePayload: {},
+        },
+      ]);
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(criarPedidoVenda(VENDA.id)).rejects.toThrow(
+        /id utilizável/i,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+  });
+
+  // C17 — a unique de (provider, operation, idempotency_key) não impede duas
+  // chamadas concorrentes para a MESMA venda de criarem duas chaves
+  // diferentes. A perdedora da corrida de onConflictDoNothing() precisa
+  // reaproveitar a linha da vencedora, não estourar erro nem inserir de novo.
+  it('quando perde a corrida de criação da chave, reconsulta e reaproveita a chave da vencedora', async () => {
+    reqSelectMock
+      .mockResolvedValueOnce([]) // 1ª consulta em obterOuCriarIdempotencyKey: nada ainda
+      .mockResolvedValueOnce([
+        {
+          idempotencyKey: 'chave-da-vencedora',
+          status: 'PENDING',
+          responsePayload: null,
+        },
+      ]); // reconsulta após onConflictDoNothing() não inserir nada
+    insertMock.mockResolvedValue([]); // perdeu a corrida
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 10040055 }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const salesOrderId = await criarPedidoVenda(VENDA.id);
+
+    expect(salesOrderId).toBe('10040055');
+    expect(fetchMock.mock.calls[0][1].headers['Idempotency-Key']).toBe(
+      'chave-da-vencedora',
+    );
   });
 });

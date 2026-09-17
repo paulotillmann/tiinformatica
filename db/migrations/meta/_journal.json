@@ -50,6 +50,13 @@
       "when": 1789610032861,
       "tag": "0006_bitter_daredevil",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789614158327,
+      "tag": "0007_early_galactus",
+      "breakpoints": true
     }
   ]
 }

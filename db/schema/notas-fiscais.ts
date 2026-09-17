@@ -128,6 +128,12 @@ export const integracaoRequisicoes = pgTable(
     // Uma operação + chave = uma requisição. É isto que impede duplicidade
     // quando a mesma venda é reenviada (§10).
     unique().on(table.provider, table.operation, table.idempotencyKey),
+    // Uma operação + entidade = uma requisição. A chave sozinha não bastava:
+    // como ela é um UUID aleatório gerado no momento do insert, duas
+    // chamadas concorrentes para a MESMA entidade geram duas chaves
+    // diferentes e as duas passam pela unique acima, criando dois pedidos no
+    // Base ERP. Esta é a constraint que de fato impede a corrida (C17).
+    unique().on(table.provider, table.operation, table.entityId),
   ],
 );
 

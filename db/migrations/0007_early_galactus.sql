@@ -1,0 +1,1 @@
+ALTER TABLE "integracao_requisicoes" ADD CONSTRAINT "integracao_requisicoes_provider_operation_entity_id_unique" UNIQUE("provider","operation","entity_id");
