@@ -106,4 +106,34 @@ describe('sincronizarProduto', () => {
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('rejeita quando o Base ERP responde 2xx sem id', async () => {
+    selectMock.mockResolvedValue([PRODUTO_BASE]);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({}), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    // vi.restoreAllMocks() não zera o histórico de chamadas de um vi.fn()
+    // simples (só afeta spies de vi.spyOn) — limpa aqui para o assert abaixo
+    // não herdar chamadas de um teste anterior.
+    updateMock.mockClear();
+
+    await expect(sincronizarProduto(PRODUTO_BASE.id)).rejects.toThrow(
+      /não devolveu um id/i,
+    );
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('avisa com o id remoto quando a gravação local falha após criar no Base ERP', async () => {
+    selectMock.mockResolvedValue([PRODUTO_BASE]);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 1234567890 }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    updateMock.mockRejectedValue(new Error('conexão perdida'));
+
+    await expect(sincronizarProduto(PRODUTO_BASE.id)).rejects.toThrow(
+      /1234567890/,
+    );
+  });
 });

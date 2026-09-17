@@ -78,12 +78,33 @@ export async function sincronizarProduto(produtoId: string): Promise<string> {
     body: JSON.stringify(payload),
   });
 
+  if (data?.id === undefined || data?.id === null || String(data.id).trim() === '') {
+    throw new Error(
+      `Base ERP aceitou o produto "${produto.descricao}" mas não devolveu um id. ` +
+        `A sincronização não pode continuar sem ele.`,
+    );
+  }
+
   const baseProductId = String(data.id);
 
-  await db
-    .update(produtos)
-    .set({ baseProductId, updatedAt: new Date() })
-    .where(eq(produtos.id, produtoId));
+  try {
+    await db
+      .update(produtos)
+      .set({ baseProductId, updatedAt: new Date() })
+      .where(eq(produtos.id, produtoId));
+  } catch (err) {
+    // O registro JÁ existe no Base ERP, mas não conseguimos guardar o id aqui.
+    // Sem esta mensagem a próxima tentativa criaria um segundo produto no ERP
+    // fiscal, silenciosamente. O operador precisa vincular o id à mão.
+    throw new Error(
+      `Produto "${produto.descricao}" foi criado no Base ERP com o id ` +
+        `${baseProductId}, mas não foi possível gravar esse id no banco local. ` +
+        `Vincule manualmente antes de emitir NF-e para este produto, ou uma ` +
+        `segunda via será criada no ERP. Erro original: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+    );
+  }
 
   return baseProductId;
 }

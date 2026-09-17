@@ -59,12 +59,33 @@ export async function sincronizarCliente(clienteId: string): Promise<string> {
     { method: 'POST', body: JSON.stringify(payload) },
   );
 
+  if (data?.id === undefined || data?.id === null || String(data.id).trim() === '') {
+    throw new Error(
+      `Base ERP aceitou o cliente "${cliente.nomeRazaoSocial}" mas não devolveu um id. ` +
+        `A sincronização não pode continuar sem ele.`,
+    );
+  }
+
   const baseCustomerId = String(data.id);
 
-  await db
-    .update(clientes)
-    .set({ baseCustomerId, updatedAt: new Date() })
-    .where(eq(clientes.id, clienteId));
+  try {
+    await db
+      .update(clientes)
+      .set({ baseCustomerId, updatedAt: new Date() })
+      .where(eq(clientes.id, clienteId));
+  } catch (err) {
+    // O registro JÁ existe no Base ERP, mas não conseguimos guardar o id aqui.
+    // Sem esta mensagem a próxima tentativa criaria um segundo cliente no ERP
+    // fiscal, silenciosamente. O operador precisa vincular o id à mão.
+    throw new Error(
+      `Cliente "${cliente.nomeRazaoSocial}" foi criado no Base ERP com o id ` +
+        `${baseCustomerId}, mas não foi possível gravar esse id no banco local. ` +
+        `Vincule manualmente antes de emitir NF-e para este cliente, ou uma ` +
+        `segunda via será criada no ERP. Erro original: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+    );
+  }
 
   return baseCustomerId;
 }
