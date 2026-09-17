@@ -92,15 +92,7 @@ export async function baseRequest<T = unknown>(
       });
       clearTimeout(timer);
 
-      // A leitura do corpo é isolada do fetch: se falhar (stream já
-      // consumido, corpo corrompido), ainda temos um status HTTP válido do
-      // servidor e não devemos tratar isso como falha de rede retriável.
-      let texto = '';
-      try {
-        texto = await response.text();
-      } catch {
-        texto = '';
-      }
+      const texto = await response.text();
       const data = parseBody(texto);
       const durationMs = Date.now() - inicio;
 

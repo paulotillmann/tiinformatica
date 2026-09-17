@@ -54,9 +54,17 @@ describe('baseRequest', () => {
 
   // T10 do §34
   it('lança BaseErpError com status 401 quando a credencial é inválida', async () => {
+    // mockImplementation em vez de mockResolvedValue: cada chamada a
+    // baseRequest precisa de uma Response própria, já que o corpo de uma
+    // Response só pode ser lido uma vez. Este teste chama baseRequest duas
+    // vezes — reusar a mesma instância faria a 2ª leitura falhar.
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response('Unauthorized', { status: 401 })),
+      vi
+        .fn()
+        .mockImplementation(
+          async () => new Response('Unauthorized', { status: 401 }),
+        ),
     );
 
     await expect(baseRequest('/api/v1/salesOrders')).rejects.toBeInstanceOf(
@@ -100,9 +108,12 @@ describe('baseRequest', () => {
   });
 
   it('desiste após 3 tentativas em falha persistente', async () => {
+    // mockImplementation: baseRequest faz 3 tentativas contra este mock, cada
+    // uma lendo o corpo da resposta. Uma única instância de Response
+    // reutilizada nas 3 chamadas falharia a leitura a partir da 2ª tentativa.
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(new Response('', { status: 502 }));
+      .mockImplementation(async () => new Response('', { status: 502 }));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(baseRequest('/api/v1/salesOrders')).rejects.toBeInstanceOf(
