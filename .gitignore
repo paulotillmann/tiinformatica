@@ -52,3 +52,13 @@ supabase/.branches/
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
+
+# Certificados digitais (A1) e chaves privadas — NUNCA versionar.
+# O certificado assina NF-e em nome da empresa: se vazar, terceiros podem
+# emitir nota fiscal como se fossem nós. Vive fora do Git, e em producao
+# so dentro do Base ERP / cofre de segredos.
+certificadoA1/
+*.pfx
+*.p12
+*.pem
+*.key
