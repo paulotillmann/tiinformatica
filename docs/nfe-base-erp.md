@@ -174,15 +174,27 @@ mesmo tipo para a mesma venda (ex.: uma rejeição, uma reemissão, e uma nova
 rejeição) geram chaves diferentes de propósito, porque o hash muda com o
 payload.
 
-**Risco conhecido, ainda não verificado em sandbox:** `hashPayload` faz
-`JSON.stringify(payload)` sem canonicalizar a ordem das chaves. Se o Base
-ERP reentregar o MESMO evento (at-least-once, §15) mas serializar o JSON com
-a ordem das chaves diferente entre as duas entregas, o hash muda, a chave de
-dedup muda, e o evento seria processado duas vezes em vez de deduplicado.
-Isso só afeta o ramo derivado (payloads sem id) — a chave com id não depende
-de hash. Não sabemos se isso acontece de fato; é risco assumido no lado
-seguro (processar de novo um evento fiscal é mais barato que descartá-lo em
-silêncio), pendente de confirmação no sandbox.
+**Risco corrigido:** `hashPayload` canonicaliza o payload antes de serializar
+(`canonicalizarParaHash`, `webhook-handler.ts`) — ordena recursivamente as
+chaves de todo objeto aninhado antes do `JSON.stringify`. Antes desta
+correção, se o Base ERP reentregasse o MESMO evento (at-least-once, §15) mas
+serializasse o JSON com a ordem das chaves diferente entre as duas entregas,
+o hash mudava, a chave de dedup mudava, e o evento era processado duas vezes
+em vez de deduplicado. A canonicalização não reordena elementos de ARRAY —
+só chaves de objeto — porque ordem de array é conteúdo (ex.: itens de uma
+nota), não um acidente de serialização. Isso só afetava o ramo derivado
+(payloads sem id); a chave com id não depende de hash. A canonicalização é
+usada só para calcular o hash — o payload gravado em `webhook_eventos`
+continua exatamente como chegou.
+
+**Sinal para a validação em sandbox (pendência T06):** toda vez que o ramo
+derivado é usado (payload sem id), `extrairIdentificadores` emite
+`console.warn('[nfe] webhook sem id no payload — usando chave derivada por
+hash', ...)` com o tipo do evento, a `externalReference` e um prefixo da
+chave — nunca o payload inteiro nem qualquer credencial. Este é o sinal a
+procurar no log da primeira entrega em homologação: se ele nunca disparar, o
+payload real do Base ERP sempre traz id e o ramo derivado é código morto; se
+disparar, o payload real não traz id e o ramo é o caminho normal.
 
 Há **duas formas diferentes** de um evento ficar "problemático" — importante
 não confundir as duas:
@@ -834,10 +846,12 @@ desconfiança até serem verificadas:
    operação do lado dele?** Determina o quão sério é, na prática, o risco
    descrito na seção 9.
 
-Fora da spec, e igualmente sem resposta: se o Base ERP redeliver um evento
-com o JSON serializado em outra ordem de chaves, o hash usado no `event_id`
-derivado (seção 3) muda e o evento seria processado de novo em vez de
-deduplicado. Risco assumido no lado seguro, não confirmado nem descartado.
+Fora da spec: a fragilidade de o hash do `event_id` derivado (seção 3) mudar
+quando o Base ERP redeliver um evento com o JSON em outra ordem de chaves já
+foi corrigida (`canonicalizarParaHash`, `webhook-handler.ts`) — o hash agora
+independe da ordem de serialização. O que falta verificar em sandbox é se o
+ramo derivado sequer é usado: o WARN novo (seção 3) responde isso na
+primeira entrega em homologação.
 
 ---
 

@@ -251,6 +251,104 @@ describe('extrairIdentificadores', () => {
     });
   });
 
+  describe('canonicalizacao do hash no ramo derivado', () => {
+    it('a mesma entrega com as chaves do payload em ordem diferente produz a mesma chave', () => {
+      const ordemA = {
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000008',
+        error: { code: '539', message: 'Duplicidade de NF-e' },
+      };
+      const ordemB = {
+        error: { message: 'Duplicidade de NF-e', code: '539' },
+        externalReference: 'VENDA-000008',
+        event: 'INVOICE_NFE_ERROR',
+      };
+
+      expect(extrairIdentificadores(ordemA).eventId).toBe(
+        extrairIdentificadores(ordemB).eventId,
+      );
+    });
+
+    it('payloads genuinamente diferentes continuam produzindo chaves diferentes', () => {
+      const primeiro = {
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000009',
+        error: { code: '539', message: 'Duplicidade de NF-e' },
+      };
+      const segundo = {
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000009',
+        error: { code: '539', message: 'Mensagem diferente da SEFAZ' },
+      };
+
+      expect(extrairIdentificadores(primeiro).eventId).not.toBe(
+        extrairIdentificadores(segundo).eventId,
+      );
+    });
+
+    it('arrays com os mesmos elementos em ordem diferente continuam sendo chaves diferentes', () => {
+      const ordemA = {
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000010',
+        itens: [{ sku: 'A' }, { sku: 'B' }],
+      };
+      const ordemB = {
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000010',
+        itens: [{ sku: 'B' }, { sku: 'A' }],
+      };
+
+      expect(extrairIdentificadores(ordemA).eventId).not.toBe(
+        extrairIdentificadores(ordemB).eventId,
+      );
+    });
+  });
+
+  describe('log de WARN no ramo derivado', () => {
+    it('dispara WARN quando o payload nao traz id', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      extrairIdentificadores({
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000011',
+      });
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0][0]).toMatch(/sem id no payload/);
+
+      warnSpy.mockRestore();
+    });
+
+    it('nao dispara WARN quando o payload traz id', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      extrairIdentificadores({
+        id: 'evt_999',
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000012',
+      });
+
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      warnSpy.mockRestore();
+    });
+
+    it('o WARN nao inclui o payload inteiro, so campos de diagnostico', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      extrairIdentificadores({
+        event: 'INVOICE_NFE_ERROR',
+        externalReference: 'VENDA-000013',
+        dadoSensivelHipotetico: 'nao-pode-vazar-no-log',
+      });
+
+      const contexto = warnSpy.mock.calls[0][1];
+      expect(JSON.stringify(contexto)).not.toMatch(/nao-pode-vazar-no-log/);
+
+      warnSpy.mockRestore();
+    });
+  });
+
   it('não quebra com payload vazio', () => {
     const r = extrairIdentificadores({});
     expect(r.eventType).toBe('DESCONHECIDO');

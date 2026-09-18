@@ -64,14 +64,28 @@ export function extrairIdentificadores(payload: BaseWebhookPayload): {
    * que separa dois eventos distintos do mesmo tipo para a mesma venda
    * (rejeição → reemissão → nova rejeição, em que a segunda rejeição era
    * engolida como duplicada) sem deixar de deduplicar a reentrega do mesmo
-   * evento, que chega com payload idêntico. Na dúvida entre processar de
-   * novo um evento fiscal e descartá-lo, processar é o lado seguro: as
-   * transições são guardadas por `podeTransicionar` e o handler já trata
-   * reentrega.
+   * evento, que chega com payload idêntico (agora também byte a byte
+   * diferente na ORDEM das chaves — `hashPayload` canonicaliza antes de
+   * serializar, ver docstring abaixo). Na dúvida entre processar de novo um
+   * evento fiscal e descartá-lo, processar é o lado seguro: as transições
+   * são guardadas por `podeTransicionar` e o handler já trata reentrega.
    */
-  const eventId = idBruto
-    ? `${eventType}:${idBruto}`
-    : `derivado:${eventType}:${externalReference ?? 'sem-ref'}:${hashPayload(payload)}`;
+  let eventId: string;
+  if (idBruto) {
+    eventId = `${eventType}:${idBruto}`;
+  } else {
+    eventId = `derivado:${eventType}:${externalReference ?? 'sem-ref'}:${hashPayload(payload)}`;
+    // A spec não documenta se este ramo é usado de fato (pendência T06). Este
+    // WARN é o sinal a procurar no log em homologação: se ele nunca dispara,
+    // o payload real do Base ERP sempre traz id e o ramo é código morto.
+    // Nunca logar API Key, token ou o payload inteiro — só o suficiente para
+    // diagnóstico.
+    console.warn('[nfe] webhook sem id no payload — usando chave derivada por hash', {
+      eventType,
+      externalReference,
+      eventIdPrefix: eventId.slice(0, 24),
+    });
+  }
 
   return {
     eventId,
@@ -86,15 +100,49 @@ export function extrairIdentificadores(payload: BaseWebhookPayload): {
 }
 
 /**
+ * Ordena recursivamente as chaves de objetos para que `JSON.stringify`
+ * produza sempre o mesmo texto para o mesmo conteúdo semântico, não importa
+ * em que ordem as chaves foram escritas.
+ *
+ * Só reordena CHAVES de objeto. Arrays mantêm a ordem original dos elementos
+ * — ordem de array é conteúdo (ex.: itens de uma nota), não um acidente de
+ * serialização, então reordenar elementos faria payloads diferentes
+ * colapsarem no mesmo hash. Usada só para calcular o hash de dedup — o
+ * payload gravado em `webhook_eventos` continua exatamente como chegou (ver
+ * docstring de `hashPayload`).
+ */
+function canonicalizarParaHash(valor: unknown): unknown {
+  if (Array.isArray(valor)) {
+    return valor.map(canonicalizarParaHash);
+  }
+  if (valor !== null && typeof valor === 'object') {
+    const objeto = valor as Record<string, unknown>;
+    const ordenado: Record<string, unknown> = {};
+    for (const chave of Object.keys(objeto).sort()) {
+      ordenado[chave] = canonicalizarParaHash(objeto[chave]);
+    }
+    return ordenado;
+  }
+  return valor;
+}
+
+/**
  * Hash determinístico (FNV-1a de 32 bits) do payload, em hexadecimal.
  *
  * Síncrono de propósito: `crypto.subtle.digest` é assíncrono e este ponto
  * roda antes de responder o webhook. Não é hash criptográfico e não precisa
  * ser — ele só distingue payloads diferentes dentro de uma mesma venda e
  * mesmo tipo de evento.
+ *
+ * Serializa a versão CANONICALIZADA do payload (chaves de objeto ordenadas),
+ * não o payload cru: `JSON.stringify` não garante ordem de chaves entre duas
+ * entregas semanticamente idênticas, e duas ordens diferentes gerariam dois
+ * hashes diferentes — a mesma reentrega escaparia da dedup e seria
+ * processada duas vezes. Isto NÃO afeta o que é gravado em
+ * `webhook_eventos.payload`, que continua sendo o payload como chegou.
  */
 function hashPayload(payload: BaseWebhookPayload): string {
-  const texto = JSON.stringify(payload);
+  const texto = JSON.stringify(canonicalizarParaHash(payload));
   let h = 0x811c9dc5;
   for (let i = 0; i < texto.length; i += 1) {
     h ^= texto.charCodeAt(i);
