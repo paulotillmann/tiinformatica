@@ -7,6 +7,7 @@ import {
 } from '@/db/schema/notas-fiscais';
 import { auditLogs } from '@/db/schema/audit-logs';
 import { podeTransicionar } from './invoices';
+import { urlFiscalSegura } from '@/lib/utils/url-fiscal';
 import type { BaseWebhookPayload } from './types';
 import type { StatusNfe, WebhookEvento } from '@/db/schema/notas-fiscais';
 
@@ -37,32 +38,69 @@ export function extrairIdentificadores(payload: BaseWebhookPayload): {
     return null;
   };
 
-  const eventId =
-    primeiro(p.id, p.eventId, p.event_id) ??
-    // Sem id próprio, derivamos um determinístico: mesmo evento gera a mesma
-    // chave, o que preserva a deduplicação.
-    `derivado:${primeiro(p.event) ?? 'desconhecido'}:${
-      primeiro(
-        p.externalReference,
-        p.invoice?.externalReference,
-        p.salesOrder?.externalReference,
-      ) ?? 'sem-ref'
-    }`;
+  const eventType = primeiro(p.event, p.eventType, p.type) ?? 'DESCONHECIDO';
+  const externalReference = primeiro(
+    p.externalReference,
+    p.invoice?.externalReference,
+    p.salesOrder?.externalReference,
+  );
+
+  const idBruto = primeiro(p.id, p.eventId, p.event_id);
+
+  /**
+   * I-4 — a chave de deduplicação SEMPRE carrega o tipo do evento.
+   *
+   * Isto não assume nada novo sobre a API: pelo contrário, para de assumir
+   * que `p.id` identifica o EVENTO. A spec não publica o schema do payload, e
+   * `id` pode perfeitamente ser o id da nota ou do pedido — nesse caso
+   * CREATED, AUTHORIZED e ERROR da mesma nota compartilhavam a chave, o
+   * unique (provider, event_id) fazia a rota responder "200 (duplicado)" e o
+   * AUTHORIZED era descartado em silêncio, prendendo a nota em
+   * NFE_PROCESSING para sempre. A reentrega do MESMO evento continua gerando
+   * a MESMA chave (mesmo tipo + mesmo id), então a dedup legítima e a
+   * garantia de at-least-once ficam intactas.
+   *
+   * Sem id nenhum, a chave derivada inclui um hash do payload inteiro. É o
+   * que separa dois eventos distintos do mesmo tipo para a mesma venda
+   * (rejeição → reemissão → nova rejeição, em que a segunda rejeição era
+   * engolida como duplicada) sem deixar de deduplicar a reentrega do mesmo
+   * evento, que chega com payload idêntico. Na dúvida entre processar de
+   * novo um evento fiscal e descartá-lo, processar é o lado seguro: as
+   * transições são guardadas por `podeTransicionar` e o handler já trata
+   * reentrega.
+   */
+  const eventId = idBruto
+    ? `${eventType}:${idBruto}`
+    : `derivado:${eventType}:${externalReference ?? 'sem-ref'}:${hashPayload(payload)}`;
 
   return {
     eventId,
-    eventType: primeiro(p.event, p.eventType, p.type) ?? 'DESCONHECIDO',
-    externalReference: primeiro(
-      p.externalReference,
-      p.invoice?.externalReference,
-      p.salesOrder?.externalReference,
-    ),
+    eventType,
+    externalReference,
     baseSalesOrderId: primeiro(
       p.salesOrderId,
       p.salesOrder?.id,
       p.invoice?.salesOrderId,
     ),
   };
+}
+
+/**
+ * Hash determinístico (FNV-1a de 32 bits) do payload, em hexadecimal.
+ *
+ * Síncrono de propósito: `crypto.subtle.digest` é assíncrono e este ponto
+ * roda antes de responder o webhook. Não é hash criptográfico e não precisa
+ * ser — ele só distingue payloads diferentes dentro de uma mesma venda e
+ * mesmo tipo de evento.
+ */
+function hashPayload(payload: BaseWebhookPayload): string {
+  const texto = JSON.stringify(payload);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i += 1) {
+    h ^= texto.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
 }
 
 function extrairDadosFiscais(payload: BaseWebhookPayload): {
@@ -87,8 +125,11 @@ function extrairDadosFiscais(payload: BaseWebhookPayload): {
     serie: str(nf.series ?? nf.serie),
     chaveAcesso: str(nf.accessKey ?? nf.key ?? nf.chaveAcesso),
     protocolo: str(nf.protocol ?? nf.protocolo ?? nf.authorizationProtocol),
-    xmlUrl: str(nf.xmlUrl ?? nf.xml),
-    danfeUrl: str(nf.danfeUrl ?? nf.pdfUrl ?? nf.danfe),
+    // I-3: estas duas viram `href` na tela de notas (e `a.click()` no
+    // download em lote, sem clique deliberado do operador). Só passa http(s)
+    // absoluto — ver lib/utils/url-fiscal.ts.
+    xmlUrl: urlFiscalSegura(nf.xmlUrl ?? nf.xml),
+    danfeUrl: urlFiscalSegura(nf.danfeUrl ?? nf.pdfUrl ?? nf.danfe),
   };
 }
 

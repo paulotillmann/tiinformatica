@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
+import { urlFiscalSegura } from '@/lib/utils/url-fiscal';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -196,8 +197,11 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
     return { autorizadasMes, valorFaturado, aguardando, rejeitadas };
   }, [notas]);
 
+  // I-3: "disponível" significa BAIXÁVEL. Uma URL que não passa na guarda de
+  // esquema nunca vai virar download — contá-la aqui só produziria um botão
+  // que promete um arquivo que não existe.
   const xmlsDisponiveis = React.useMemo(
-    () => notasFiltradas.filter((n) => n.xmlUrl),
+    () => notasFiltradas.filter((n) => urlFiscalSegura(n.xmlUrl) !== null),
     [notasFiltradas],
   );
 
@@ -206,8 +210,10 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
     // não há endpoint local de pacote. Sem `window.open`: popup é bloqueado.
     xmlsDisponiveis.forEach((n, i) => {
       window.setTimeout(() => {
+        const href = urlFiscalSegura(n.xmlUrl);
+        if (!href) return;
         const a = document.createElement('a');
-        a.href = n.xmlUrl as string;
+        a.href = href;
         a.download = `${n.chaveAcesso ?? n.codigo}.xml`;
         a.rel = 'noreferrer';
         document.body.appendChild(a);
@@ -564,9 +570,14 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                         </td>
                         <td className="px-4 py-3 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            {autorizada && nota.danfeUrl && (
+                            {/* I-3: defesa em profundidade. A extração do
+                                webhook já recusa esquema fora de http(s), mas
+                                notas gravadas antes dessa guarda podem ter uma
+                                URL suja persistida — e React não sanitiza
+                                `href`. */}
+                            {autorizada && urlFiscalSegura(nota.danfeUrl) && (
                               <a
-                                href={nota.danfeUrl}
+                                href={urlFiscalSegura(nota.danfeUrl)!}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[9pt] font-bold uppercase text-accent-9 hover:bg-accent-9/10 transition-colors"
@@ -575,9 +586,9 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                                 <span>DANFE</span>
                               </a>
                             )}
-                            {autorizada && nota.xmlUrl && (
+                            {autorizada && urlFiscalSegura(nota.xmlUrl) && (
                               <a
-                                href={nota.xmlUrl}
+                                href={urlFiscalSegura(nota.xmlUrl)!}
                                 target="_blank"
                                 rel="noreferrer"
                                 download

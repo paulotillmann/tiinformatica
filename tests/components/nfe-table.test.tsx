@@ -596,3 +596,56 @@ describe('NfeTable — reemissões simultâneas não se desbloqueiam', () => {
     expect(await screen.findByText(FALHA_A)).toBeInTheDocument();
   });
 });
+
+// ── I-3: defesa em profundidade na renderização ──────────────────────────────
+// A validação principal está na extração do webhook (webhook-handler.ts), mas
+// notas já gravadas antes desta onda podem ter uma URL suja persistida. Estes
+// testes olham o `href` REAL do DOM — verificar só que o link aparece passaria
+// com o bug intacto.
+describe('NfeTable — URLs de DANFE/XML não confiáveis (I-3)', () => {
+  it('não renderiza href javascript: para DANFE nem para XML', () => {
+    render(
+      <NfeTable
+        notas={[
+          nota({
+            danfeUrl: 'javascript:alert(1)',
+            xmlUrl: 'javascript:alert(2)',
+          }),
+        ]}
+        erro={null}
+      />,
+    );
+
+    const links = screen.queryAllByRole('link', { name: /danfe|xml/i });
+    for (const link of links) {
+      expect(link.getAttribute('href') ?? '').not.toMatch(/^javascript:/i);
+    }
+    expect(screen.queryByRole('link', { name: /danfe/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^xml$/i })).toBeNull();
+  });
+
+  it('continua renderizando os links quando as URLs são https', () => {
+    render(<NfeTable notas={[nota()]} erro={null} />);
+
+    expect(
+      screen.getByRole('link', { name: /danfe/i }).getAttribute('href'),
+    ).toBe('https://exemplo/danfe.pdf');
+    expect(
+      screen.getByRole('link', { name: /^xml$/i }).getAttribute('href'),
+    ).toBe('https://exemplo/nota.xml');
+  });
+
+  it('não conta uma nota com XML inválido como XML disponível no download em lote', () => {
+    render(
+      <NfeTable
+        notas={[nota({ id: 'n9', xmlUrl: 'javascript:alert(3)' })]}
+        erro={null}
+      />,
+    );
+
+    // O botão de lote só existe/habilita quando há XML utilizável — uma URL
+    // que nunca pode ser baixada não é XML disponível.
+    const botao = screen.queryByRole('button', { name: /baixar xmls em lote/i });
+    if (botao) expect(botao).toBeDisabled();
+  });
+});
