@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils/cn';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import PremiumRibbon from '@/components/shadcn-space/pagination/pagination-02';
+import { EmitirNfeButton } from '@/components/nfe/emitir-nfe-button';
 import type { VendaRow, StatusVenda, TipoVenda } from '@/components/vendas/types';
 
 export interface VendaTableProps {
@@ -289,6 +290,13 @@ export function VendaTable({
                             >
                               <Ban size={14} />
                             </button>
+                          )}
+
+                          {/* Emitir NF-e — só para venda já aprovada ou faturada.
+                              Fica FORA do dropdown de propósito: o dropdown fecha
+                              no mousedown de fora e derrubaria o modal junto. */}
+                          {(v.status === 'APROVADA' || v.status === 'FATURADA') && (
+                            <EmitirNfeButton vendaId={v.id} vendaNumero={v.numero} compact />
                           )}
 
                           {/* Dropdown para ações extras */}
