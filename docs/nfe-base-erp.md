@@ -116,6 +116,42 @@ não depende deles.
 
 ## 2. Trocar sandbox → produção
 
+### 2.0. Dois "ambientes" diferentes — não confunda os dois
+
+Esta é a armadilha que custou um diagnóstico inteiro na primeira tentativa de
+conectar. Existem **dois eixos independentes**, e ambos precisam estar certos:
+
+| | O que decide | Onde se configura |
+|---|---|---|
+| **Sandbox × Produção da *API*** | Em qual instalação do Base ERP você está falando | **Conta separada**, com URL e API Key próprias |
+| **Homologação × Produção da *NF-e*** | Se a nota vai para a SEFAZ de teste ou para a valendo | Botão dentro da Unidade de Negócio, no painel daquela conta |
+
+**O sandbox é uma conta separada, não um botão.** A documentação oficial
+(`docs.baseerp.com.br/docs/sandbox`) diz que é "um ambiente separado do
+ambiente de produção", com registros próprios: você cria a conta em
+<https://sandbox.asaas.com/>, ativa o Base nela, e gera "uma API Key única
+para sua conta de Sandbox".
+
+Consequências práticas, todas já observadas na prática:
+
+- **Uma API Key de produção apontada para `api-sandbox.baseerp.com.br`
+  devolve `403` com `"User is not authorized to access this resource with an
+  explicit deny in an identity-based policy"`** — e não o `401` que a spec
+  (§7) documenta para credencial inválida. Se você vir esse 403, quase
+  sempre é chave do ambiente errado, não chave inválida.
+- Selecionar "Homologação" no assistente de NF-e **não** faz a API virar
+  sandbox. São coisas separadas: dá para estar na API de produção com a NF-e
+  em homologação.
+- A configuração fiscal (Inscrição Estadual, regime tributário, numeração,
+  certificado A1, impostos) é **por conta**. Fazer no sandbox não propaga
+  para produção: o assistente precisa ser preenchido de novo, do zero, na
+  conta de produção.
+- O CNPJ da Unidade de Negócio tem que ser **o mesmo do certificado A1**. O
+  certificado assina o XML e a SEFAZ compara os dois; divergência é rejeição
+  na hora, em homologação e em produção.
+
+### 2.1. As variáveis
+
 | | Sandbox | Produção |
 |---|---|---|
 | `BASE_ERP_BASE_URL` | `https://api-sandbox.baseerp.com.br` | `https://api.baseerp.com.br` |
@@ -141,10 +177,16 @@ ambiente é, na prática:
    está publicando** — é uma configuração de código, não de painel, mas uma
    reversão acidental dela derruba o webhook inteiro sem gerar nenhum erro
    visível do lado do Base ERP (ver seção 6, item 1).
-3. No painel do Base ERP, mudar o ambiente da conta para produção e garantir
-   que o certificado A1 e os dados fiscais da empresa (IE, regime
-   tributário) estejam carregados — isso é fora do alcance deste
-   repositório, é configuração na conta Asaas/Base ERP.
+3. **No painel da conta de produção** (que é outra conta, não a de sandbox —
+   ver 2.0), rodar o assistente "Configuração para a emissão de NF-e" do
+   zero: Inscrição Estadual, regime tributário, numeração (número e série),
+   certificado A1 e impostos. Nada disso vem junto do sandbox. Ao final,
+   mudar o ambiente da NF-e de Homologação para **Produção**. Isso é fora do
+   alcance deste repositório — é configuração na conta Asaas/Base ERP.
+
+   Atenção à numeração: o assistente pergunta o **próximo** número a ser
+   usado. Se o CNPJ já emitiu NF-e por outro sistema, informar `1` aqui gera
+   conflito de numeração com a SEFAZ. Se nunca emitiu, `1` é o valor certo.
 
 Isto não foi testado por este runbook (é trabalho da Task 9, dependente de
 credenciais reais que este documento não tem acesso) — o que está acima é o
