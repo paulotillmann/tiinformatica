@@ -92,7 +92,25 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
   const [filtroAberto, setFiltroAberto] = React.useState(false);
   const [notaParaCancelar, setNotaParaCancelar] =
     React.useState<NotaFiscalRow | null>(null);
-  const [reemitindoId, setReemitindoId] = React.useState<string | null>(null);
+  /**
+   * Notas com reemissão em voo, **por id**.
+   *
+   * Conjunto, e não um slot único, pela mesma razão de `erroReemissao`: a tela
+   * lista N linhas e o operador dispara uma enquanto a outra ainda está no ar.
+   * Com um slot só, `setReemitindoId('B')` reabilitaria o botão de A com a
+   * requisição de A ainda voando, e um segundo clique em A mandaria um segundo
+   * `reemitirNfe` para a MESMA nota — o backend passa de novo por
+   * `podeTransicionar` porque a primeira escrita local ainda não aconteceu.
+   *
+   * Essa janela de requisição duplicada é o risco residual que a Tarefa 7
+   * aceitou (C25/C27) **na premissa de que exige duas falhas em sequência**.
+   * Deixar a UI torná-la alcançável por clique comum invalidaria a premissa da
+   * aceitação, e a Tarefa 9 ainda não verificou como o Base ERP reage a um
+   * `invoiceReissue` repetido para o mesmo pedido.
+   */
+  const [reemitindoIds, setReemitindoIds] = React.useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
   /**
    * Falha da última tentativa de reemissão, **por nota** (`notaId → mensagem`).
    *
@@ -200,7 +218,10 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
   };
 
   const handleReemitir = async (nota: NotaFiscalRow) => {
-    setReemitindoId(nota.id);
+    // Segunda barreira, além do `disabled` do botão: nunca duas requisições
+    // de reemissão em voo para a mesma nota.
+    if (reemitindoIds.has(nota.id)) return;
+    setReemitindoIds((atual) => new Set(atual).add(nota.id));
     // Só o aviso DESTA nota: a tentativa não diz nada sobre as outras linhas.
     limparErroReemissao(nota.id);
     try {
@@ -225,7 +246,14 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
         });
       }
     } finally {
-      setReemitindoId(null);
+      // Libera só ESTA nota: a conclusão de uma reemissão não diz nada sobre
+      // as outras que ainda possam estar no ar.
+      setReemitindoIds((atual) => {
+        if (!atual.has(nota.id)) return atual;
+        const proximo = new Set(atual);
+        proximo.delete(nota.id);
+        return proximo;
+      });
     }
   };
 
@@ -469,6 +497,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                   const autorizada = nota.status === 'NFE_AUTHORIZED';
                   const rejeitada = nota.status === 'NFE_ERROR';
                   const falhaReemissao = erroReemissao[nota.id];
+                  const reemitindoEstaNota = reemitindoIds.has(nota.id);
 
                   return (
                     <React.Fragment key={nota.id}>
@@ -572,13 +601,13 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                               <button
                                 type="button"
                                 onClick={() => handleReemitir(nota)}
-                                disabled={reemitindoId === nota.id}
+                                disabled={reemitindoEstaNota}
                                 className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[9pt] font-bold uppercase text-accent-9 hover:bg-accent-9/10 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                               >
                                 <RefreshCw
                                   size={12}
                                   className={cn(
-                                    reemitindoId === nota.id &&
+                                    reemitindoEstaNota &&
                                       'motion-safe:animate-spin',
                                   )}
                                 />

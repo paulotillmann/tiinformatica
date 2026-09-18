@@ -489,3 +489,110 @@ describe('NfeTable — falhas de reemissão em notas diferentes não se atropela
     expect(screen.getByText('Rejeicao B original.')).toBeInTheDocument();
   });
 });
+
+// ── Reemissões simultâneas ───────────────────────────────────────────────────
+//
+// O estado de "em voo" também precisa ser por nota. Com um slot único, a
+// reemissão de B reabilita o botão de A enquanto a requisição de A ainda está
+// no ar — e um segundo clique em A manda um segundo `reemitirNfe` ao Base ERP
+// para a MESMA nota, antes de a primeira escrita local ter acontecido.
+//
+// A Tarefa 7 aceitou essa janela de requisição duplicada como risco residual
+// (C27) na premissa de que ela exige duas falhas em sequência. Uma lacuna de
+// UI que a torne alcançável por clique comum destrói essa premissa, e a
+// Tarefa 9 ainda não respondeu se o Base ERP trata `invoiceReissue` repetido
+// como inofensivo.
+
+/** Promessa controlada pelo teste, para inspecionar o estado "em voo". */
+function deferido<T>() {
+  let resolver!: (valor: T) => void;
+  const promessa = new Promise<T>((r) => {
+    resolver = r;
+  });
+  return { promessa, resolver };
+}
+
+describe('NfeTable — reemissões simultâneas não se desbloqueiam', () => {
+  /** Uma promessa pendente por notaId, resolvida quando o teste mandar. */
+  function pendentePorNota() {
+    const mapa: Record<
+      string,
+      ReturnType<typeof deferido<{ success: boolean; error?: string }>>
+    > = {};
+    reemitirNfeActionMock.mockImplementation((id: string) => {
+      mapa[id] ??= deferido<{ success: boolean; error?: string }>();
+      return mapa[id].promessa;
+    });
+    return mapa;
+  }
+
+  const chamadasPara = (id: string) =>
+    reemitirNfeActionMock.mock.calls.filter((c) => c[0] === id);
+
+  it('disparar a reemissão de B não reabilita o botão de A em voo', async () => {
+    const pendentes = pendentePorNota();
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    await waitFor(() => expect(botoes[0]).toBeDisabled());
+
+    // Operador vai cuidar de outra nota enquanto A ainda está no ar.
+    fireEvent.click(botoes[1]);
+    await waitFor(() => expect(botoes[1]).toBeDisabled());
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: com `reemitindoId` como slot único,
+    // `setReemitindoId('n2')` reabilita o botão de A aqui.
+    expect(botoes[0]).toBeDisabled();
+
+    // E o bloqueio tem que segurar de verdade: clicar em A de novo não pode
+    // virar uma segunda requisição de reemissão para a MESMA nota.
+    fireEvent.click(botoes[0]);
+    expect(chamadasPara('n1')).toHaveLength(1);
+
+    pendentes.n1.resolver({ success: true });
+    pendentes.n2.resolver({ success: true });
+    await waitFor(() => expect(botoes[0]).toBeEnabled());
+  });
+
+  it('a conclusão de B não reabilita o botão de A que ainda está em voo', async () => {
+    const pendentes = pendentePorNota();
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    fireEvent.click(botoes[1]);
+    await waitFor(() => expect(botoes[1]).toBeDisabled());
+
+    // B termina primeiro; A continua no ar.
+    pendentes.n2.resolver({ success: true });
+    await waitFor(() => expect(botoes[1]).toBeEnabled());
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: com slot único, o `finally` de B faz
+    // `setReemitindoId(null)` e libera o botão de A junto — mesmo defeito,
+    // pela porta da conclusão em vez da do disparo.
+    expect(botoes[0]).toBeDisabled();
+    fireEvent.click(botoes[0]);
+    expect(chamadasPara('n1')).toHaveLength(1);
+
+    pendentes.n1.resolver({ success: true });
+    await waitFor(() => expect(botoes[0]).toBeEnabled());
+  });
+
+  it('libera o botão da nota depois que a própria reemissão termina', async () => {
+    const pendentes = pendentePorNota();
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    await waitFor(() => expect(botoes[0]).toBeDisabled());
+
+    pendentes.n1.resolver({ success: false, error: FALHA_A });
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: sem a remoção da própria chave no
+    // `finally`, o operador ficaria com o botão morto para sempre depois de
+    // uma recusa — justamente quando precisa tentar de novo.
+    await waitFor(() => expect(botoes[0]).toBeEnabled());
+    expect(await screen.findByText(FALHA_A)).toBeInTheDocument();
+  });
+});
