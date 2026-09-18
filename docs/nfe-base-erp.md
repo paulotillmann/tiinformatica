@@ -24,7 +24,7 @@ DRAFT → ORDER_CREATED → NFE_REQUESTED → NFE_PROCESSING → NFE_AUTHORIZED 
 ```
 
 As transições permitidas estão em `TRANSICOES_VALIDAS`
-(`lib/integrations/base-erp/invoices.ts:14-23`). Qualquer mudança de status
+(`lib/integrations/base-erp/invoices.ts:14-52`). Qualquer mudança de status
 fora desse mapa é rejeitada por `podeTransicionar` — inclusive por dentro do
 processamento de webhook. **Nenhum caminho de código escreve
 `NFE_AUTHORIZED` ou `NFE_CANCELLED` fora do processamento de webhook**
@@ -223,8 +223,10 @@ informação que vale a pena guardar. As mensagens literais que aparecem em
 - `Nota não encontrada para <referência>.`
 - `Transição <de> → <para> não é permitida.` — o evento é conhecido, mas o
   status atual da nota não aceita esse próximo passo (ex.: evento
-  duplicado/fora de ordem, **ou o caso grave da seção 5**: a nota ainda
-  estava em `ORDER_CREATED` quando o evento real chegou).
+  duplicado/fora de ordem, ou — **só em notas criadas antes da correção
+  descrita na seção 5** — a nota ainda estava em `ORDER_CREATED` quando o
+  evento real chegou; depois da correção, `ORDER_CREATED` aceita os três
+  eventos fiscais diretamente e este descarte específico não acontece mais).
 
 ```sql
 select id, event_type, erro_processamento, created_at, payload
@@ -338,47 +340,70 @@ seção 5, reprocessar só funciona depois que a nota já não está mais em
 
 ---
 
-## 5. O estado mais grave: nota parada em `ORDER_CREATED`/`NFE_REQUESTED` com NF-e possivelmente já autorizada na SEFAZ
+## 5. Nota parada em `ORDER_CREATED`/`NFE_REQUESTED` com NF-e possivelmente já autorizada na SEFAZ (causa corrigida — restam notas presas de antes)
 
-Isto é um defeito estrutural **conhecido e ainda não corrigido** — documentado
-aqui como ele se comporta hoje, não como uma correção futura. Fechar essa
-janela é decisão do dono do projeto (há mais de uma forma de fazer isso, com
-trade-offs diferentes), e essa decisão ainda não foi tomada.
+**A causa raiz descrita nesta seção foi corrigida.** `TRANSICOES_VALIDAS`
+(`lib/integrations/base-erp/invoices.ts`) hoje permite `ORDER_CREATED →
+NFE_PROCESSING | NFE_AUTHORIZED | NFE_ERROR`, além de `NFE_REQUESTED`. Um
+evento fiscal que chegue enquanto a nota ainda está em `ORDER_CREATED` agora
+é **processado normalmente** — não é mais descartado. O raciocínio da
+correção: aquele mapa existe para impedir que uma mensagem atrasada reabra
+uma nota já resolvida fiscalmente; `ORDER_CREATED` nunca foi uma nota
+resolvida, é uma nota que ainda nem terminou de ser pedida, e se o Base ERP
+afirma "autorizada" ela está autorizada — independente de termos terminado a
+escrita local de `NFE_REQUESTED`.
 
-### O mecanismo
+Isso também torna alcançável a corrida inversa: o webhook pode agora
+gravar `NFE_AUTHORIZED` **enquanto `emitirNfeAction` ainda está em voo**
+(entre a chamada a `emitirNfe` e a escrita de `NFE_REQUESTED`). A guarda de
+`finalizarComoRequested` (`STATUS_QUE_PODEM_VIRAR_REQUESTED`,
+`app/actions/notas-fiscais.ts`) já existia para cobrir exatamente esse tipo
+de corrida e continua a proteger este caminho: a escrita condicional de
+`NFE_REQUESTED` não encontra mais `ORDER_CREATED`/`DRAFT` (a nota já avançou
+para `NFE_AUTHORIZED`), não casa nenhuma linha, e a action devolve o status
+real em vez de regredir a nota. Coberto por teste em
+`tests/integrations/base-erp/order-created-webhook-race.test.ts`.
+
+**Isto NÃO resolve sozinho notas que já ficaram presas antes desta correção
+entrar em produção.** O resto desta seção descreve o mecanismo histórico do
+defeito e o procedimento de diagnóstico/recuperação — continue usando-o para
+destravar essas notas antigas.
+
+### O mecanismo (histórico — como o defeito se comportava antes da correção)
 
 `emitirNfeAction` grava a nota em `ORDER_CREATED`
 (`garantirNotaEmOrderCreated`, `app/actions/notas-fiscais.ts:338-384`) **antes**
-de chamar `emitirNfe` (`invoices.ts:36-45`), e só grava `NFE_REQUESTED`
+de chamar `emitirNfe` (`invoices.ts`), e só grava `NFE_REQUESTED`
 depois que essa chamada retorna (`finalizarComoRequested`,
 `app/actions/notas-fiscais.ts:250-324`, chamada no passo 7 de
-`emitirNfeAction`). Só existe uma transição válida a partir de
-`ORDER_CREATED`:
+`emitirNfeAction`). Antes da correção, só existia uma transição válida a
+partir de `ORDER_CREATED`:
 
 ```ts
-ORDER_CREATED: ['NFE_REQUESTED'],   // invoices.ts:16
+ORDER_CREATED: ['NFE_REQUESTED'],   // invoices.ts, antes da correção
 ```
 
-Se um evento fiscal do webhook chegar **entre** essas duas escritas —
-enquanto a nota ainda está em `ORDER_CREATED` — a checagem de transição em
-`processarEventoFiscal` (`webhook-handler.ts:313-322`) rejeita:
+Se um evento fiscal do webhook chegasse **entre** essas duas escritas —
+enquanto a nota ainda estava em `ORDER_CREATED` — a checagem de transição em
+`processarEventoFiscal` (`webhook-handler.ts:313-322`) rejeitava:
 `podeTransicionar('ORDER_CREATED', 'NFE_PROCESSING' | 'NFE_AUTHORIZED' |
-'NFE_ERROR')` é sempre falso. O evento é marcado como **processado**
+'NFE_ERROR')` era sempre falso. O evento era marcado como **processado**
 (`processed_at = now()`) com `erro_processamento = 'Transição ORDER_CREATED
-→ <status> não é permitida.'`, e a função retorna — **os dados fiscais reais
+→ <status> não é permitida.'`, e a função retornava — **os dados fiscais reais
 do payload (chave de acesso, protocolo, XML, DANFE, ou o motivo de erro da
-SEFAZ) nunca são gravados em `notas_fiscais`, e o evento não é reentregue
+SEFAZ) nunca eram gravados em `notas_fiscais`, e o evento não era reentregue
 pelo Base ERP** (não há razão para ele reentregar algo que já respondeu
 200).
 
 Note que `liberarTravaEmissaoSeIndeterminada` roda **antes** dessa checagem
 de transição (`webhook-handler.ts:302`) e não é afetada por ela — a trava de
 emissão em `integracao_requisicoes` é liberada para `SUCCESS` normalmente
-mesmo quando o evento é descartado. Isso significa que, do ponto de vista da
-trava, tudo parece ter dado certo — só a nota é que fica com a informação
+mesmo quando o evento é descartado (isto continua valendo hoje, não é
+específico do defeito histórico). Isso significa que, do ponto de vista da
+trava, tudo parece ter dado certo — só a nota é que ficava com a informação
 errada.
 
-### O caso concreto que o operador vai viver
+### O caso concreto que um operador pode ter vivido (antes da correção)
 
 1. `emitirNfe` demora — timeout de 30s × 3 tentativas do cliente HTTP
    (`client.ts`), quase 90 segundos — mas o Base ERP **processou** a
@@ -387,7 +412,7 @@ errada.
 2. Nessa janela de ~90s (mais o tempo de resposta da SEFAZ), o Base ERP
    dispara `INVOICE_NFE_AUTHORIZED` (ou `INVOICE_NFE_ERROR`) pelo webhook.
    A nota, criada no início de `emitirNfeAction`, ainda está em
-   `ORDER_CREATED`. O evento é descartado como descrito acima.
+   `ORDER_CREATED`. O evento era descartado como descrito acima.
 3. `emitirNfe` finalmente lança (timeout/erro de rede vira
    `BaseErpError(0, ...)`, classificado `INDETERMINADO` por
    `classificarFalhaEmissao`). A tentativa de gravar esse resultado
@@ -403,16 +428,20 @@ errada.
    chama `emitirNfe` de novo**, só grava `NFE_REQUESTED` via
    `finalizarComoRequested`. Isso é seguro do ponto de vista de "não
    duplicar a emissão na SEFAZ".
-5. Resultado final: a nota fica em `NFE_REQUESTED` (ou em `ORDER_CREATED`,
-   se o operador ainda não tiver clicado de novo), a UI diz "aguardando
-   SEFAZ", e **o Base ERP já não vai mandar outro `INVOICE_NFE_AUTHORIZED`
-   para este pedido** — a confirmação real já foi entregue uma vez e
-   descartada. A nota fica presa nesse status **para sempre**, mesmo tendo
-   uma NF-e válida (ou uma rejeição real) na SEFAZ.
+5. Resultado final (histórico): a nota ficava em `NFE_REQUESTED` (ou em
+   `ORDER_CREATED`, se o operador ainda não tivesse clicado de novo), a UI
+   dizia "aguardando SEFAZ", e **o Base ERP já não mandava outro
+   `INVOICE_NFE_AUTHORIZED` para este pedido** — a confirmação real já tinha
+   sido entregue uma vez e descartada. A nota ficava presa nesse status
+   **para sempre**, mesmo tendo uma NF-e válida (ou uma rejeição real) na
+   SEFAZ.
 
-**Trate isto como possível sempre que uma nota ficar muito tempo em
-`ORDER_CREATED` ou `NFE_REQUESTED` sem avançar. Não presuma que "o webhook
-ainda não chegou" — confirme.**
+**Se você encontrar uma nota que ficou muito tempo em `ORDER_CREATED` ou
+`NFE_REQUESTED` sem avançar E foi criada antes desta correção entrar em
+produção, trate isto como possível causa. Não presuma que "o webhook ainda
+não chegou" — confirme.** Para notas criadas depois da correção, esse
+descarte específico não acontece mais — se a nota estiver presa, procure a
+causa nas seções 6/8/9, não aqui.
 
 ### Como diagnosticar
 
@@ -476,7 +505,7 @@ cópia manual sujeita a erro de digitação num campo fiscal.
 de emissão (evento `INVOICE_NFE_CREATED` processado) e a nota está com a
 SEFAZ. Só dois eventos tiram a nota desse estado:
 `INVOICE_NFE_AUTHORIZED` → `NFE_AUTHORIZED`, ou `INVOICE_NFE_ERROR` →
-`NFE_ERROR` (`TRANSICOES_VALIDAS`, `invoices.ts:18`).
+`NFE_ERROR` (`TRANSICOES_VALIDAS`, `invoices.ts:47`).
 
 A spec não documenta um SLA de quanto tempo a SEFAZ leva para autorizar ou
 rejeitar — não invente um número aqui. O que dá para fazer é diagnosticar se
@@ -563,7 +592,7 @@ entrada em `EVENTO_PARA_STATUS` mapeando o `eventType` real para
 `NFE_CANCELLED` (e, se a spec/Base ERP também confirmar/rejeitar
 cancelamento com outro evento, mapear para `NFE_AUTHORIZED` — o mapa de
 transições já permite `NFE_CANCEL_REQUESTED → NFE_AUTHORIZED` para esse
-caso, `invoices.ts:21`). Isso está fora do escopo deste runbook (é mudança
+caso, `invoices.ts:50`). Isso está fora do escopo deste runbook (é mudança
 de código, não operação), mas é o próximo passo natural depois de achar o
 evento.
 

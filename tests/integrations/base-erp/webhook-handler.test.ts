@@ -113,6 +113,18 @@ const EVENTO_ERRO = {
   },
 };
 
+const EVENTO_CRIADO = {
+  ...EVENTO_AUTORIZADO,
+  id: 'evt-db-3',
+  eventId: 'evt_00003',
+  eventType: 'INVOICE_NFE_CREATED',
+  payload: {
+    id: 'evt_00003',
+    event: 'INVOICE_NFE_CREATED',
+    externalReference: 'VENDA-000001',
+  },
+};
+
 const NOTA_REQUESTED = {
   id: 'nota-1',
   vendaId: 'venda-1',
@@ -391,6 +403,88 @@ describe('processarEventoFiscal', () => {
     expect(webhookEventoUpdateMock.mock.calls[0][0].erroProcessamento).toMatch(
       /não é permitida/,
     );
+  });
+
+  // ── Correção: ORDER_CREATED aceita eventos fiscais diretos ──────────────
+  //
+  // Antes desta correção, `TRANSICOES_VALIDAS.ORDER_CREATED` continha só
+  // `NFE_REQUESTED`. Isso descartava em definitivo qualquer evento fiscal
+  // que chegasse enquanto a nota ainda estivesse em ORDER_CREATED — a janela
+  // real entre `garantirNotaEmOrderCreated` e `finalizarComoRequested`
+  // (app/actions/notas-fiscais.ts): se `emitirNfe` estoura timeout mas o
+  // Base ERP processou a solicitação mesmo assim, o webhook chegava aqui e
+  // era jogado fora (o Base ERP não reentrega algo que já recebeu 200). Ver
+  // docs/nfe-base-erp.md, seção 5.
+  describe('correção: ORDER_CREATED aceita eventos fiscais diretos (antes só aceitava NFE_REQUESTED)', () => {
+    it('processa INVOICE_NFE_CREATED com a nota em ORDER_CREATED em vez de descartar', async () => {
+      webhookEventoSelectMock.mockResolvedValue([EVENTO_CRIADO]);
+      notaSelectMock.mockResolvedValue([{ ...NOTA_REQUESTED, status: 'ORDER_CREATED' }]);
+
+      await processarEventoFiscal(EVENTO_CRIADO.id);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO #1: a nota avança de verdade. Antes da
+      // correção, `podeTransicionar('ORDER_CREATED', 'NFE_PROCESSING')` era
+      // falso e este update nunca acontecia — reverter a mudança do mapa
+      // derruba esta asserção para "not called".
+      expect(notaUpdateMock).toHaveBeenCalledTimes(1);
+      expect(notaUpdateMock.mock.calls[0][0].status).toBe('NFE_PROCESSING');
+
+      // ASSERÇÃO QUE SUSTENTA O PESO #2: o evento é marcado processado SEM o
+      // erro de transição — é isto que distingue "processado" (correção) de
+      // "descartado em definitivo" (bug). Sem a correção, este valor seria a
+      // string 'Transição ORDER_CREATED → NFE_PROCESSING não é permitida.'.
+      expect(webhookEventoUpdateMock).toHaveBeenCalledTimes(1);
+      expect(
+        webhookEventoUpdateMock.mock.calls[0][0].erroProcessamento,
+      ).toBeUndefined();
+    });
+
+    it('processa INVOICE_NFE_AUTHORIZED com a nota em ORDER_CREATED e grava os dados fiscais em vez de descartar', async () => {
+      // EVENTO_AUTORIZADO já é o default de webhookEventoSelectMock (beforeEach).
+      notaSelectMock.mockResolvedValue([{ ...NOTA_REQUESTED, status: 'ORDER_CREATED' }]);
+
+      await processarEventoFiscal('evt-db-1');
+
+      // ASSERÇÃO QUE SUSTENTA O PESO #1: a nota transiciona e os dados
+      // fiscais reais (chave de acesso, protocolo, etc.) são gravados. Antes
+      // da correção, `podeTransicionar('ORDER_CREATED', 'NFE_AUTHORIZED')`
+      // era falso — este é exatamente o cenário do timeout descrito no
+      // relatório: a NF-e existe e é válida na SEFAZ, mas sem a correção o
+      // sistema nunca grava esse fato.
+      expect(notaUpdateMock).toHaveBeenCalledTimes(1);
+      const patch = notaUpdateMock.mock.calls[0][0];
+      expect(patch.status).toBe('NFE_AUTHORIZED');
+      expect(patch.chaveAcesso).toBe('35200812345000');
+      expect(patch.authorizedAt).toBeInstanceOf(Date);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO #2: sem o erro de transição — o evento
+      // foi processado, não descartado.
+      expect(webhookEventoUpdateMock).toHaveBeenCalledTimes(1);
+      expect(
+        webhookEventoUpdateMock.mock.calls[0][0].erroProcessamento,
+      ).toBeUndefined();
+    });
+
+    it('processa INVOICE_NFE_ERROR com a nota em ORDER_CREATED e grava o motivo da rejeição em vez de descartar', async () => {
+      webhookEventoSelectMock.mockResolvedValue([EVENTO_ERRO]);
+      notaSelectMock.mockResolvedValue([{ ...NOTA_REQUESTED, status: 'ORDER_CREATED' }]);
+
+      await processarEventoFiscal(EVENTO_ERRO.id);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO: o motivo real da rejeição da SEFAZ é
+      // gravado. Sem a correção, esse texto (a única cópia que existe dele)
+      // seria perdido — o evento marcado como "Transição ... não é
+      // permitida" e o payload nunca reaproveitado.
+      expect(notaUpdateMock).toHaveBeenCalledTimes(1);
+      const patch = notaUpdateMock.mock.calls[0][0];
+      expect(patch.status).toBe('NFE_ERROR');
+      expect(patch.erroMensagem).toBe('CPF do destinatário inválido');
+
+      expect(webhookEventoUpdateMock).toHaveBeenCalledTimes(1);
+      expect(
+        webhookEventoUpdateMock.mock.calls[0][0].erroProcessamento,
+      ).toBeUndefined();
+    });
   });
 
   // ── Reconciliação herdada da Tarefa 5 ───────────────────────────────────
