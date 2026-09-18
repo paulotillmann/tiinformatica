@@ -1,4 +1,4 @@
-import { and, eq, asc } from 'drizzle-orm';
+import { and, eq, asc, ne } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { vendas, vendaItens } from '@/db/schema/vendas';
 import { integracaoRequisicoes } from '@/db/schema/notas-fiscais';
@@ -44,6 +44,31 @@ export interface ChaveIdempotencia {
    * que travou sem nunca gravar o resultado (C21).
    */
   criadaEm: Date;
+  /**
+   * Última escrita na linha. C-3: uma linha que estava em ERROR e foi
+   * readquirida para PENDING por um retry tem `criadaEm` lá atrás (a primeira
+   * tentativa) e `atualizadaEm` = o instante da aquisição. Sem isto, o retry
+   * recém-adquirido seria classificado como "PENDING órfã" (C21) por uma
+   * chamada concorrente, só porque a linha é antiga.
+   */
+  atualizadaEm: Date;
+}
+
+/**
+ * Guarda de id devolvido pelo Base ERP.
+ *
+ * Existe desde a criação do pedido (C11b/C15): gravar `String(undefined)`
+ * criaria um "undefined" persistido que satisfaria o short-circuit de
+ * idempotência para sempre, como se o recurso remoto existisse. Extraída aqui
+ * para ser a MESMA guarda em todo lugar que persiste um id remoto —
+ * `createSalesOrder` e, desde o I-7, `notas_fiscais.base_invoice_id`.
+ *
+ * Devolve o id normalizado como texto, ou null quando não é utilizável.
+ */
+export function idUtilizavel(valor: unknown): string | null {
+  if (valor === undefined || valor === null) return null;
+  const texto = String(valor).trim();
+  return texto === '' ? null : texto;
 }
 
 /**
@@ -77,6 +102,7 @@ export async function obterOuCriarIdempotencyKey(
       criadaAgora: false,
       status: registro.status,
       criadaEm: registro.createdAt,
+      atualizadaEm: registro.updatedAt,
     };
   }
 
@@ -122,6 +148,7 @@ export async function obterOuCriarIdempotencyKey(
       criadaAgora: false,
       status: ganhador.status,
       criadaEm: ganhador.createdAt,
+      atualizadaEm: ganhador.updatedAt,
     };
   }
 
@@ -132,6 +159,7 @@ export async function obterOuCriarIdempotencyKey(
     criadaAgora: true,
     status: inserido[0].status,
     criadaEm: inserido[0].createdAt,
+    atualizadaEm: inserido[0].updatedAt,
   };
 }
 
@@ -176,6 +204,30 @@ async function gravarBaseSalesOrderId(
  * esgotar as tentativas) — distinto de `ERROR`, que significa que o Base ERP
  * respondeu recusando. `status` é `text` puro no schema, não `pgEnum`, então
  * este quarto valor não exige migração.
+ *
+ * I-5 — SUCCESS é TERMINAL: nenhuma gravação posterior o sobrescreve.
+ *
+ * O webhook (`liberarTravaEmissaoSeIndeterminada`) é cuidadoso em nunca pisar
+ * numa trava que já está em SUCCESS ou ERROR; esta função não tinha a guarda
+ * simétrica e o resultado era este: a tentativa 1 estoura no timeout de 30s
+ * mas o Base ERP processou → o webhook chega e move a trava de PENDING para
+ * SUCCESS → a tentativa 2 do retry recebe 422 ("já existe nota para este
+ * pedido") → gravávamos ERROR POR CIMA do SUCCESS do webhook, e a trava
+ * voltava a liberar um novo retry — que geraria uma segunda NF-e.
+ *
+ * A regra escrita a partir das transições legítimas da trava, não como
+ * remendo pontual:
+ *   PENDING → SUCCESS | ERROR | INDETERMINADO   (quem segura a trava registra
+ *                                                o resultado da sua tentativa)
+ *   ERROR   → PENDING                           (aquisição de retry, C-3)
+ *   ERROR/INDETERMINADO → SUCCESS               (retry que deu certo, ou a
+ *                                                reconciliação do webhook)
+ *   SUCCESS → (nada)                            ← a guarda desta função
+ * Ou seja: o único estado do qual NÃO se sai é SUCCESS, porque ele é a única
+ * prova que temos de que o Base ERP aceitou a operação de efeito único.
+ *
+ * Devolve `true` quando gravou e `false` quando a guarda recusou — o chamador
+ * pode usar isso para saber que a trava já está resolvida por outra via.
  */
 export async function registrarResultado(
   operation: string,
@@ -187,16 +239,75 @@ export async function registrarResultado(
     status: 'SUCCESS' | 'ERROR' | 'INDETERMINADO';
     durationMs?: number;
   },
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const linhas = await db
     .update(integracaoRequisicoes)
     .set({ ...dados, updatedAt: new Date() })
     .where(
       and(
         eq(integracaoRequisicoes.operation, operation),
         eq(integracaoRequisicoes.entityId, entityId),
+        ne(integracaoRequisicoes.status, 'SUCCESS'),
       ),
-    );
+    )
+    .returning({ id: integracaoRequisicoes.id });
+
+  return linhas.length > 0;
+}
+
+/**
+ * C-3 — adquire a trava para um retry, movendo a linha de ERROR para PENDING
+ * com um update CONDICIONAL, antes de qualquer chamada remota.
+ *
+ * O problema que isto fecha: quando a trava estava em ERROR, `emitirNfeAction`
+ * chamava `emitirNfe` sem devolver a linha para PENDING. Durante toda a
+ * chamada remota (até ~90s com os 3 retries do client) a linha continuava
+ * dizendo ERROR — e ERROR é justamente o estado que autoriza um novo retry.
+ * Bastava `registrarResultado(SUCCESS)` falhar por um erro transitório de
+ * banco para o operador clicar de novo, passar direto e mandar uma SEGUNDA
+ * NF-e para a SEFAZ. Na primeira emissão isso não acontecia porque a linha
+ * nascia PENDING e permanecia assim durante a chamada; no retry, não.
+ *
+ * Por que uma função própria e não `registrarResultado(status: 'PENDING')`:
+ * `registrarResultado` é uma gravação de RESULTADO — incondicional quanto à
+ * origem e sem valor de retorno útil. Aquisição é um compare-and-set: precisa
+ * casar o status atual e só é válida se afetar exatamente uma linha. Abrir o
+ * union de `registrarResultado` para 'PENDING' permitiria a qualquer chamador
+ * carimbar PENDING por cima de um SUCCESS — exatamente a classe de bug do
+ * I-5, no sentido inverso.
+ *
+ * Interação com o webhook: `liberarTravaEmissaoSeIndeterminada` move travas
+ * PENDING/INDETERMINADO para SUCCESS. Uma linha recém-adquirida por esta
+ * função PODE ser movida para SUCCESS por baixo, com a chamada em voo — e
+ * isso é CORRETO, não um problema: o webhook só dispara depois que o Base ERP
+ * aceitou a solicitação, então SUCCESS é a verdade. Nesse caso (a) uma
+ * segunda chamada concorrente encontra SUCCESS e cai no ramo de cura, sem
+ * emitir de novo, e (b) se a nossa chamada em voo terminar em erro,
+ * `registrarResultado` NÃO rebaixa o SUCCESS (guarda do I-5). Em nenhum dos
+ * caminhos a liberação por baixo produz uma segunda emissão.
+ */
+export async function adquirirTravaParaRetry(
+  operation: string,
+  entityId: string,
+): Promise<boolean> {
+  const linhas = await db
+    .update(integracaoRequisicoes)
+    .set({ status: 'PENDING', updatedAt: new Date() })
+    .where(
+      and(
+        eq(integracaoRequisicoes.provider, 'BASE_ERP'),
+        eq(integracaoRequisicoes.operation, operation),
+        eq(integracaoRequisicoes.entityId, entityId),
+        eq(integracaoRequisicoes.status, 'ERROR'),
+      ),
+    )
+    .returning({ id: integracaoRequisicoes.id });
+
+  // Exatamente 1: zero significa que outra chamada já adquiriu (ou que a
+  // linha saiu de ERROR por outra via) e mais de uma seria um estado
+  // impossível dado o unique (provider, operation, entity_id) — em dúvida,
+  // não prosseguir é a única opção segura diante de uma NF-e duplicada.
+  return linhas.length === 1;
 }
 
 /**
@@ -258,20 +369,15 @@ export async function criarPedidoVenda(vendaId: string): Promise<string> {
   // C11b proíbe repetir a chamada remota, não a gravação local).
   if (jaExecutada && responseAnterior) {
     const anterior = responseAnterior as BaseEntityResponse;
+    const baseSalesOrderIdAnterior = idUtilizavel(anterior?.id);
 
-    if (
-      anterior?.id === undefined ||
-      anterior?.id === null ||
-      String(anterior.id).trim() === ''
-    ) {
+    if (!baseSalesOrderIdAnterior) {
       throw new Error(
         `Requisição de "${OPERACAO_PEDIDO}" da venda ${venda.numero} está marcada ` +
           `como concluída com sucesso, mas o response salvo não tem um id ` +
           `utilizável. Verifique o registro em integracao_requisicoes.`,
       );
     }
-
-    const baseSalesOrderIdAnterior = String(anterior.id);
 
     // C15: a última vez que este pedido tentou gravar localmente pode ter
     // falhado (é exatamente o cenário do C11b) — a coluna fica null para
@@ -329,7 +435,9 @@ export async function criarPedidoVenda(vendaId: string): Promise<string> {
   // 2xx sem id utilizável: gravar `String(undefined)` criaria um
   // "undefined" persistido que satisfaria o short-circuit de idempotência
   // para sempre, como se o pedido tivesse sido criado de fato.
-  if (data?.id === undefined || data?.id === null || String(data.id).trim() === '') {
+  const baseSalesOrderId = idUtilizavel(data?.id);
+
+  if (!baseSalesOrderId) {
     await registrarResultado(OPERACAO_PEDIDO, vendaId, {
       requestPayload: payload,
       responsePayload: data,
@@ -341,8 +449,6 @@ export async function criarPedidoVenda(vendaId: string): Promise<string> {
         `A criação não pode continuar sem ele.`,
     );
   }
-
-  const baseSalesOrderId = String(data.id);
 
   await registrarResultado(OPERACAO_PEDIDO, vendaId, {
     requestPayload: payload,

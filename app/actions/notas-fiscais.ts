@@ -6,12 +6,14 @@ import { vendas } from '@/db/schema/vendas';
 import { auditLogs } from '@/db/schema/audit-logs';
 import { auth } from '@/lib/auth/server';
 import { headers } from 'next/headers';
-import { eq, desc, and } from 'drizzle-orm';
+import { eq, desc, and, inArray } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import {
   criarPedidoVenda,
   obterOuCriarIdempotencyKey,
   registrarResultado,
+  adquirirTravaParaRetry,
+  idUtilizavel,
 } from '@/lib/integrations/base-erp/sales-orders';
 import {
   emitirNfe,
@@ -96,30 +98,70 @@ function classificarFalhaEmissao(err: unknown): 'ERROR' | 'INDETERMINADO' {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-async function getAuditActor() {
-  const reqHeaders = await headers();
-  let currentUserId: string | null = null;
-  let currentUserName: string = 'Sistema / Usuário';
-  let currentUserEmail: string = 'usuario@tiinformatica.com.br';
+const MSG_SEM_SESSAO =
+  'Sua sessão não é válida ou expirou. Entre de novo para executar operações fiscais.';
 
+export interface AtorFiscal {
+  currentUserId: string;
+  currentUserName: string;
+  currentUserEmail: string;
+  ipAddress: string;
+  userAgent: string;
+}
+
+/**
+ * I-2 — valida a sessão de VERDADE antes de qualquer operação fiscal.
+ *
+ * O único portão que existia era `middleware.ts` usando `getSessionCookie`, e
+ * a documentação da Better-Auth é explícita sobre o que ele faz: "only checks
+ * for the existence of a session cookie; it does not validate it… anyone can
+ * manually create a cookie to bypass it. You must always validate the session
+ * on your server for any protected actions." Na prática: um cookie forjado com
+ * o nome certo emitia e cancelava NF-e, e a auditoria registrava
+ * "Sistema / Usuário".
+ *
+ * Por isso o ator agora vem SEMPRE da sessão validada — não existe mais
+ * fallback anônimo. Uma falha ao consultar a sessão é recusa, não degradação:
+ * um documento fiscal irreversível não pode ser emitido por alguém que o
+ * sistema não conseguiu identificar. Server Actions nunca lançam para a UI
+ * (§19): o retorno é o mesmo `{ success: false, error }` do resto do
+ * repositório.
+ *
+ * Escopo: só as actions deste arquivo. O padrão herdado de
+ * `app/actions/vendas.ts` continua como está — fora do escopo desta onda.
+ */
+async function exigirSessao(): Promise<
+  { ok: true; actor: AtorFiscal } | { ok: false; error: string }
+> {
+  const reqHeaders = await headers();
+
+  let sessao: Awaited<ReturnType<typeof auth.api.getSession>> = null;
   try {
-    const session = await auth.api.getSession({ headers: reqHeaders });
-    if (session?.user) {
-      currentUserId = session.user.id;
-      currentUserName = session.user.name || session.user.email;
-      currentUserEmail = session.user.email;
-    }
-  } catch {
-    // continua com fallback
+    sessao = await auth.api.getSession({ headers: reqHeaders });
+  } catch (err) {
+    console.error('[nfe] falha ao validar a sessão', {
+      erro: err instanceof Error ? err.message : String(err),
+    });
+    return { ok: false, error: MSG_SEM_SESSAO };
   }
 
-  const ipAddress =
-    reqHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    reqHeaders.get('x-real-ip') ||
-    '::1';
-  const userAgent = reqHeaders.get('user-agent') || 'Browser';
+  if (!sessao?.user) {
+    return { ok: false, error: MSG_SEM_SESSAO };
+  }
 
-  return { currentUserId, currentUserName, currentUserEmail, ipAddress, userAgent };
+  return {
+    ok: true,
+    actor: {
+      currentUserId: sessao.user.id,
+      currentUserName: sessao.user.name || sessao.user.email,
+      currentUserEmail: sessao.user.email,
+      ipAddress:
+        reqHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        reqHeaders.get('x-real-ip') ||
+        '::1',
+      userAgent: reqHeaders.get('user-agent') || 'Browser',
+    },
+  };
 }
 
 /**
@@ -167,35 +209,104 @@ export interface NotaFiscalRow {
 }
 
 /**
+ * I-6/C-2 — os únicos estados de onde esta action pode escrever NFE_REQUESTED.
+ *
+ * NFE_ERROR NÃO está aqui, de propósito, e é isso que mantém o I-6 coerente
+ * com o C-2 em vez de duas guardas que se contradizem: depois do C-2, esta
+ * action SEMPRE passa a nota por ORDER_CREATED antes de chegar em
+ * `finalizarComoRequested` — quem sai de NFE_ERROR é a reemissão
+ * (`reemitirNfeAction`, endpoint `/invoiceReissue`), não a emissão. Aceitar
+ * NFE_ERROR aqui só serviria para reabrir exatamente a regressão que o I-6
+ * existe para fechar: um `INVOICE_NFE_ERROR` que chegasse pelo webhook no meio
+ * do caminho seria sobrescrito por um NFE_REQUESTED atrasado.
+ *
+ * DRAFT fica na lista por coerência com a máquina de estados, embora hoje seja
+ * inalcançável: `podeTransicionar('DRAFT', 'NFE_REQUESTED')` é falso e a nota
+ * é barrada antes, no início da action.
+ */
+const STATUS_QUE_PODEM_VIRAR_REQUESTED: StatusNfe[] = ['ORDER_CREATED', 'DRAFT'];
+
+/**
  * Marca a nota como NFE_REQUESTED e grava o log de auditoria.
  *
  * Chamada tanto no caminho normal (emissão acabou de ser aceita pelo Base
  * ERP agora) quanto no caminho de cura do C18 (a emissão já tinha sido
  * aceita numa tentativa anterior — só a gravação local do status é que
  * ficou pra trás e precisa ser refeita, sem chamar `emitirNfe` de novo).
+ *
+ * I-6 — a escrita do status é CONDICIONADA ao estado atual. Era segura
+ * enquanto só esta action escrevia em `notas_fiscais`; com o webhook no ar
+ * (que, desde o C-1, finalmente roda), um `INVOICE_NFE_CREATED`/`AUTHORIZED`
+ * que chegasse entre o retorno de `emitirNfe` e este UPDATE REGREDIA a nota
+ * (NFE_PROCESSING/NFE_AUTHORIZED → NFE_REQUESTED) mantendo
+ * `chaveAcesso`/`protocolo`/`authorizedAt` já gravados: uma nota autorizada
+ * exibida como "Solicitada".
+ *
+ * Quando a guarda bloqueia, isto NÃO é erro: significa que o webhook chegou
+ * primeiro e a verdade dele é mais nova que a nossa. A action devolve sucesso
+ * (a emissão foi mesmo aceita) com o status REAL, nunca com um NFE_REQUESTED
+ * inventado, e a auditoria registra que a regressão foi evitada.
  */
 async function finalizarComoRequested(
   notaId: string,
   vendaId: string,
   baseSalesOrderId: string,
   externalReference: string,
-  actor: Awaited<ReturnType<typeof getAuditActor>>,
+  actor: AtorFiscal,
   reconciliado: boolean,
+  baseInvoiceId: string | null,
 ): Promise<{ success: true; data: { notaId: string; status: StatusNfe } }> {
-  await db
+  // I-7: `base_invoice_id` é IDENTIFICADOR, não estado — gravá-lo não regride
+  // nada, então sai fora da guarda de transição para não se perder quando o
+  // webhook chega antes. A coluna já existe no schema (db/schema/notas-fiscais.ts),
+  // logo isto não pede migration.
+  if (baseInvoiceId) {
+    await db
+      .update(notasFiscais)
+      .set({ baseInvoiceId, updatedAt: new Date() })
+      .where(eq(notasFiscais.id, notaId));
+  }
+
+  const atualizadas = await db
     .update(notasFiscais)
     .set({
       status: 'NFE_REQUESTED',
       requestedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(notasFiscais.id, notaId));
+    .where(
+      and(
+        eq(notasFiscais.id, notaId),
+        inArray(notasFiscais.status, STATUS_QUE_PODEM_VIRAR_REQUESTED),
+      ),
+    )
+    .returning({ id: notasFiscais.id, status: notasFiscais.status });
+
+  const regressaoEvitada = atualizadas.length === 0;
+  let statusFinal: StatusNfe = 'NFE_REQUESTED';
+
+  if (regressaoEvitada) {
+    const [atual] = await db
+      .select({ status: notasFiscais.status })
+      .from(notasFiscais)
+      .where(eq(notasFiscais.id, notaId))
+      .limit(1);
+    if (atual?.status) statusFinal = atual.status;
+  }
 
   await db.insert(auditLogs).values({
     tabela: 'notas_fiscais',
     registroId: notaId,
     acao: 'NFE_REQUESTED',
-    dadosNovos: { vendaId, baseSalesOrderId, externalReference, reconciliado },
+    dadosNovos: {
+      vendaId,
+      baseSalesOrderId,
+      baseInvoiceId,
+      externalReference,
+      reconciliado,
+      statusFinal,
+      regressaoEvitada,
+    },
     userId: actor.currentUserId,
     userName: actor.currentUserName,
     userEmail: actor.currentUserEmail,
@@ -208,8 +319,68 @@ async function finalizarComoRequested(
 
   return {
     success: true,
-    data: { notaId, status: 'NFE_REQUESTED' as StatusNfe },
+    data: { notaId, status: statusFinal },
   };
+}
+
+/**
+ * Deixa a nota local da venda em ORDER_CREATED e devolve o id dela, criando o
+ * registro na primeira emissão.
+ *
+ * Extraído do corpo de `emitirNfeAction` na correção do C-2: esta escrita
+ * precisa acontecer em DOIS pontos diferentes do fluxo (ramo de cura e ramo de
+ * emissão nova), e os dois só podem ser alcançados DEPOIS que a trava foi
+ * resolvida — porque é aqui que `erroCodigo`/`erroMensagem` da rejeição
+ * anterior da SEFAZ são apagados. Limpar esse texto antes de saber se uma
+ * emissão nova vai mesmo sair destrói a única informação que o operador tem
+ * para corrigir o cadastro.
+ */
+async function garantirNotaEmOrderCreated(
+  notaExistente: { id: string } | undefined,
+  venda: {
+    numero: number;
+    clienteId: string | null;
+    clienteNome: string | null;
+    valorTotal: string;
+  },
+  vendaId: string,
+  baseSalesOrderId: string,
+  externalReference: string,
+  actor: AtorFiscal,
+): Promise<string> {
+  if (notaExistente) {
+    await db
+      .update(notasFiscais)
+      .set({
+        status: 'ORDER_CREATED',
+        baseSalesOrderId,
+        erroCodigo: null,
+        erroMensagem: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(notasFiscais.id, notaExistente.id));
+    return notaExistente.id;
+  }
+
+  const [criada] = await db
+    .insert(notasFiscais)
+    .values({
+      vendaId,
+      vendaNumero: venda.numero,
+      clienteId: venda.clienteId,
+      clienteNome: venda.clienteNome,
+      provider: 'BASE_ERP',
+      modelo: '55',
+      externalReference,
+      baseSalesOrderId,
+      status: 'ORDER_CREATED',
+      valorTotal: venda.valorTotal,
+      emitidoPorId: actor.currentUserId,
+      emitidoPorNome: actor.currentUserName,
+    })
+    .returning();
+
+  return criada.id;
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
@@ -229,7 +400,12 @@ export async function emitirNfeAction(vendaId: string): Promise<{
   error?: string;
   data?: { notaId: string; status: StatusNfe };
 }> {
-  const actor = await getAuditActor();
+  // I-2: antes de qualquer leitura ou chamada remota.
+  const sessao = await exigirSessao();
+  if (!sessao.ok) {
+    return { success: false, error: sessao.error };
+  }
+  const actor = sessao.actor;
 
   try {
     const [venda] = await db
@@ -285,7 +461,12 @@ export async function emitirNfeAction(vendaId: string): Promise<{
     const emissao = await obterOuCriarIdempotencyKey(OPERACAO_EMISSAO, vendaId);
 
     if (emissao.status === 'PENDING' && !emissao.criadaAgora) {
-      const idadeMs = Date.now() - emissao.criadaEm.getTime();
+      // C-3: numa linha readquirida para o retry, `criadaEm` é da PRIMEIRA
+      // tentativa (podendo ser de horas atrás) e `atualizadaEm` é o instante
+      // da aquisição. A idade que interessa é a da TENTATIVA em curso, senão
+      // um retry recém-adquirido seria classificado como órfã (C21) na hora.
+      const inicioDaTentativa = emissao.atualizadaEm ?? emissao.criadaEm;
+      const idadeMs = Date.now() - inicioDaTentativa.getTime();
       if (idadeMs < LIMITE_PENDING_MS) {
         // Outra chamada já está com a linha em PENDING, criada há pouco —
         // concorrente, ou uma tentativa ainda em curso. Recusar é mais
@@ -310,61 +491,98 @@ export async function emitirNfeAction(vendaId: string): Promise<{
       return { success: false, error: MSG_RECONCILIAR_VIA_WEBHOOK };
     }
 
-    // 3. Cria/atualiza o registro local em ORDER_CREATED — só agora, com a
-    //    trava da emissão garantida.
-    let notaId: string;
-    if (notaExistente) {
-      notaId = notaExistente.id;
-      await db
-        .update(notasFiscais)
-        .set({
-          status: 'ORDER_CREATED',
-          baseSalesOrderId,
-          erroCodigo: null,
-          erroMensagem: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(notasFiscais.id, notaId));
-    } else {
-      const [criada] = await db
-        .insert(notasFiscais)
-        .values({
-          vendaId,
-          vendaNumero: venda.numero,
-          clienteId: venda.clienteId,
-          clienteNome: venda.clienteNome,
-          provider: 'BASE_ERP',
-          modelo: '55',
-          externalReference,
-          baseSalesOrderId,
-          status: 'ORDER_CREATED',
-          valorTotal: venda.valorTotal,
-          emitidoPorId: actor.currentUserId,
-          emitidoPorNome: actor.currentUserName,
-        })
-        .returning();
-      notaId = criada.id;
-    }
-
-    // 4. A trava já estava em SUCCESS: a emissão já foi aceita pelo Base ERP
-    //    numa tentativa anterior (a gravação local de NFE_REQUESTED que
-    //    falhou depois é exatamente o cenário do C18). Não chama `emitirNfe`
-    //    de novo — só cura o status local.
+    // 3. A trava já estava em SUCCESS: a emissão já foi aceita pelo Base ERP
+    //    numa tentativa anterior.
+    //
+    //    C-2 — a premissa do ramo de cura ("a emissão deu certo e só a escrita
+    //    local ficou para trás") vale com a nota parada em ORDER_CREATED/DRAFT
+    //    e é FALSA quando ela já passou por NFE_REQUESTED → NFE_ERROR: aí a
+    //    SEFAZ REJEITOU, e curar o status para NFE_REQUESTED apagava o motivo
+    //    da rejeição, dizia ao operador que a nota tinha sido enviada (sem
+    //    nenhuma chamada ao Base ERP) e deixava a nota num beco sem saída —
+    //    `reemitirNfeAction` exige NFE_ERROR e recusava, `emitirNfeAction`
+    //    recusava (NFE_REQUESTED → NFE_REQUESTED é inválido), e só SQL na mão
+    //    tirava a nota de lá. Rejeição da SEFAZ não é borda: é o estado normal
+    //    depois de um cadastro fiscal errado.
+    //
+    //    A recusa vem ANTES de qualquer escrita em `notas_fiscais` — é o que
+    //    preserva `erroCodigo`/`erroMensagem` na tela.
     if (emissao.status === 'SUCCESS') {
+      if (
+        notaExistente &&
+        !STATUS_QUE_PODEM_VIRAR_REQUESTED.includes(notaExistente.status)
+      ) {
+        return {
+          success: false,
+          error:
+            `A emissão desta venda já foi aceita pelo Base ERP e a nota está em ` +
+            `${notaExistente.status}. Emitir de novo criaria uma segunda NF-e. ` +
+            `Para mandar uma nova tentativa depois de corrigir o cadastro, use ` +
+            `"Reemitir" na tela de Emissão NF-e.`,
+        };
+      }
+
+      const notaIdCura = await garantirNotaEmOrderCreated(
+        notaExistente,
+        venda,
+        vendaId,
+        baseSalesOrderId,
+        externalReference,
+        actor,
+      );
+
+      // I-7: no ramo de cura o id da nota remota está no response já gravado
+      // na trava — é a única fonte que temos aqui, e é a mesma emissão.
       return finalizarComoRequested(
-        notaId,
+        notaIdCura,
         vendaId,
         baseSalesOrderId,
         externalReference,
         actor,
         true,
+        idUtilizavel((emissao.responseAnterior as { id?: unknown } | null)?.id),
       );
     }
 
-    // 5. Só chega aqui com a linha recém-criada (1ª tentativa) ou uma linha
-    //    anterior em ERROR (retry legítimo depois de falha definitiva). Só
-    //    agora `emitirNfe` é chamado — no máximo uma vez por venda enquanto a
-    //    trava não virar SUCCESS.
+    // 4. C-3 — retry sobre uma trava em ERROR precisa ADQUIRIR a linha antes
+    //    da chamada remota. Sem isto, a linha continuava dizendo ERROR durante
+    //    toda a chamada (até ~90s com os 3 retries do client) — e ERROR é
+    //    exatamente o estado que autoriza um novo retry. Bastava
+    //    `registrarResultado(SUCCESS)` falhar por um erro transitório de banco
+    //    para o operador clicar de novo, passar direto e mandar uma SEGUNDA
+    //    NF-e para a SEFAZ (vetor sequencial, sem concorrência nenhuma). Dois
+    //    cliques simultâneos passavam os dois.
+    //
+    //    Também vem antes de escrever na nota: se a aquisição perder, nada é
+    //    limpo e a mensagem de rejeição continua na tela.
+    if (emissao.status === 'ERROR') {
+      const adquirida = await adquirirTravaParaRetry(OPERACAO_EMISSAO, vendaId);
+      if (!adquirida) {
+        return {
+          success: false,
+          error:
+            'Outra tentativa de emissão desta venda começou agora mesmo. ' +
+            'Aguarde a conclusão antes de tentar de novo.',
+        };
+      }
+    }
+
+    // 5. Cria/atualiza o registro local em ORDER_CREATED — só agora, com a
+    //    trava da emissão garantida E com a certeza de que uma emissão nova
+    //    vai mesmo sair (é o que autoriza limpar o erro anterior).
+    const notaId = await garantirNotaEmOrderCreated(
+      notaExistente,
+      venda,
+      vendaId,
+      baseSalesOrderId,
+      externalReference,
+      actor,
+    );
+
+    // 6. Só chega aqui com a linha recém-criada (1ª tentativa) ou uma linha
+    //    anterior em ERROR já readquirida para PENDING (retry legítimo depois
+    //    de falha definitiva). Só agora `emitirNfe` é chamado — no máximo uma
+    //    vez por venda enquanto a trava não virar SUCCESS.
     let respostaEmissao: Awaited<ReturnType<typeof emitirNfe>>;
     try {
       respostaEmissao = await emitirNfe(baseSalesOrderId);
@@ -399,7 +617,11 @@ export async function emitirNfeAction(vendaId: string): Promise<{
       status: 'SUCCESS',
     });
 
-    // 6. NFE_REQUESTED — e só. A autorização vem pelo webhook (§12).
+    // 7. NFE_REQUESTED — e só. A autorização vem pelo webhook (§12).
+    //    I-7: `base_invoice_id` é um dos ids que a spec (§8) manda manter, e a
+    //    resposta da emissão era descartada depois de virar só
+    //    `responsePayload`. A guarda de id é `idUtilizavel` — a MESMA que
+    //    `createSalesOrder` usa desde o C15, e não uma segunda escrita à parte.
     return finalizarComoRequested(
       notaId,
       vendaId,
@@ -407,6 +629,7 @@ export async function emitirNfeAction(vendaId: string): Promise<{
       externalReference,
       actor,
       false,
+      idUtilizavel(respostaEmissao?.id),
     );
   } catch (err) {
     console.error('[nfe] falha ao emitir', {
@@ -418,12 +641,27 @@ export async function emitirNfeAction(vendaId: string): Promise<{
   }
 }
 
-/** Lista as notas para a tela /nfe. */
+/**
+ * Lista as notas para a tela /nfe.
+ *
+ * I-2 — também exige sessão válida, embora seja leitura. Duas razões: (1) o
+ * que ela devolve é dado fiscal — chave de acesso, protocolo, valor e nome do
+ * cliente de todas as notas da empresa —, não um catálogo público; (2) sendo
+ * Server Action, ela é invocável por HTTP direto, e o único portão que existia
+ * era o cookie não validado do middleware. O custo é zero: o único chamador
+ * (app/(app)/nfe/page.tsx) já roda dentro da área autenticada, e a tela já
+ * sabe distinguir "erro ao carregar" de "nenhuma nota" (C29).
+ */
 export async function listarNotasAction(): Promise<{
   success: boolean;
   error?: string;
   data?: NotaFiscalRow[];
 }> {
+  const sessao = await exigirSessao();
+  if (!sessao.ok) {
+    return { success: false, error: sessao.error };
+  }
+
   try {
     const rows = await db
       .select({
@@ -492,7 +730,13 @@ export async function cancelarNfeAction(
   notaId: string,
   motivo: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const actor = await getAuditActor();
+  // I-2: cancelar NF-e é operação fiscal irreversível — sessão validada antes
+  // de qualquer coisa.
+  const sessao = await exigirSessao();
+  if (!sessao.ok) {
+    return { success: false, error: sessao.error };
+  }
+  const actor = sessao.actor;
 
   try {
     if (motivo.trim().length < 15) {
@@ -621,7 +865,13 @@ export async function cancelarNfeAction(
 export async function reemitirNfeAction(
   notaId: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const actor = await getAuditActor();
+  // I-2: reemitir manda um novo documento para a SEFAZ — sessão validada
+  // antes de qualquer coisa.
+  const sessao = await exigirSessao();
+  if (!sessao.ok) {
+    return { success: false, error: sessao.error };
+  }
+  const actor = sessao.actor;
 
   try {
     const [nota] = await db

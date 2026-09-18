@@ -59,9 +59,19 @@ vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
 }));
 
+const getSessionMock = vi.fn();
+
 vi.mock('@/lib/auth/server', () => ({
-  auth: { api: { getSession: vi.fn().mockResolvedValue(null) } },
+  auth: { api: { getSession: (...args: unknown[]) => getSessionMock(...args) } },
 }));
+
+const SESSAO_VALIDA = {
+  user: {
+    id: 'u1111111-1111-1111-1111-111111111111',
+    name: 'Operadora Fiscal',
+    email: 'fiscal@tiinformatica.com.br',
+  },
+};
 
 import { cancelarNfeAction, reemitirNfeAction } from '@/app/actions/notas-fiscais';
 
@@ -77,6 +87,8 @@ describe('cancelarNfeAction', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    getSessionMock.mockClear();
+    getSessionMock.mockResolvedValue(SESSAO_VALIDA);
     // vi.restoreAllMocks() não zera o histórico de chamadas de vi.fn()
     // simples (C10) — limpa explicitamente os mocks usados para contar chamadas.
     notaSelectMock.mockClear();
@@ -237,6 +249,8 @@ describe('reemitirNfeAction', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    getSessionMock.mockClear();
+    getSessionMock.mockResolvedValue(SESSAO_VALIDA);
     notaSelectMock.mockClear();
     notaUpdateMock.mockClear();
     auditInsertMock.mockClear();
@@ -349,5 +363,74 @@ describe('reemitirNfeAction', () => {
 
     expect(segundaTentativa.success).toBe(true);
     expect(reemitirNfeMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ══ I-2 ═══════════════════════════════════════════════════════
+// As duas actions mandam documento fiscal irreversível para a SEFAZ e não
+// checavam autenticação nenhuma: o único portão era o `getSessionCookie` do
+// middleware, que a própria Better-Auth documenta como "does not validate it…
+// anyone can manually create a cookie to bypass it".
+describe('I-2: cancelar e reemitir exigem sessão validada', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getSessionMock.mockResolvedValue(null);
+  });
+
+  it('cancelarNfeAction recusa sem sessão, antes de ler a nota e de falar com o Base ERP', async () => {
+    const resultado = await cancelarNfeAction('nota-1', MOTIVO_VALIDO);
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.error).toMatch(/sessão/i);
+    expect(notaSelectMock).not.toHaveBeenCalled();
+    expect(cancelarNfeMock).not.toHaveBeenCalled();
+    expect(notaUpdateMock).not.toHaveBeenCalled();
+    expect(auditInsertMock).not.toHaveBeenCalled();
+  });
+
+  it('reemitirNfeAction recusa sem sessão, antes de ler a nota e de falar com o Base ERP', async () => {
+    const resultado = await reemitirNfeAction('nota-1');
+
+    expect(resultado.success).toBe(false);
+    expect(resultado.error).toMatch(/sessão/i);
+    expect(notaSelectMock).not.toHaveBeenCalled();
+    expect(reemitirNfeMock).not.toHaveBeenCalled();
+    expect(notaUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it('as duas nunca lançam para a UI: a recusa é { success: false, error }', async () => {
+    getSessionMock.mockRejectedValue(new Error('banco de sessão fora do ar'));
+
+    await expect(cancelarNfeAction('nota-1', MOTIVO_VALIDO)).resolves.toEqual({
+      success: false,
+      error: expect.stringMatching(/sessão/i),
+    });
+    await expect(reemitirNfeAction('nota-1')).resolves.toEqual({
+      success: false,
+      error: expect.stringMatching(/sessão/i),
+    });
+  });
+
+  it('com sessão válida, a auditoria registra o usuário real', async () => {
+    getSessionMock.mockResolvedValue(SESSAO_VALIDA);
+    notaSelectMock.mockResolvedValue([
+      {
+        id: 'nota-1111-1111-1111-111111111111',
+        status: 'NFE_AUTHORIZED',
+        baseSalesOrderId: 'BSO-999',
+        erroMensagem: null,
+      },
+    ]);
+    cancelarNfeMock.mockResolvedValue({ status: 'CANCEL_REQUESTED' });
+    notaUpdateMock.mockResolvedValue(undefined);
+    auditInsertMock.mockResolvedValue(undefined);
+
+    const resultado = await cancelarNfeAction('nota-1', MOTIVO_VALIDO);
+
+    expect(resultado.success).toBe(true);
+    const auditoria = auditInsertMock.mock.calls[0][0];
+    expect(auditoria.userId).toBe(SESSAO_VALIDA.user.id);
+    expect(auditoria.userName).toBe('Operadora Fiscal');
+    expect(auditoria.userName).not.toBe('Sistema / Usuário');
   });
 });

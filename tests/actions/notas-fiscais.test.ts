@@ -15,59 +15,97 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const vendaSelectMock = vi.fn();
 const notaSelectMock = vi.fn();
+/** Reconsulta do status da nota quando a guarda do I-6 bloqueia a escrita. */
+const notaStatusSelectMock = vi.fn();
 const notaInsertMock = vi.fn();
 const notaUpdateMock = vi.fn();
 const auditInsertMock = vi.fn();
 
 /**
- * `.limit()` direto (sem orderBy) é sempre a consulta de `vendas`; `.orderBy().limit()`
- * é sempre a consulta de `notasFiscais` — as duas únicas SELECTs que emitirNfeAction
- * faz, e têm formas de encadeamento estruturalmente diferentes. Dispatch pelo
- * MÉTODO TERMINAL chamado, não pelo nome interno da tabela (mesma convenção do
- * mock em tests/integrations/base-erp/sales-orders.test.ts).
+ * O despacho dos SELECTs é pela IDENTIDADE da tabela passada a `.from()` — a
+ * mesma referência que a action importa, já que o módulo de schema não é
+ * mockado (mesma técnica do mock em
+ * tests/integrations/base-erp/webhook-handler.test.ts). Antes o despacho era
+ * pela FORMA da cadeia (`.limit()` vs `.orderBy().limit()`), o que deixou de
+ * bastar quando a correção do I-6 passou a reconsultar o status da nota com
+ * `.where().limit(1)` — a mesma forma da consulta de `vendas`.
  *
- * `.insert().values()` devolve um objeto que serve os dois usos reais do arquivo:
- * `.returning()` (insert de notasFiscais) e `await` direto sem `.returning()`
- * (insert de auditLogs, via protocolo thenable). Também dispatch pelo método
- * realmente chamado pelo código, não por identidade de tabela.
+ * `.where()` de um UPDATE devolve um thenable que TAMBÉM serve `.returning()`:
+ * desde o I-6, a escrita de NFE_REQUESTED é condicional e o código precisa
+ * saber quantas linhas foram afetadas.
+ *
+ * `.insert().values()` serve os dois usos reais do arquivo: `.returning()`
+ * (insert de notasFiscais) e `await` direto (insert de auditLogs, via
+ * protocolo thenable).
  */
-vi.mock('@/lib/db/client', () => ({
-  db: {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: () => vendaSelectMock(),
-          orderBy: () => ({ limit: () => notaSelectMock() }),
+vi.mock('@/lib/db/client', async () => {
+  const schemaNotas = await import('@/db/schema/notas-fiscais');
+  const schemaVendas = await import('@/db/schema/vendas');
+
+  return {
+    db: {
+      select: () => ({
+        from: (tabela: unknown) => ({
+          where: () => ({
+            limit: () =>
+              tabela === schemaVendas.vendas
+                ? vendaSelectMock()
+                : notaStatusSelectMock(),
+            orderBy: () => ({ limit: () => notaSelectMock() }),
+          }),
         }),
       }),
-    }),
-    insert: () => ({
-      values: (valores: unknown) => ({
-        returning: () => Promise.resolve(notaInsertMock(valores)),
-        then: (
-          resolve: (v: unknown) => void,
-          reject: (e: unknown) => void,
-        ) => Promise.resolve(auditInsertMock(valores)).then(resolve, reject),
+      insert: () => ({
+        values: (valores: unknown) => ({
+          returning: () => Promise.resolve(notaInsertMock(valores)),
+          then: (
+            resolve: (v: unknown) => void,
+            reject: (e: unknown) => void,
+          ) => Promise.resolve(auditInsertMock(valores)).then(resolve, reject),
+        }),
       }),
-    }),
-    update: () => ({
-      set: (valores: unknown) => ({
-        where: () => Promise.resolve(notaUpdateMock(valores)),
+      update: (tabela: unknown) => ({
+        set: (valores: unknown) => ({
+          where: (condicao: unknown) => {
+            if (tabela !== schemaNotas.notasFiscais) {
+              throw new Error('update() em tabela inesperada no mock de teste');
+            }
+            const p = Promise.resolve(notaUpdateMock(valores, condicao));
+            return Object.assign(p, {
+              returning: () =>
+                p.then((v) =>
+                  Array.isArray(v) ? v : [{ id: 'linha', status: 'NFE_REQUESTED' }],
+                ),
+            });
+          },
+        }),
       }),
-    }),
-  },
-}));
+    },
+  };
+});
 
 const criarPedidoVendaMock = vi.fn();
 const obterOuCriarIdempotencyKeyMock = vi.fn();
 const registrarResultadoMock = vi.fn();
+const adquirirTravaParaRetryMock = vi.fn();
 
-vi.mock('@/lib/integrations/base-erp/sales-orders', () => ({
-  criarPedidoVenda: (...args: unknown[]) => criarPedidoVendaMock(...args),
-  obterOuCriarIdempotencyKey: (...args: unknown[]) =>
-    obterOuCriarIdempotencyKeyMock(...args),
-  registrarResultado: (...args: unknown[]) => registrarResultadoMock(...args),
-}));
+vi.mock('@/lib/integrations/base-erp/sales-orders', async (importOriginal) => {
+  const real =
+    await importOriginal<
+      typeof import('@/lib/integrations/base-erp/sales-orders')
+    >();
+  return {
+    // `idUtilizavel` continua real: é a guarda de id do I-7 e moá-la esconderia
+    // justamente o comportamento em teste (C14).
+    idUtilizavel: real.idUtilizavel,
+    criarPedidoVenda: (...args: unknown[]) => criarPedidoVendaMock(...args),
+    obterOuCriarIdempotencyKey: (...args: unknown[]) =>
+      obterOuCriarIdempotencyKeyMock(...args),
+    registrarResultado: (...args: unknown[]) => registrarResultadoMock(...args),
+    adquirirTravaParaRetry: (...args: unknown[]) =>
+      adquirirTravaParaRetryMock(...args),
+  };
+});
 
 const emitirNfeMock = vi.fn();
 
@@ -89,9 +127,19 @@ vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
 }));
 
+const getSessionMock = vi.fn();
+
 vi.mock('@/lib/auth/server', () => ({
-  auth: { api: { getSession: vi.fn().mockResolvedValue(null) } },
+  auth: { api: { getSession: (...args: unknown[]) => getSessionMock(...args) } },
 }));
+
+const SESSAO_VALIDA = {
+  user: {
+    id: 'u1111111-1111-1111-1111-111111111111',
+    name: 'Operadora Fiscal',
+    email: 'fiscal@tiinformatica.com.br',
+  },
+};
 
 import { emitirNfeAction } from '@/app/actions/notas-fiscais';
 import { BaseErpError } from '@/lib/integrations/base-erp/client';
@@ -105,6 +153,39 @@ const VENDA = {
   status: 'APROVADA',
 };
 
+/**
+ * Extrai os VALORES literais de uma condição Drizzle (`and`/`eq`/`inArray`).
+ *
+ * Serve para afirmar que uma cláusula WHERE carrega os status permitidos — a
+ * correção do I-6 mora inteira ali, e um mock que aceita qualquer `.where()`
+ * passaria igual com e sem a guarda.
+ */
+function valoresDaCondicao(condicao: unknown): unknown[] {
+  const vistos = new Set<unknown>();
+  const valores: unknown[] = [];
+
+  const visita = (no: any): void => {
+    if (no === null || typeof no !== 'object' || vistos.has(no)) return;
+    vistos.add(no);
+    if (Array.isArray(no)) {
+      no.forEach(visita);
+      return;
+    }
+    if (Array.isArray(no.queryChunks)) {
+      no.queryChunks.forEach(visita);
+      return;
+    }
+    if ('value' in no) {
+      const v = no.value;
+      if (Array.isArray(v)) valores.push(...v);
+      else valores.push(v);
+    }
+  };
+
+  visita(condicao);
+  return valores;
+}
+
 describe('emitirNfeAction', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -113,6 +194,9 @@ describe('emitirNfeAction', () => {
     // que os testes usam para contar chamadas (C10).
     vendaSelectMock.mockClear();
     notaSelectMock.mockClear();
+    notaStatusSelectMock.mockClear();
+    adquirirTravaParaRetryMock.mockClear();
+    getSessionMock.mockClear();
     notaInsertMock.mockClear();
     notaUpdateMock.mockClear();
     auditInsertMock.mockClear();
@@ -121,8 +205,11 @@ describe('emitirNfeAction', () => {
     registrarResultadoMock.mockClear();
     emitirNfeMock.mockClear();
 
+    getSessionMock.mockResolvedValue(SESSAO_VALIDA);
     vendaSelectMock.mockResolvedValue([VENDA]);
     notaSelectMock.mockResolvedValue([]);
+    notaStatusSelectMock.mockResolvedValue([{ status: 'NFE_REQUESTED' }]);
+    adquirirTravaParaRetryMock.mockResolvedValue(true);
     criarPedidoVendaMock.mockResolvedValue('BSO-123');
     registrarResultadoMock.mockResolvedValue(undefined);
     notaUpdateMock.mockResolvedValue(undefined);
@@ -525,6 +612,341 @@ describe('emitirNfeAction', () => {
 
       expect(resultado.success).toBe(false);
       expect(resultado.error).toMatch(/Já existe uma emissão em processamento/);
+    });
+  });
+
+  // ══ A matriz que ninguém tinha coberto: STATUS DA TRAVA × STATUS DA NOTA ══
+  //
+  // Os testes anteriores cobriam só as diagonais confortáveis: trava SUCCESS
+  // com nota em ORDER_CREATED, e nota NFE_ERROR com trava em ERROR. A
+  // combinação REAL depois de uma rejeição da SEFAZ — trava SUCCESS × nota
+  // NFE_ERROR — nunca tinha sido exercitada, e é exatamente onde moram o C-2 e
+  // o C-3.
+  describe('C-2/C-3: matriz status da trava × status da nota', () => {
+    function travaEm(status: string, extras: Record<string, unknown> = {}) {
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: `chave-${status}`,
+        jaExecutada: status === 'SUCCESS',
+        responseAnterior: null,
+        criadaAgora: false,
+        status,
+        criadaEm: new Date(Date.now() - 60_000),
+        atualizadaEm: new Date(Date.now() - 60_000),
+        ...extras,
+      });
+    }
+
+    function notaEm(status: string) {
+      notaSelectMock.mockResolvedValue([{ id: 'nota-existente-id', status }]);
+    }
+
+    // ── C-2 ────────────────────────────────────────────────
+    it('C-2: trava SUCCESS × nota NFE_ERROR — recusa em vez de "curar" uma nota rejeitada', async () => {
+      travaEm('SUCCESS');
+      notaEm('NFE_ERROR');
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO #1: recusa. Antes, isto respondia
+      // success:true com status NFE_REQUESTED sem nenhuma chamada ao Base ERP
+      // — a UI dizia "Emissão enviada ao Base ERP" para uma emissão que nunca
+      // saiu, e a nota ficava num beco sem saída (reemissão exige NFE_ERROR,
+      // e o status tinha acabado de deixar de ser NFE_ERROR).
+      expect(resultado.success).toBe(false);
+      expect(resultado.data).toBeUndefined();
+      expect(resultado.error).toMatch(/Reemitir/);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO #2: nenhuma escrita na nota. É isto que
+      // preserva erroCodigo/erroMensagem — a mensagem de rejeição da SEFAZ,
+      // exatamente o texto que um fix round anterior gastou esforço para
+      // manter na tela. O update antigo passava `erroMensagem: null`.
+      expect(notaUpdateMock).not.toHaveBeenCalled();
+      expect(notaInsertMock).not.toHaveBeenCalled();
+
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+      expect(auditInsertMock).not.toHaveBeenCalled();
+    });
+
+    it('C-2: trava SUCCESS × nota ORDER_CREATED — o ramo de cura legítimo continua funcionando', async () => {
+      travaEm('SUCCESS');
+      notaEm('ORDER_CREATED');
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(true);
+      expect(resultado.data?.status).toBe('NFE_REQUESTED');
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+      expect(notaUpdateMock.mock.calls.at(-1)?.[0].status).toBe('NFE_REQUESTED');
+    });
+
+    it('C-2: trava SUCCESS × nenhuma nota — cria e cura, sem emitir de novo', async () => {
+      travaEm('SUCCESS');
+      notaSelectMock.mockResolvedValue([]);
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(true);
+      expect(notaInsertMock).toHaveBeenCalledTimes(1);
+      expect(notaInsertMock.mock.calls[0][0].status).toBe('ORDER_CREATED');
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['NFE_REQUESTED', 'NFE_PROCESSING', 'NFE_AUTHORIZED', 'NFE_CANCELLED'])(
+      'C-2: trava SUCCESS × nota %s — recusa sem tocar na nota',
+      async (status) => {
+        travaEm('SUCCESS');
+        notaEm(status);
+
+        const resultado = await emitirNfeAction(VENDA.id);
+
+        expect(resultado.success).toBe(false);
+        expect(notaUpdateMock).not.toHaveBeenCalled();
+        expect(emitirNfeMock).not.toHaveBeenCalled();
+      },
+    );
+
+    // ── C-3 ────────────────────────────────────────────────
+    it('C-3: trava ERROR × nota NFE_ERROR — adquire a trava ANTES de chamar o Base ERP', async () => {
+      travaEm('ERROR');
+      notaEm('NFE_ERROR');
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(true);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO: a aquisição acontece, e acontece ANTES
+      // da chamada remota. Sem ela, a linha ficava dizendo ERROR durante toda
+      // a chamada (até ~90s) — e ERROR é o estado que autoriza outro retry.
+      expect(adquirirTravaParaRetryMock).toHaveBeenCalledTimes(1);
+      expect(adquirirTravaParaRetryMock).toHaveBeenCalledWith(
+        'EMIT_INVOICE',
+        VENDA.id,
+      );
+      expect(
+        adquirirTravaParaRetryMock.mock.invocationCallOrder[0],
+      ).toBeLessThan(emitirNfeMock.mock.invocationCallOrder[0]);
+    });
+
+    it('C-3: quando a aquisição da trava perde, recusa sem chamar o Base ERP e sem apagar o erro anterior', async () => {
+      travaEm('ERROR');
+      notaEm('NFE_ERROR');
+      adquirirTravaParaRetryMock.mockResolvedValue(false);
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(false);
+      expect(resultado.error).toMatch(/agora mesmo/i);
+      // Nem emite, nem limpa a mensagem de rejeição da tela.
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+      expect(notaUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it('C-3: a primeira tentativa (linha recém-criada em PENDING) NUNCA passa pela aquisição', async () => {
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-nova',
+        jaExecutada: false,
+        responseAnterior: null,
+        criadaAgora: true,
+        status: 'PENDING',
+        criadaEm: new Date(),
+        atualizadaEm: new Date(),
+      });
+
+      await emitirNfeAction(VENDA.id);
+
+      expect(adquirirTravaParaRetryMock).not.toHaveBeenCalled();
+      expect(emitirNfeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('C-3: uma linha antiga readquirida agora conta como "em andamento", não como órfã (C21)', async () => {
+      // criadaEm lá atrás (primeira tentativa, há horas), atualizadaEm agora
+      // (aquisição do retry que está em voo).
+      travaEm('PENDING', {
+        criadaEm: new Date(Date.now() - 6 * 60 * 60 * 1000),
+        atualizadaEm: new Date(),
+      });
+      notaEm('NFE_ERROR');
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(false);
+      expect(resultado.error).toMatch(/em andamento/i);
+      expect(resultado.error).not.toMatch(/pode já ter sido aceita/);
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+    });
+  });
+
+  // ══ I-6 ════════════════════════════════════════════════════
+  describe('I-6: a escrita de NFE_REQUESTED não regride a nota', () => {
+    beforeEach(() => {
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-nova',
+        jaExecutada: false,
+        responseAnterior: null,
+        criadaAgora: true,
+        status: 'PENDING',
+        criadaEm: new Date(),
+        atualizadaEm: new Date(),
+      });
+    });
+
+    it('a escrita é condicionada aos estados de onde NFE_REQUESTED é legítimo', async () => {
+      await emitirNfeAction(VENDA.id);
+
+      const chamada = notaUpdateMock.mock.calls.find(
+        (c) => c[0].status === 'NFE_REQUESTED',
+      );
+      expect(chamada).toBeDefined();
+
+      // ASSERÇÃO QUE SUSTENTA O PESO: a condição do UPDATE carrega os status
+      // permitidos. Com o `where(eq(id))` solto de antes, estes valores não
+      // existem em lugar nenhum da query.
+      const valores = valoresDaCondicao(chamada![1]);
+      expect(valores).toContain('ORDER_CREATED');
+      expect(valores).toContain('DRAFT');
+      // E NFE_ERROR fica de fora de propósito (coerência com o C-2).
+      expect(valores).not.toContain('NFE_ERROR');
+    });
+
+    it('quando o webhook chega primeiro, devolve o status REAL em vez de fingir NFE_REQUESTED', async () => {
+      // A guarda não casou nenhuma linha: a nota já tinha avançado.
+      notaUpdateMock.mockImplementation((valores: { status?: string }) =>
+        valores.status === 'NFE_REQUESTED' ? [] : undefined,
+      );
+      notaStatusSelectMock.mockResolvedValue([{ status: 'NFE_AUTHORIZED' }]);
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      // A emissão foi mesmo aceita, então continua sucesso...
+      expect(resultado.success).toBe(true);
+      // ...mas a action NUNCA reporta (nem grava) uma regressão de status.
+      expect(resultado.data?.status).toBe('NFE_AUTHORIZED');
+      expect(auditInsertMock.mock.calls[0][0].dadosNovos).toMatchObject({
+        regressaoEvitada: true,
+        statusFinal: 'NFE_AUTHORIZED',
+      });
+    });
+  });
+
+  // ══ I-7 ════════════════════════════════════════════════════
+  describe('I-7: base_invoice_id é persistido', () => {
+    beforeEach(() => {
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-nova',
+        jaExecutada: false,
+        responseAnterior: null,
+        criadaAgora: true,
+        status: 'PENDING',
+        criadaEm: new Date(),
+        atualizadaEm: new Date(),
+      });
+    });
+
+    it('grava o id devolvido pela emissão', async () => {
+      emitirNfeMock.mockResolvedValue({ id: 987654, status: 'PROCESSING' });
+
+      await emitirNfeAction(VENDA.id);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO: existe um UPDATE com baseInvoiceId.
+      // Antes, `respostaEmissao` era descartada depois de virar só
+      // responsePayload, e a coluna ficava null para sempre.
+      const gravou = notaUpdateMock.mock.calls.find(
+        (c) => c[0].baseInvoiceId !== undefined,
+      );
+      expect(gravou?.[0].baseInvoiceId).toBe('987654');
+    });
+
+    it('não grava nada quando a resposta não traz id utilizável (mesma guarda de createSalesOrder)', async () => {
+      emitirNfeMock.mockResolvedValue({ id: '   ', status: 'PROCESSING' });
+
+      await emitirNfeAction(VENDA.id);
+
+      expect(
+        notaUpdateMock.mock.calls.some((c) => c[0].baseInvoiceId !== undefined),
+      ).toBe(false);
+    });
+
+    it('no ramo de cura, recupera o id do response já gravado na trava', async () => {
+      notaSelectMock.mockResolvedValue([
+        { id: 'nota-presa-id', status: 'ORDER_CREATED' },
+      ]);
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-ja-sucesso',
+        jaExecutada: true,
+        responseAnterior: { id: 4242, status: 'PROCESSING' },
+        criadaAgora: false,
+        status: 'SUCCESS',
+        criadaEm: new Date(Date.now() - 60_000),
+        atualizadaEm: new Date(Date.now() - 60_000),
+      });
+
+      await emitirNfeAction(VENDA.id);
+
+      const gravou = notaUpdateMock.mock.calls.find(
+        (c) => c[0].baseInvoiceId !== undefined,
+      );
+      expect(gravou?.[0].baseInvoiceId).toBe('4242');
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+    });
+  });
+
+  // ══ I-2 ════════════════════════════════════════════════════
+  describe('I-2: sessão validada de verdade', () => {
+    beforeEach(() => {
+      obterOuCriarIdempotencyKeyMock.mockResolvedValue({
+        chave: 'chave-nova',
+        jaExecutada: false,
+        responseAnterior: null,
+        criadaAgora: true,
+        status: 'PENDING',
+        criadaEm: new Date(),
+        atualizadaEm: new Date(),
+      });
+    });
+
+    it('sem sessão, recusa antes de ler a venda e antes de qualquer chamada ao Base ERP', async () => {
+      getSessionMock.mockResolvedValue(null);
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      // ASSERÇÃO QUE SUSTENTA O PESO: um cookie forjado com o nome certo
+      // passava pelo middleware (`getSessionCookie` só confere EXISTÊNCIA) e
+      // emitia NF-e, com a auditoria registrando "Sistema / Usuário".
+      expect(resultado.success).toBe(false);
+      expect(resultado.error).toMatch(/sessão/i);
+      expect(vendaSelectMock).not.toHaveBeenCalled();
+      expect(criarPedidoVendaMock).not.toHaveBeenCalled();
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+      expect(notaInsertMock).not.toHaveBeenCalled();
+    });
+
+    it('sessão sem usuário também é recusa', async () => {
+      getSessionMock.mockResolvedValue({ session: { id: 's1' } });
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(false);
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+    });
+
+    it('falha ao consultar a sessão é recusa, nunca degradação para anônimo', async () => {
+      getSessionMock.mockRejectedValue(new Error('banco de sessão fora do ar'));
+
+      const resultado = await emitirNfeAction(VENDA.id);
+
+      expect(resultado.success).toBe(false);
+      expect(emitirNfeMock).not.toHaveBeenCalled();
+      // E não vaza o erro técnico para a UI.
+      expect(resultado.error).not.toMatch(/fora do ar/);
+    });
+
+    it('a auditoria registra o usuário da sessão, não "Sistema / Usuário"', async () => {
+      await emitirNfeAction(VENDA.id);
+
+      const auditoria = auditInsertMock.mock.calls[0][0];
+      expect(auditoria.userId).toBe(SESSAO_VALIDA.user.id);
+      expect(auditoria.userName).toBe('Operadora Fiscal');
+      expect(auditoria.userEmail).toBe(SESSAO_VALIDA.user.email);
     });
   });
 });

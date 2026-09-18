@@ -48,7 +48,23 @@ vi.mock('@/lib/db/client', () => ({
         }),
       }),
     }),
-    update: () => ({ set: () => ({ where: () => updateMock() }) }),
+    // `.where()` devolve um thenable que também serve `.returning()`: desde a
+    // guarda do I-5 (`registrarResultado`) e a aquisição do C-3
+    // (`adquirirTravaParaRetry`), os updates de `integracao_requisicoes`
+    // precisam saber QUANTAS linhas foram afetadas. Um `updateMock` que
+    // resolve `undefined` continua significando "update bem-sucedido" = 1
+    // linha afetada, que é o que os testes deste arquivo sempre assumiram.
+    update: () => ({
+      set: () => ({
+        where: () => {
+          const p = Promise.resolve(updateMock());
+          return Object.assign(p, {
+            returning: () =>
+              p.then((v) => (Array.isArray(v) ? v : [{ id: 'linha-mock' }])),
+          });
+        },
+      }),
+    }),
   },
 }));
 
