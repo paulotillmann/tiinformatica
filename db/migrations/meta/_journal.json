@@ -57,6 +57,13 @@
       "when": 1789614158327,
       "tag": "0007_early_galactus",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1789758265255,
+      "tag": "0008_add_nome_contato_and_categories",
+      "breakpoints": true
     }
   ]
 }
