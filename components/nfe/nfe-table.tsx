@@ -93,6 +93,19 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
   const [notaParaCancelar, setNotaParaCancelar] =
     React.useState<NotaFiscalRow | null>(null);
   const [reemitindoId, setReemitindoId] = React.useState<string | null>(null);
+  /**
+   * Falha da última tentativa de reemissão, presa à linha da nota.
+   *
+   * Não vai só para o toast: o toast expira em 4s (`lib/toast.tsx`) e levaria
+   * embora o motivo da recusa do Base ERP — que é exatamente o texto que o
+   * operador precisa ter à vista enquanto corrige o cadastro. Sumir em 4s é
+   * truncar pelo tempo em vez de pelo caractere. Some só quando o operador
+   * fecha ou tenta de novo, como nos caminhos de emissão e de cancelamento.
+   */
+  const [erroReemissao, setErroReemissao] = React.useState<{
+    notaId: string;
+    mensagem: string;
+  } | null>(null);
 
   const filtroRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -173,6 +186,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
 
   const handleReemitir = async (nota: NotaFiscalRow) => {
     setReemitindoId(nota.id);
+    setErroReemissao(null);
     try {
       const resultado = await reemitirNfeAction(nota.id);
       if (resultado.success) {
@@ -184,10 +198,14 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
         });
         router.refresh();
       } else {
-        // Mensagem exibida na íntegra: ela carrega o motivo da rejeição do
-        // Base ERP, que é o que o operador usa para corrigir o cadastro.
+        // A mensagem INTEIRA fica na linha da nota, sem prazo para sumir —
+        // ela carrega o motivo da recusa do Base ERP, que é o que o operador
+        // usa para corrigir o cadastro. O toast é só o aviso imediato e
+        // aponta para onde o texto completo está.
+        const mensagem = resultado.error ?? 'Erro ao reemitir a nota fiscal.';
+        setErroReemissao({ notaId: nota.id, mensagem });
         toast.error('Não foi possível reemitir', {
-          description: resultado.error,
+          description: 'Veja o motivo na linha da nota.',
         });
       }
     } finally {
@@ -559,23 +577,54 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                         </td>
                       </tr>
 
-                      {rejeitada && nota.erroMensagem && (
-                        <tr className="bg-rose-500/5">
-                          <td colSpan={7} className="px-5 pb-3 pt-0">
-                            <div className="flex items-start gap-2 rounded-3 border border-rose-500/30 bg-rose-500/10 p-2.5">
-                              <AlertTriangle
-                                size={13}
-                                className="mt-0.5 shrink-0 text-rose-600"
-                              />
-                              {/* Mensagem INTEIRA: é o motivo da rejeição do Base
-                                  ERP e o que guia a correção do cadastro. */}
-                              <p className="text-[8pt] normal-case leading-relaxed text-rose-600 whitespace-pre-line break-words">
-                                {nota.erroMensagem}
-                              </p>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
+                      {rejeitada &&
+                        (nota.erroMensagem ||
+                          erroReemissao?.notaId === nota.id) && (
+                          <tr className="bg-rose-500/5">
+                            <td colSpan={7} className="px-5 pb-3 pt-0">
+                              <div className="space-y-2">
+                                {nota.erroMensagem && (
+                                  <div className="flex items-start gap-2 rounded-3 border border-rose-500/30 bg-rose-500/10 p-2.5">
+                                    <AlertTriangle
+                                      size={13}
+                                      className="mt-0.5 shrink-0 text-rose-600"
+                                    />
+                                    {/* Mensagem INTEIRA: é o motivo da rejeição do
+                                        Base ERP e o que guia a correção do cadastro. */}
+                                    <p className="text-[8pt] normal-case leading-relaxed text-rose-600 whitespace-pre-line break-words">
+                                      {nota.erroMensagem}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {erroReemissao?.notaId === nota.id && (
+                                  <div className="flex items-start gap-2 rounded-3 border border-amber-500/40 bg-amber-500/10 p-2.5">
+                                    <AlertTriangle
+                                      size={13}
+                                      className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400"
+                                    />
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-[8pt] normal-case font-bold text-amber-700 dark:text-amber-400">
+                                        A reemissão não foi aceita
+                                      </p>
+                                      <p className="text-[8pt] normal-case leading-relaxed text-amber-700 dark:text-amber-400 whitespace-pre-line break-words">
+                                        {erroReemissao.mensagem}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setErroReemissao(null)}
+                                      aria-label="Fechar aviso de falha na reemissão"
+                                      className="shrink-0 p-0.5 rounded-2 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors cursor-pointer"
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
                     </React.Fragment>
                   );
                 })}

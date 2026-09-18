@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { NotaFiscalRow } from '@/components/nfe/types';
 
 const cancelarNfeActionMock = vi.fn();
 const reemitirNfeActionMock = vi.fn();
 const refreshMock = vi.fn();
+const toastSuccessMock = vi.fn();
+const toastErrorMock = vi.fn();
 
 vi.mock('@/app/actions/notas-fiscais', () => ({
   cancelarNfeAction: (...args: unknown[]) => cancelarNfeActionMock(...args),
@@ -18,8 +20,8 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/toast', () => ({
   toast: {
-    success: vi.fn(),
-    error: vi.fn(),
+    success: (...args: unknown[]) => toastSuccessMock(...args),
+    error: (...args: unknown[]) => toastErrorMock(...args),
     warning: vi.fn(),
     info: vi.fn(),
   },
@@ -130,5 +132,215 @@ describe('NfeTable — linhas', () => {
   it('exibe a chave de acesso em blocos de 4', () => {
     render(<NfeTable notas={[nota()]} erro={null} />);
     expect(screen.getByText(/4444 4444 4444/)).toBeInTheDocument();
+  });
+});
+
+// ── Interação ────────────────────────────────────────────────────────────────
+//
+// Os testes acima verificam apenas PRESENÇA de botão. Estes exercitam o
+// caminho completo — clique, digitação, retorno da action — porque esta é a
+// única interface de um fluxo fiscal irreversível e nada além destes testes
+// impede uma regressão silenciosa nos guards.
+
+/** Mensagem longa de propósito: o requisito é exibi-la SEM truncar. */
+const REJEICAO_LONGA =
+  'Rejeicao 539: duplicidade de NF-e com diferenca na chave de acesso — ' +
+  'a serie 1 ja possui uma nota autorizada para este pedido. Verifique o ' +
+  'numero sequencial configurado no Base ERP antes de tentar de novo.';
+
+function abrirModalCancelamento() {
+  render(<NfeTable notas={[nota()]} erro={null} />);
+  fireEvent.click(screen.getByRole('button', { name: /^cancelar$/i }));
+  return {
+    motivo: screen.getByLabelText(/motivo do cancelamento/i),
+    enviar: screen.getByRole('button', { name: /enviar cancelamento/i }),
+  };
+}
+
+describe('NfeTable — modal de cancelamento (interação)', () => {
+  it('abre o modal pelo clique, sem chamar a action', () => {
+    abrirModalCancelamento();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // ASSERÇÃO QUE SUSTENTA O PESO: abrir o modal não pode cancelar nada.
+    // Ligar o botão da linha direto na action quebra aqui.
+    expect(cancelarNfeActionMock).not.toHaveBeenCalled();
+  });
+
+  it('mantém o envio bloqueado com motivo abaixo de 15 caracteres', () => {
+    const { motivo, enviar } = abrirModalCancelamento();
+
+    fireEvent.change(motivo, { target: { value: 'curto demais' } }); // 12
+    // ASSERÇÃO QUE SUSTENTA O PESO: remover `disabled={!motivoValido…}`
+    // quebra este expect. O mínimo de 15 é regra do backend (§19) e a UI
+    // não pode deixar o operador esbarrar nela depois de já ter enviado.
+    expect(enviar).toBeDisabled();
+
+    fireEvent.click(enviar);
+    expect(cancelarNfeActionMock).not.toHaveBeenCalled();
+  });
+
+  it('não conta espaços em branco para atingir o mínimo', () => {
+    const { motivo, enviar } = abrirModalCancelamento();
+
+    // 12 caracteres reais + espaços = 22 na string crua, 12 no trim.
+    fireEvent.change(motivo, { target: { value: '     curto demais     ' } });
+    // ASSERÇÃO QUE SUSTENTA O PESO: trocar `motivo.trim().length` por
+    // `motivo.length` no cálculo do gate quebra aqui.
+    expect(enviar).toBeDisabled();
+  });
+
+  it('envia o motivo já trimado quando o mínimo é atingido', async () => {
+    cancelarNfeActionMock.mockResolvedValue({ success: true });
+    const { motivo, enviar } = abrirModalCancelamento();
+
+    fireEvent.change(motivo, {
+      target: { value: '  Cliente desistiu da compra  ' },
+    });
+    expect(enviar).toBeEnabled();
+
+    fireEvent.click(enviar);
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: o motivo vai para o documento fiscal e
+    // não pode ser alterado depois. Remover o `.trim()` da chamada quebra
+    // aqui, porque a string crua tem espaços nas pontas.
+    await waitFor(() =>
+      expect(cancelarNfeActionMock).toHaveBeenCalledWith(
+        'n1',
+        'Cliente desistiu da compra',
+      ),
+    );
+  });
+
+  it('fecha o modal e avisa que o cancelamento foi ENVIADO, não concluído', async () => {
+    cancelarNfeActionMock.mockResolvedValue({ success: true });
+    const { motivo, enviar } = abrirModalCancelamento();
+
+    fireEvent.change(motivo, {
+      target: { value: 'Pedido cancelado pelo cliente' },
+    });
+    fireEvent.click(enviar);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: o webhook não fecha
+    // NFE_CANCEL_REQUESTED hoje (Tarefa 9). Um texto de sucesso que afirme
+    // "nota cancelada" seria mentira; este expect trava o "enviado".
+    const [titulo, opcoes] = toastSuccessMock.mock.calls[0];
+    expect(String(titulo)).toMatch(/enviado/i);
+    expect(String(opcoes.description)).not.toMatch(/\bcancelada\b/i);
+    expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it('mostra a recusa na íntegra e NÃO reenvia sozinho', async () => {
+    cancelarNfeActionMock.mockResolvedValue({
+      success: false,
+      error: REJEICAO_LONGA,
+    });
+    const { motivo, enviar } = abrirModalCancelamento();
+
+    fireEvent.change(motivo, {
+      target: { value: 'Erro de digitacao no pedido' },
+    });
+    fireEvent.click(enviar);
+
+    // A mensagem inteira, sem corte, dentro do modal que continua aberto.
+    expect(await screen.findByText(REJEICAO_LONGA)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: um `cancelarNfeAction` aceito lá fora
+    // cuja gravação local falhou deixa a nota em estado ambíguo (C25/C27).
+    // Qualquer retry automático aqui manda um segundo cancelamento ao Base
+    // ERP sem o operador saber. Exatamente uma chamada por clique.
+    expect(cancelarNfeActionMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('NfeTable — reemissão (interação)', () => {
+  const notaRejeitada = () =>
+    nota({ status: 'NFE_ERROR', erroMensagem: 'Rejeicao 209 original.' });
+
+  it('chama a action com o id da nota ao clicar em Reemitir', async () => {
+    reemitirNfeActionMock.mockResolvedValue({ success: true });
+    render(<NfeTable notas={[notaRejeitada()]} erro={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /reemitir/i }));
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: reemitir a nota errada é emitir um
+    // documento fiscal indevido.
+    await waitFor(() =>
+      expect(reemitirNfeActionMock).toHaveBeenCalledWith('n1'),
+    );
+    expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it('não afirma autorização depois de uma reemissão aceita', async () => {
+    reemitirNfeActionMock.mockResolvedValue({ success: true });
+    render(<NfeTable notas={[notaRejeitada()]} erro={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /reemitir/i }));
+    await waitFor(() => expect(toastSuccessMock).toHaveBeenCalled());
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: HTTP 200 não é autorização da SEFAZ.
+    const [titulo, opcoes] = toastSuccessMock.mock.calls[0];
+    expect(`${titulo} ${opcoes.description}`).not.toMatch(/autorizad/i);
+  });
+
+  it('deixa o motivo da recusa VISÍVEL na tela, não só num toast que some', async () => {
+    reemitirNfeActionMock.mockResolvedValue({
+      success: false,
+      error: REJEICAO_LONGA,
+    });
+    render(<NfeTable notas={[notaRejeitada()]} erro={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /reemitir/i }));
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: um toast de 4s que leva embora o motivo
+    // da rejeição é truncamento pelo tempo. A mensagem precisa estar no DOM
+    // da tela, onde o operador possa lê-la enquanto corrige o cadastro.
+    // Devolver isto para `toast.error` sozinho quebra aqui.
+    expect(await screen.findByText(REJEICAO_LONGA)).toBeInTheDocument();
+
+    // e a rejeição original da SEFAZ continua visível ao lado dela
+    expect(screen.getByText('Rejeicao 209 original.')).toBeInTheDocument();
+  });
+
+  it('não redispara a reemissão sozinha em caso de falha', async () => {
+    reemitirNfeActionMock.mockResolvedValue({
+      success: false,
+      error: REJEICAO_LONGA,
+    });
+    render(<NfeTable notas={[notaRejeitada()]} erro={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /reemitir/i }));
+    await screen.findByText(REJEICAO_LONGA);
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: mesma razão do cancelamento — um
+    // `reemitirNfe` aceito pelo Base ERP com gravação local falha (C27) não
+    // pode virar segunda emissão automática.
+    expect(reemitirNfeActionMock).toHaveBeenCalledTimes(1);
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
+
+  it('mostra a falha da reemissão mesmo quando a nota não tem erroMensagem', async () => {
+    reemitirNfeActionMock.mockResolvedValue({
+      success: false,
+      error: 'Base ERP indisponível (HTTP 503).',
+    });
+    render(
+      <NfeTable
+        notas={[nota({ status: 'NFE_ERROR', erroMensagem: null })]}
+        erro={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /reemitir/i }));
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: se o painel de falha só existisse
+    // pendurado no `erroMensagem` da nota, este caso perderia a mensagem.
+    expect(
+      await screen.findByText('Base ERP indisponível (HTTP 503).'),
+    ).toBeInTheDocument();
   });
 });
