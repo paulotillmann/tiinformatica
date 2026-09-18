@@ -344,3 +344,148 @@ describe('NfeTable — reemissão (interação)', () => {
     ).toBeInTheDocument();
   });
 });
+
+// ── Várias notas ao mesmo tempo ──────────────────────────────────────────────
+//
+// Toda a bateria acima usa array de UMA nota, o que torna invisível qualquer
+// defeito de estado compartilhado entre linhas. A tela real lista dezenas de
+// notas e é normal haver mais de uma rejeitada ao mesmo tempo. Estes testes
+// existem para fechar essa classe inteira, não só o caso que a originou.
+
+const FALHA_A =
+  'Rejeicao 610: valor do ICMS destacado nao confere com a base de calculo ' +
+  'informada no item 3 do pedido. Revise a tributacao do produto.';
+const FALHA_B = 'Base ERP indisponível (HTTP 503).';
+
+function duasRejeitadas() {
+  return [
+    nota({
+      id: 'n1',
+      codigo: 1,
+      numero: '000000001',
+      erroMensagem: 'Rejeicao A original.',
+      status: 'NFE_ERROR',
+    }),
+    nota({
+      id: 'n2',
+      codigo: 2,
+      numero: '000000002',
+      erroMensagem: 'Rejeicao B original.',
+      status: 'NFE_ERROR',
+    }),
+  ];
+}
+
+describe('NfeTable — falhas de reemissão em notas diferentes não se atropelam', () => {
+  it('mexer na nota B não apaga o motivo de rejeição exibido na nota A', async () => {
+    reemitirNfeActionMock
+      .mockResolvedValueOnce({ success: false, error: FALHA_A })
+      .mockResolvedValueOnce({ success: true });
+
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    expect(await screen.findByText(FALHA_A)).toBeInTheDocument();
+
+    // O operador vai cuidar de outra nota, sem ter fechado nem tentado A de novo.
+    fireEvent.click(botoes[1]);
+    await waitFor(() =>
+      expect(reemitirNfeActionMock).toHaveBeenCalledTimes(2),
+    );
+    expect(reemitirNfeActionMock).toHaveBeenLastCalledWith('n2');
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: com `erroReemissao` como slot único e
+    // `setErroReemissao(null)` incondicional, o painel de A some aqui. É
+    // exatamente o motivo de rejeição que o painel persistente existe para
+    // preservar — e sumiria por uma ação numa nota alheia.
+    expect(screen.getByText(FALHA_A)).toBeInTheDocument();
+  });
+
+  it('mostra as duas falhas ao mesmo tempo, cada uma na sua linha', async () => {
+    reemitirNfeActionMock
+      .mockResolvedValueOnce({ success: false, error: FALHA_A })
+      .mockResolvedValueOnce({ success: false, error: FALHA_B });
+
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    await screen.findByText(FALHA_A);
+    fireEvent.click(botoes[1]);
+    await screen.findByText(FALHA_B);
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: um slot único só consegue exibir uma das
+    // duas. Duas notas rejeitadas ao mesmo tempo é situação corriqueira.
+    expect(screen.getByText(FALHA_A)).toBeInTheDocument();
+    expect(screen.getByText(FALHA_B)).toBeInTheDocument();
+  });
+
+  it('fechar o aviso de uma nota não fecha o da outra', async () => {
+    reemitirNfeActionMock
+      .mockResolvedValueOnce({ success: false, error: FALHA_A })
+      .mockResolvedValueOnce({ success: false, error: FALHA_B });
+
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    await screen.findByText(FALHA_A);
+    fireEvent.click(botoes[1]);
+    await screen.findByText(FALHA_B);
+
+    const fechar = screen.getAllByRole('button', {
+      name: /fechar aviso de falha na reemissão/i,
+    });
+    expect(fechar).toHaveLength(2);
+    fireEvent.click(fechar[0]);
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: dispensar tem que ser por nota. O `X` de
+    // A limpando o aviso de B seria o mesmo defeito por outra porta.
+    expect(screen.queryByText(FALHA_A)).not.toBeInTheDocument();
+    expect(screen.getByText(FALHA_B)).toBeInTheDocument();
+  });
+
+  it('tentar de novo limpa só o aviso da própria nota', async () => {
+    reemitirNfeActionMock
+      .mockResolvedValueOnce({ success: false, error: FALHA_A })
+      .mockResolvedValueOnce({ success: false, error: FALHA_B })
+      .mockResolvedValueOnce({ success: true });
+
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    const botoes = screen.getAllByRole('button', { name: /reemitir/i });
+
+    fireEvent.click(botoes[0]);
+    await screen.findByText(FALHA_A);
+    fireEvent.click(botoes[1]);
+    await screen.findByText(FALHA_B);
+
+    // Terceira tentativa: A de novo, agora aceita.
+    fireEvent.click(botoes[0]);
+    await waitFor(() =>
+      expect(screen.queryByText(FALHA_A)).not.toBeInTheDocument(),
+    );
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: é a promessa literal da docstring —
+    // "some só quando o operador fecha ou tenta DE NOVO". O aviso de B não
+    // foi fechado nem retentado, então continua.
+    expect(screen.getByText(FALHA_B)).toBeInTheDocument();
+  });
+
+  it('a rejeição original de cada nota continua na sua própria linha', async () => {
+    reemitirNfeActionMock.mockResolvedValueOnce({
+      success: false,
+      error: FALHA_A,
+    });
+
+    render(<NfeTable notas={duasRejeitadas()} erro={null} />);
+    fireEvent.click(screen.getAllByRole('button', { name: /reemitir/i })[0]);
+    await screen.findByText(FALHA_A);
+
+    // ASSERÇÃO QUE SUSTENTA O PESO: o painel novo não pode canibalizar nem
+    // duplicar o `erroMensagem` gravado na nota — são dois fatos distintos
+    // (o que a SEFAZ recusou antes, e o que falhou na tentativa de agora).
+    expect(screen.getByText('Rejeicao A original.')).toBeInTheDocument();
+    expect(screen.getByText('Rejeicao B original.')).toBeInTheDocument();
+  });
+});

@@ -94,18 +94,33 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
     React.useState<NotaFiscalRow | null>(null);
   const [reemitindoId, setReemitindoId] = React.useState<string | null>(null);
   /**
-   * Falha da última tentativa de reemissão, presa à linha da nota.
+   * Falha da última tentativa de reemissão, **por nota** (`notaId → mensagem`).
    *
    * Não vai só para o toast: o toast expira em 4s (`lib/toast.tsx`) e levaria
    * embora o motivo da recusa do Base ERP — que é exatamente o texto que o
    * operador precisa ter à vista enquanto corrige o cadastro. Sumir em 4s é
-   * truncar pelo tempo em vez de pelo caractere. Some só quando o operador
-   * fecha ou tenta de novo, como nos caminhos de emissão e de cancelamento.
+   * truncar pelo tempo em vez de pelo caractere. O aviso de uma nota some só
+   * quando o operador fecha AQUELA nota ou tenta AQUELA nota de novo — nunca
+   * por causa de uma ação em outra linha.
+   *
+   * É mapa, e não um slot único, justamente por isso: a tela lista dezenas de
+   * notas e ter mais de uma rejeitada ao mesmo tempo é corriqueiro. Com um
+   * slot só, reemitir a nota B apagaria da tela o motivo de rejeição da nota
+   * A, que é precisamente o texto que este painel existe para preservar.
    */
-  const [erroReemissao, setErroReemissao] = React.useState<{
-    notaId: string;
-    mensagem: string;
-  } | null>(null);
+  const [erroReemissao, setErroReemissao] = React.useState<
+    Record<string, string>
+  >({});
+
+  /** Remove o aviso de UMA nota, sem tocar no das demais. */
+  const limparErroReemissao = React.useCallback((notaId: string) => {
+    setErroReemissao((atual) => {
+      if (!(notaId in atual)) return atual;
+      const proximo = { ...atual };
+      delete proximo[notaId];
+      return proximo;
+    });
+  }, []);
 
   const filtroRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -186,7 +201,8 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
 
   const handleReemitir = async (nota: NotaFiscalRow) => {
     setReemitindoId(nota.id);
-    setErroReemissao(null);
+    // Só o aviso DESTA nota: a tentativa não diz nada sobre as outras linhas.
+    limparErroReemissao(nota.id);
     try {
       const resultado = await reemitirNfeAction(nota.id);
       if (resultado.success) {
@@ -203,7 +219,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
         // usa para corrigir o cadastro. O toast é só o aviso imediato e
         // aponta para onde o texto completo está.
         const mensagem = resultado.error ?? 'Erro ao reemitir a nota fiscal.';
-        setErroReemissao({ notaId: nota.id, mensagem });
+        setErroReemissao((atual) => ({ ...atual, [nota.id]: mensagem }));
         toast.error('Não foi possível reemitir', {
           description: 'Veja o motivo na linha da nota.',
         });
@@ -452,6 +468,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                   const aguardando = AGUARDANDO_SEFAZ.has(nota.status);
                   const autorizada = nota.status === 'NFE_AUTHORIZED';
                   const rejeitada = nota.status === 'NFE_ERROR';
+                  const falhaReemissao = erroReemissao[nota.id];
 
                   return (
                     <React.Fragment key={nota.id}>
@@ -577,9 +594,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                         </td>
                       </tr>
 
-                      {rejeitada &&
-                        (nota.erroMensagem ||
-                          erroReemissao?.notaId === nota.id) && (
+                      {rejeitada && (nota.erroMensagem || falhaReemissao) && (
                           <tr className="bg-rose-500/5">
                             <td colSpan={7} className="px-5 pb-3 pt-0">
                               <div className="space-y-2">
@@ -597,7 +612,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                                   </div>
                                 )}
 
-                                {erroReemissao?.notaId === nota.id && (
+                                {falhaReemissao && (
                                   <div className="flex items-start gap-2 rounded-3 border border-amber-500/40 bg-amber-500/10 p-2.5">
                                     <AlertTriangle
                                       size={13}
@@ -608,12 +623,14 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                                         A reemissão não foi aceita
                                       </p>
                                       <p className="text-[8pt] normal-case leading-relaxed text-amber-700 dark:text-amber-400 whitespace-pre-line break-words">
-                                        {erroReemissao.mensagem}
+                                        {falhaReemissao}
                                       </p>
                                     </div>
                                     <button
                                       type="button"
-                                      onClick={() => setErroReemissao(null)}
+                                      onClick={() =>
+                                        limparErroReemissao(nota.id)
+                                      }
                                       aria-label="Fechar aviso de falha na reemissão"
                                       className="shrink-0 p-0.5 rounded-2 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors cursor-pointer"
                                     >
