@@ -77,6 +77,7 @@ export function ClientTable({
         !searchLower ||
         c.nomeRazaoSocial.toLowerCase().includes(searchLower) ||
         (c.nomeFantasia && c.nomeFantasia.toLowerCase().includes(searchLower)) ||
+        (c.nomeContato && c.nomeContato.toLowerCase().includes(searchLower)) ||
         (c.cpfCnpj && c.cpfCnpj.includes(searchLower)) ||
         (c.cidade && c.cidade.toLowerCase().includes(searchLower)) ||
         (c.email && c.email.toLowerCase().includes(searchLower)) ||
@@ -344,8 +345,13 @@ export function ClientTable({
 
                     {/* Contato */}
                     <td className="py-2.5 px-3 text-[9pt] whitespace-nowrap">
-                      <div className="font-semibold text-fg-primary">
-                        {client.telefone || client.celular || (
+                      {client.nomeContato && (
+                        <div className="font-bold text-fg-primary text-[8.5pt] uppercase truncate max-w-[180px]">
+                          {client.nomeContato}
+                        </div>
+                      )}
+                      <div className={cn("text-fg-secondary", !client.nomeContato && "font-semibold text-fg-primary")}>
+                        {client.celular || client.telefone || (
                           <span className="text-fg-muted font-normal text-[8.5pt]">Sem fone</span>
                         )}
                       </div>

@@ -36,6 +36,7 @@ export const clientes = pgTable('clientes', {
   ibge: varchar('ibge', { length: 7 }),
 
   // Contato
+  nomeContato: text('nome_contato'),
   telefone: varchar('telefone', { length: 20 }),
   celular: varchar('celular', { length: 20 }),
   email: text('email'),

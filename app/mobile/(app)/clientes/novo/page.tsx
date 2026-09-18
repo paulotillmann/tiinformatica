@@ -50,6 +50,7 @@ export default function MobileNovoClientePage() {
   const [rgIe, setRgIe] = useState('');
 
   // Contact
+  const [nomeContato, setNomeContato] = useState('');
   const [celular, setCelular] = useState('');
   const [telefone, setTelefone] = useState('');
   const [email, setEmail] = useState('');
@@ -137,6 +138,7 @@ export default function MobileNovoClientePage() {
     setNomeFantasia('');
     setCpfCnpj('');
     setRgIe('');
+    setNomeContato('');
     setCelular('');
     setTelefone('');
     setEmail('');
@@ -170,6 +172,7 @@ export default function MobileNovoClientePage() {
         nomeFantasia: nomeFantasia.trim() || undefined,
         cpfCnpj: cpfCnpj.trim() || undefined,
         rgIe: rgIe.trim() || undefined,
+        nomeContato: nomeContato.trim() || undefined,
         celular: celular.trim() || undefined,
         telefone: telefone.trim() || undefined,
         email: email.trim() || undefined,
@@ -342,6 +345,19 @@ export default function MobileNovoClientePage() {
               <Phone className="h-3.5 w-3.5 text-sky-600 dark:text-[#00e5ff]" />
               Contato & Comunicação
             </h2>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                Nome do Contato / Responsável
+              </label>
+              <input
+                type="text"
+                value={nomeContato}
+                onChange={(e) => setNomeContato(e.target.value.toUpperCase())}
+                placeholder="Ex: JOÃO SILVA"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-[#050811] py-2.5 px-3 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:border-sky-500 dark:focus:border-[#00e5ff] focus:outline-none uppercase"
+              />
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">

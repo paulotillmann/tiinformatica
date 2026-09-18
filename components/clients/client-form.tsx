@@ -84,6 +84,7 @@ export function ClientForm({ initialData, onSave, onCancel }: ClientFormProps) {
   const [cepError, setCepError] = React.useState<string | null>(null);
 
   // Contato
+  const [nomeContato, setNomeContato] = React.useState(initialData?.nomeContato || '');
   const [telefone, setTelefone] = React.useState(initialData?.telefone || '');
   const [celular, setCelular] = React.useState(initialData?.celular || '');
   const [email, setEmail] = React.useState(initialData?.email || '');
@@ -228,6 +229,7 @@ export function ClientForm({ initialData, onSave, onCancel }: ClientFormProps) {
         cidade: cidade.trim().toUpperCase() || undefined,
         estado: estado || undefined,
         ibge: ibge.trim() || undefined,
+        nomeContato: nomeContato.trim().toUpperCase() || undefined,
         telefone: telefone.trim() || undefined,
         celular: celular.trim() || undefined,
         email: email.trim().toLowerCase() || undefined,
@@ -573,7 +575,21 @@ export function ClientForm({ initialData, onSave, onCancel }: ClientFormProps) {
           <span>3. Contatos &amp; Comunicação</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+          {/* Nome do Contato */}
+          <div>
+            <label className="block text-[9pt] font-semibold text-fg-primary mb-1">
+              Nome do Contato:
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: JOÃO SILVA"
+              value={nomeContato}
+              onChange={(e) => setNomeContato(e.target.value.toUpperCase())}
+              className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary uppercase placeholder:normal-case focus:border-accent-9"
+            />
+          </div>
+
           {/* Telefone Fixo */}
           <div>
             <label className="block text-[9pt] font-semibold text-fg-primary mb-1">

@@ -39,6 +39,7 @@ export interface ClienteFormData {
   ibge?: string;
   
   // Contato
+  nomeContato?: string;
   telefone?: string;
   celular?: string;
   email?: string;
