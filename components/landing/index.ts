@@ -6,7 +6,6 @@ export { LandingProducts } from './landing-products';
 export { LandingSupport } from './landing-support';
 export { LandingEquipmentSlider } from './landing-equipment-slider';
 export { LandingAbout } from './landing-about';
-export { LandingFaq } from './landing-faq';
 export { LandingContact } from './landing-contact';
 export { LandingFooter } from './landing-footer';
 export { SmoothScrollManager } from './smooth-scroll-manager';

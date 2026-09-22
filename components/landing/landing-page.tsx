@@ -8,7 +8,6 @@ import { LandingProducts } from './landing-products';
 import { LandingSupport } from './landing-support';
 import { LandingEquipmentSlider } from './landing-equipment-slider';
 import { LandingAbout } from './landing-about';
-import { LandingFaq } from './landing-faq';
 import { LandingContact } from './landing-contact';
 import { LandingFooter } from './landing-footer';
 import { SmoothScrollManager } from './smooth-scroll-manager';
@@ -42,9 +41,6 @@ export function LandingPage() {
 
         {/* 05. Quem Somos e Trajetória */}
         <LandingAbout />
-
-        {/* 05. Perguntas Frequentes (FAQ) */}
-        <LandingFaq />
 
         {/* 06. Contato Direto & Conversão */}
         <LandingContact whatsappUrl={WHATSAPP_URL} />

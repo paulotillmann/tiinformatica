@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Menu, X, ArrowUpRight } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 
 interface LandingHeaderProps {
   whatsappUrl: string;
@@ -18,7 +18,6 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
     { label: 'Soluções', href: '#solucoes' },
     { label: 'Suporte', href: '#suporte' },
     { label: 'Quem Somos', href: '#quem-somos' },
-    { label: 'FAQ', href: '#faq' },
     { label: 'Contato', href: '#contato' },
   ];
 
@@ -60,17 +59,8 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
           ))}
         </nav>
 
-        {/* Right CTA Area: Login + WhatsApp */}
+        {/* Right CTA Area: WhatsApp */}
         <div className="hidden sm:flex items-center gap-4">
-          {/* Link direto "Login" para /login conforme solicitado pelo usuário */}
-          <Link
-            href="/login"
-            className="text-sm font-tight font-medium text-slate-300 hover:text-white px-3 py-1.5 hover:bg-white/5 rounded-lg transition-colors flex items-center gap-1"
-          >
-            Login
-            <ArrowUpRight className="w-3.5 h-3.5 opacity-60" />
-          </Link>
-
           <a
             href={whatsappUrl}
             target="_blank"
@@ -83,12 +73,6 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
 
         {/* Mobile Menu Button */}
         <div className="flex sm:hidden items-center gap-2">
-          <Link
-            href="/login"
-            className="text-xs font-tight font-semibold text-cyan-400 px-2.5 py-1 rounded border border-cyan-500/30"
-          >
-            Login
-          </Link>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="p-2 text-slate-300 hover:text-white focus:outline-none"
@@ -113,12 +97,6 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
             </a>
           ))}
           <div className="pt-3 border-t border-white/10 flex flex-col gap-2">
-            <Link
-              href="/login"
-              className="w-full text-center py-2.5 text-sm font-tight text-white bg-white/10 rounded-lg"
-            >
-              Acessar Sistema (Login)
-            </Link>
             <a
               href={whatsappUrl}
               target="_blank"
