@@ -2,8 +2,11 @@
 
 import { db } from '@/lib/db/client';
 import { contasPagar, type ContaPagar } from '@/db/schema/contas-pagar';
+import { itensContaPagar } from '@/db/schema/itens-conta-pagar';
 import { fornecedores } from '@/db/schema/fornecedores';
 import { formasPagamento } from '@/db/schema/formas-pagamento';
+import { produtos } from '@/db/schema/produtos';
+import { movimentacoesEstoque } from '@/db/schema/movimentacoes-estoque';
 import { auditLogs } from '@/db/schema/audit-logs';
 import { auth } from '@/lib/auth/server';
 import { headers } from 'next/headers';
@@ -15,6 +18,8 @@ import type {
   LiquidacaoPagarFormData,
   FornecedorOption,
   FormaPagamentoOption,
+  ProdutoOption,
+  ItemContaPagar,
 } from '@/components/contas-pagar/types';
 import { parseCondicaoPagamento } from '@/lib/utils/masks-and-validators';
 
@@ -89,6 +94,12 @@ export async function getContasPagarAction(): Promise<ContasPagarResponse> {
         saldoDevedor: contasPagar.saldoDevedor,
         categoria: contasPagar.categoria,
         centroCusto: contasPagar.centroCusto,
+        numeroNf: contasPagar.numeroNf,
+        serieNf: contasPagar.serieNf,
+        temItens: contasPagar.temItens,
+        subtotalItens: contasPagar.subtotalItens,
+        valorFrete: contasPagar.valorFrete,
+        valorOutrasDespesas: contasPagar.valorOutrasDespesas,
         codigoBarras: contasPagar.codigoBarras,
         chavePix: contasPagar.chavePix,
         comprovanteUrl: contasPagar.comprovanteUrl,
@@ -212,6 +223,27 @@ export async function getContaPagarByIdAction(id: string): Promise<{ success: bo
 }
 
 /**
+ * Busca itens de compra vinculados a uma conta a pagar
+ */
+export async function getItensContaPagarAction(
+  contaPagarId: string,
+): Promise<{ success: boolean; data: ItemContaPagar[]; error?: string }> {
+  try {
+    const rows = await db
+      .select()
+      .from(itensContaPagar)
+      .where(eq(itensContaPagar.contaPagarId, contaPagarId))
+      .orderBy(itensContaPagar.ordem);
+
+    return { success: true, data: rows };
+  } catch (err: unknown) {
+    console.error('[getItensContaPagarAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao consultar itens da conta.';
+    return { success: false, data: [], error: errorMsg };
+  }
+}
+
+/**
  * Lista fornecedores ativos para select do formulário
  */
 export async function getFornecedoresForContasAction(): Promise<{ success: boolean; data: FornecedorOption[]; error?: string }> {
@@ -259,10 +291,41 @@ export async function getFormasPagamentoForContasAction(): Promise<{ success: bo
   }
 }
 
+/**
+ * Lista produtos ativos para select do formulário de itens de compra
+ */
+export async function getProdutosForCompraAction(): Promise<{ success: boolean; data: ProdutoOption[]; error?: string }> {
+  try {
+    const data = await db
+      .select({
+        id: produtos.id,
+        codigo: produtos.codigo,
+        descricao: produtos.descricao,
+        unidadeMedida: produtos.unidadeMedida,
+        precoCusto: produtos.precoCusto,
+        codigoEan: produtos.codigoEan,
+        estoqueAtual: produtos.estoqueAtual,
+      })
+      .from(produtos)
+      .where(eq(produtos.ativo, true))
+      .orderBy(produtos.descricao);
+
+    return { success: true, data };
+  } catch (err: unknown) {
+    console.error('[getProdutosForCompraAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao consultar produtos.';
+    return { success: false, data: [], error: errorMsg };
+  }
+}
+
 // ── Mutations ────────────────────────────────────────────────────────────────
 
 /**
- * Cria título(s) no contas a pagar (com suporte a parcelamento automático atômico)
+ * Cria título(s) no contas a pagar com suporte a:
+ * - Parcelamento automático atômico
+ * - Itens de compra vinculados
+ * - Entrada automática no estoque (opcional)
+ * - Atualização do preço de custo dos produtos (opcional)
  */
 export async function createContaPagarAction(
   formData: ContaPagarFormData,
@@ -279,18 +342,26 @@ export async function createContaPagarAction(
       return { success: false, error: 'O valor original deve ser maior que zero.' };
     }
 
+    // Dados de compra (itens)
+    const temItens = !!(formData.itens && formData.itens.length > 0);
+    const subtotalItens = temItens
+      ? formData.itens!.reduce((acc, item) => acc + parseFloat(normalizeNumeric(item.valorTotalItem)), 0)
+      : 0;
+    const valorFrete = parseFloat(normalizeNumeric(formData.valorFrete));
+    const valorOutrasDespesas = parseFloat(normalizeNumeric(formData.valorOutrasDespesas));
+
     // Parse condição de pagamento se informada
     const parcelasDias = parseCondicaoPagamento(formData.condicaoPagamento);
+
+    // Dados base do título
+    const dataBase = formData.dataEmissao ? new Date(formData.dataEmissao + 'T12:00:00') : new Date();
+    const documento = formData.documento?.trim() || `PAG-${Date.now().toString(36).toUpperCase()}`;
 
     // Se a condição de pagamento gerar múltiplas parcelas (> 1)
     if (parcelasDias && parcelasDias.length > 1) {
       const totalParcelas = parcelasDias.length;
       const valorParcela = parseFloat((valorOriginal / totalParcelas).toFixed(2));
       const valorUltimaParcela = parseFloat((valorOriginal - (valorParcela * (totalParcelas - 1))).toFixed(2));
-      const docBase = formData.documento?.trim() || `PAG-${Date.now().toString(36).toUpperCase()}`;
-
-      // Data de emissão ou base para cálculo dos vencimentos
-      const dataBase = formData.dataEmissao ? new Date(formData.dataEmissao + 'T12:00:00') : new Date();
 
       const createdList: ContaPagar[] = [];
 
@@ -305,7 +376,7 @@ export async function createContaPagarAction(
           dataVenc.setDate(dataVenc.getDate() + dias);
           const dataVencStr = dataVenc.toISOString().split('T')[0];
 
-          const documentoParcela = `${docBase}/${String(numParcela).padStart(2, '0')}`;
+          const documentoParcela = `${documento}/${String(numParcela).padStart(2, '0')}`;
 
           const [inserted] = await tx
             .insert(contasPagar)
@@ -323,6 +394,12 @@ export async function createContaPagarAction(
               saldoDevedor: valParcela.toFixed(2),
               categoria: formData.categoria?.trim() || 'Fornecedor',
               centroCusto: formData.centroCusto?.trim() || 'Geral',
+              numeroNf: formData.numeroNf?.trim() || null,
+              serieNf: formData.serieNf?.trim() || null,
+              temItens,
+              subtotalItens: temItens ? subtotalItens.toFixed(2) : '0',
+              valorFrete: valorFrete.toFixed(2),
+              valorOutrasDespesas: valorOutrasDespesas.toFixed(2),
               codigoBarras: formData.codigoBarras?.trim() || null,
               chavePix: formData.chavePix?.trim() || null,
               observacoes: formData.observacoes?.trim()
@@ -332,6 +409,26 @@ export async function createContaPagarAction(
             .returning();
 
           createdList.push(inserted);
+
+          // Vincular itens de compra a cada parcela (compartilhados)
+          if (temItens) {
+            for (let j = 0; j < formData.itens!.length; j++) {
+              const item = formData.itens![j];
+              const produtoId = item.produtoId;
+              if (!produtoId) continue;
+
+              await tx.insert(itensContaPagar).values({
+                contaPagarId: inserted.id,
+                produtoId,
+                produtoDescricao: item.produtoDescricao,
+                produtoUnidade: item.produtoUnidade || 'UND',
+                quantidade: normalizeNumeric(item.quantidade, 3),
+                valorUnitario: normalizeNumeric(item.valorUnitario),
+                valorTotalItem: normalizeNumeric(item.valorTotalItem),
+                ordem: j,
+              });
+            }
+          }
 
           await tx.insert(auditLogs).values({
             tabela: 'contas_pagar',
@@ -345,6 +442,11 @@ export async function createContaPagarAction(
             userAgent: actor.userAgent,
           });
         }
+
+        // Entrada no estoque e/ou atualização de custo (apenas na primeira parcela)
+        if (temItens) {
+          await processarItensCompra(tx, formData, actor);
+        }
       });
 
       return { success: true, data: createdList[0], count: createdList.length };
@@ -352,49 +454,195 @@ export async function createContaPagarAction(
 
     // Parcela única
     const dataVencStr = formData.dataVencimento;
-    const dataBase = formData.dataEmissao ? new Date(formData.dataEmissao + 'T12:00:00') : new Date();
-    const documento = formData.documento?.trim() || `PAG-${Date.now().toString(36).toUpperCase()}`;
 
-    const [inserted] = await db
-      .insert(contasPagar)
-      .values({
-        documento,
-        parcela: formData.parcela || 1,
-        totalParcelas: formData.totalParcelas || 1,
-        fornecedorId: formData.fornecedorId || null,
-        fornecedorNome: formData.fornecedorNome?.trim() || null,
-        formaPagamentoId: formData.formaPagamentoId || null,
-        formaPagamentoNome: formData.formaPagamentoNome?.trim() || null,
-        dataEmissao: dataBase,
-        dataVencimento: dataVencStr,
-        valorOriginal: valorOriginal.toFixed(2),
-        saldoDevedor: valorOriginal.toFixed(2),
-        categoria: formData.categoria?.trim() || 'Fornecedor',
-        centroCusto: formData.centroCusto?.trim() || 'Geral',
-        codigoBarras: formData.codigoBarras?.trim() || null,
-        chavePix: formData.chavePix?.trim() || null,
-        observacoes: formData.observacoes?.trim() || null,
-      })
-      .returning();
+    const createdList: ContaPagar[] = [];
 
-    // Audit log
-    await db.insert(auditLogs).values({
-      tabela: 'contas_pagar',
-      registroId: inserted.id,
-      acao: 'INSERT',
-      dadosNovos: inserted,
-      userId: actor.currentUserId,
-      userName: actor.currentUserName,
-      userEmail: actor.currentUserEmail,
-      ipAddress: actor.ipAddress,
-      userAgent: actor.userAgent,
+    await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(contasPagar)
+        .values({
+          documento,
+          parcela: formData.parcela || 1,
+          totalParcelas: formData.totalParcelas || 1,
+          fornecedorId: formData.fornecedorId || null,
+          fornecedorNome: formData.fornecedorNome?.trim() || null,
+          formaPagamentoId: formData.formaPagamentoId || null,
+          formaPagamentoNome: formData.formaPagamentoNome?.trim() || null,
+          dataEmissao: dataBase,
+          dataVencimento: dataVencStr,
+          valorOriginal: valorOriginal.toFixed(2),
+          saldoDevedor: valorOriginal.toFixed(2),
+          categoria: formData.categoria?.trim() || 'Fornecedor',
+          centroCusto: formData.centroCusto?.trim() || 'Geral',
+          numeroNf: formData.numeroNf?.trim() || null,
+          serieNf: formData.serieNf?.trim() || null,
+          temItens,
+          subtotalItens: temItens ? subtotalItens.toFixed(2) : '0',
+          valorFrete: valorFrete.toFixed(2),
+          valorOutrasDespesas: valorOutrasDespesas.toFixed(2),
+          codigoBarras: formData.codigoBarras?.trim() || null,
+          chavePix: formData.chavePix?.trim() || null,
+          observacoes: formData.observacoes?.trim() || null,
+        })
+        .returning();
+
+      createdList.push(inserted);
+
+      // Inserir itens de compra
+      if (temItens) {
+        for (let j = 0; j < formData.itens!.length; j++) {
+          const item = formData.itens![j];
+          const produtoId = item.produtoId;
+          if (!produtoId) continue;
+
+          await tx.insert(itensContaPagar).values({
+            contaPagarId: inserted.id,
+            produtoId,
+            produtoDescricao: item.produtoDescricao,
+            produtoUnidade: item.produtoUnidade || 'UND',
+            quantidade: normalizeNumeric(item.quantidade, 3),
+            valorUnitario: normalizeNumeric(item.valorUnitario),
+            valorTotalItem: normalizeNumeric(item.valorTotalItem),
+            ordem: j,
+          });
+        }
+
+        // Processar entrada estoque e/ou custo
+        await processarItensCompra(tx, formData, actor);
+      }
+
+      // Audit log
+      await tx.insert(auditLogs).values({
+        tabela: 'contas_pagar',
+        registroId: inserted.id,
+        acao: 'INSERT',
+        dadosNovos: inserted,
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
     });
 
-    return { success: true, data: inserted, count: 1 };
+    return { success: true, data: createdList[0], count: 1 };
   } catch (err: unknown) {
     console.error('[createContaPagarAction] Erro:', err);
     const errorMsg = err instanceof Error ? err.message : 'Erro ao criar título a pagar.';
     return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Processa itens de compra: entrada no estoque e/ou atualização de preço de custo
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function processarItensCompra(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  formData: ContaPagarFormData,
+  actor: Awaited<ReturnType<typeof getAuditActor>>,
+) {
+  if (!formData.itens || formData.itens.length === 0) return;
+
+  for (const item of formData.itens) {
+    if (!item.produtoId) continue;
+
+    const qtd = parseFloat(normalizeNumeric(item.quantidade, 3));
+    const custoUn = parseFloat(normalizeNumeric(item.valorUnitario));
+    const custoTotal = qtd * custoUn;
+
+    // Entrada no estoque
+    if (formData.darEntradaEstoque && qtd > 0) {
+      const [produto] = await tx
+        .select({
+          id: produtos.id,
+          estoqueAtual: produtos.estoqueAtual,
+          descricao: produtos.descricao,
+        })
+        .from(produtos)
+        .where(eq(produtos.id, item.produtoId))
+        .limit(1);
+
+      if (produto) {
+        const saldoAnterior = parseFloat(String(produto.estoqueAtual || '0'));
+        const saldoPosterior = saldoAnterior + qtd;
+
+        // Inserir movimentação de estoque
+        const [movInserted] = await tx
+          .insert(movimentacoesEstoque)
+          .values({
+            produtoId: item.produtoId,
+            fornecedorId: formData.fornecedorId || null,
+            tipoMovimento: 'ENTRADA',
+            tipoEntrada: 'Compra',
+            quantidade: qtd.toFixed(3),
+            custoUnitario: custoUn.toFixed(2),
+            custoTotal: custoTotal.toFixed(2),
+            saldoAnterior: saldoAnterior.toFixed(3),
+            saldoPosterior: saldoPosterior.toFixed(3),
+            numeroNf: formData.numeroNf?.trim() || null,
+            serieNf: formData.serieNf?.trim() || null,
+            motivo: `Compra via Contas a Pagar — Doc: ${formData.documento || 'N/A'}`,
+            userId: actor.currentUserId,
+            userName: actor.currentUserName,
+          })
+          .returning();
+
+        // Atualizar estoque do produto
+        await tx
+          .update(produtos)
+          .set({
+            estoqueAtual: saldoPosterior.toFixed(3),
+            updatedAt: new Date(),
+          })
+          .where(eq(produtos.id, item.produtoId));
+
+        // Audit da movimentação
+        await tx.insert(auditLogs).values({
+          tabela: 'movimentacoes_estoque',
+          registroId: movInserted.id,
+          acao: 'INSERT',
+          dadosNovos: {
+            ...movInserted,
+            produtoDescricao: produto.descricao,
+            origem: 'contas_pagar_compra',
+          },
+          userId: actor.currentUserId,
+          userName: actor.currentUserName,
+          userEmail: actor.currentUserEmail,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        });
+      }
+    }
+
+    // Atualização do preço de custo
+    if (formData.atualizarPrecoCusto && custoUn > 0) {
+      await tx
+        .update(produtos)
+        .set({
+          precoCusto: custoUn.toFixed(2),
+          updatedAt: new Date(),
+        })
+        .where(eq(produtos.id, item.produtoId));
+
+      await tx.insert(auditLogs).values({
+        tabela: 'produtos',
+        registroId: item.produtoId,
+        acao: 'UPDATE',
+        dadosNovos: {
+          precoCusto: custoUn.toFixed(2),
+          origem: 'contas_pagar_compra',
+          documento: formData.documento,
+        },
+        camposAlterados: ['preco_custo'],
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    }
   }
 }
 

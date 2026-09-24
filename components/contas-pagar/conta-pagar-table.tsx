@@ -17,6 +17,8 @@ import {
   Building2,
   Tag,
   Barcode,
+  ShoppingCart,
+  Eye,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import type { ContaPagarRow } from '@/components/contas-pagar/types';
@@ -33,6 +35,7 @@ export interface ContaPagarTableProps {
   onEditConta: (conta: ContaPagarRow) => void;
   onLiquidarConta: (conta: ContaPagarRow) => void;
   onCancelarConta: (conta: ContaPagarRow) => void;
+  onViewItens?: (conta: ContaPagarRow) => void;
   selectedYear?: number;
   selectedMonth?: number | null;
   onSelectMonth?: (year: number, month: number | null) => void;
@@ -76,6 +79,7 @@ export function ContaPagarTable({
   onEditConta,
   onLiquidarConta,
   onCancelarConta,
+  onViewItens,
   selectedYear,
   selectedMonth,
   onSelectMonth,
@@ -296,6 +300,7 @@ export function ContaPagarTable({
               <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-right">Valor Original</th>
               <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-right">Valor Pago</th>
               <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-right">Saldo</th>
+              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-center">Itens</th>
               <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-center">Status</th>
               <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-right">Ações</th>
             </tr>
@@ -313,6 +318,7 @@ export function ContaPagarTable({
                   <td className="py-3 px-3 text-right"><div className="h-3.5 w-20 bg-brand-200/60 rounded ml-auto" /></td>
                   <td className="py-3 px-3 text-right"><div className="h-3.5 w-20 bg-brand-200/60 rounded ml-auto" /></td>
                   <td className="py-3 px-3 text-right"><div className="h-3.5 w-20 bg-brand-200/60 rounded ml-auto" /></td>
+                  <td className="py-3 px-3 text-center"><div className="h-4 w-12 bg-brand-200/60 rounded-full mx-auto" /></td>
                   <td className="py-3 px-3 text-center"><div className="h-4 w-16 bg-brand-200/60 rounded-full mx-auto" /></td>
                   <td className="py-3 px-3 text-right"><div className="h-4 w-20 bg-brand-200/60 rounded ml-auto" /></td>
                 </tr>
@@ -399,6 +405,23 @@ export function ContaPagarTable({
                       {formatCurrency(conta.saldoDevedor)}
                     </td>
 
+                    {/* Itens de Compra */}
+                    <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                      {conta.temItens ? (
+                        <button
+                          type="button"
+                          onClick={() => onViewItens?.(conta)}
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[8.5pt] font-bold text-amber-600 hover:bg-amber-500/20 transition-colors cursor-pointer"
+                          title="Ver itens de compra"
+                        >
+                          <ShoppingCart size={10} />
+                          <span>Itens</span>
+                        </button>
+                      ) : (
+                        <span className="text-fg-muted text-[8pt]">—</span>
+                      )}
+                    </td>
+
                     {/* Status */}
                     <td className="py-2.5 px-3 text-center whitespace-nowrap">
                       <span className={`inline-flex items-center gap-1 rounded-full ${config.bgColor} px-2 py-0.5 text-[8.5pt] font-bold ${config.color}`}>
@@ -450,7 +473,7 @@ export function ContaPagarTable({
               })
             ) : (
               <tr>
-                <td colSpan={11} className="py-12 text-center text-[9pt] text-fg-muted">
+                <td colSpan={12} className="py-12 text-center text-[9pt] text-fg-muted">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <ArrowUpCircle size={32} className="text-fg-muted/40" />
                     <p className="font-semibold text-fg-primary">Nenhum título a pagar encontrado</p>

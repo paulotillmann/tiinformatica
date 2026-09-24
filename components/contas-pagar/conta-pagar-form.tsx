@@ -28,9 +28,12 @@ import type {
   ContaPagarFormData,
   FornecedorOption,
   FormaPagamentoOption,
+  ProdutoOption,
   ParcelaPreviewPagar,
+  ItemCompraFormData,
 } from '@/components/contas-pagar/types';
 import type { ContaPagar } from '@/db/schema/contas-pagar';
+import { ItensCompraSection } from '@/components/contas-pagar/itens-compra-section';
 
 interface ContaPagarFormProps {
   initialData?: ContaPagar | null;
@@ -97,14 +100,49 @@ export function ContaPagarForm({
   const [chavePix, setChavePix] = React.useState(initialData?.chavePix || '');
   const [observacoes, setObservacoes] = React.useState(initialData?.observacoes || '');
 
+  // Itens de compra (apenas quando categoria = Fornecedor / Peças)
+  const [itensCompra, setItensCompra] = React.useState<ItemCompraFormData[]>([]);
+  const [valorFrete, setValorFrete] = React.useState('');
+  const [valorOutrasDespesas, setValorOutrasDespesas] = React.useState('');
+  const [darEntradaEstoque, setDarEntradaEstoque] = React.useState(true);
+  const [atualizarPrecoCusto, setAtualizarPrecoCusto] = React.useState(true);
+  const [numeroNf, setNumeroNf] = React.useState(initialData?.numeroNf || '');
+  const [serieNf, setSerieNf] = React.useState(initialData?.serieNf || '1');
+
   // Options
   const [fornecedoresOptions, setFornecedoresOptions] = React.useState<FornecedorOption[]>([]);
   const [formasPgtoOptions, setFormasPgtoOptions] = React.useState<FormaPagamentoOption[]>([]);
+  const [produtosOptions, setProdutosOptions] = React.useState<ProdutoOption[]>([]);
   const [isLoadingOptions, setIsLoadingOptions] = React.useState(true);
+  const [isLoadingProdutos, setIsLoadingProdutos] = React.useState(false);
 
   // Submission
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState('');
+
+  // Determina se deve exibir seção de itens
+  const showItensSection = !isEdit && categoria === 'Fornecedor / Peças';
+
+  // Quando itens mudam → atualizar valor original automaticamente
+  React.useEffect(() => {
+    if (!showItensSection || itensCompra.length === 0) return;
+
+    const subtotal = itensCompra.reduce((acc, item) => {
+      return acc + parseCurrencyInput(item.valorTotalItem);
+    }, 0);
+    const frete = parseCurrencyInput(valorFrete);
+    const despesas = parseCurrencyInput(valorOutrasDespesas);
+    const total = subtotal + frete + despesas;
+
+    if (total > 0) {
+      setValorOriginal(
+        total.toLocaleString('pt-BR', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }),
+      );
+    }
+  }, [itensCompra, valorFrete, valorOutrasDespesas, showItensSection]);
 
   // Status calculado do vencimento (Vencido, Vence hoje, A vencer)
   const vencimentoStatus = React.useMemo(() => {
@@ -147,18 +185,22 @@ export function ContaPagarForm({
   React.useEffect(() => {
     const loadOptions = async () => {
       setIsLoadingOptions(true);
+      setIsLoadingProdutos(true);
       try {
-        const [fornRes, fpRes] = await Promise.all([
+        const [fornRes, fpRes, prodRes] = await Promise.all([
           import('@/app/actions/contas-pagar').then((m) => m.getFornecedoresForContasAction()),
           import('@/app/actions/contas-pagar').then((m) => m.getFormasPagamentoForContasAction()),
+          import('@/app/actions/contas-pagar').then((m) => m.getProdutosForCompraAction()),
         ]);
 
         if (fornRes.success) setFornecedoresOptions(fornRes.data);
         if (fpRes.success) setFormasPgtoOptions(fpRes.data);
+        if (prodRes.success) setProdutosOptions(prodRes.data);
       } catch {
         // Silently fail; options will be empty
       } finally {
         setIsLoadingOptions(false);
+        setIsLoadingProdutos(false);
       }
     };
     loadOptions();
@@ -246,6 +288,17 @@ export function ContaPagarForm({
       return;
     }
 
+    // Validar itens se tiver itens
+    if (showItensSection && itensCompra.length > 0) {
+      const itensInvalidos = itensCompra.filter(
+        (item) => !item.produtoId || parseCurrencyInput(item.quantidade) <= 0,
+      );
+      if (itensInvalidos.length > 0) {
+        setError('Existem itens de compra sem produto ou com quantidade inválida.');
+        return;
+      }
+    }
+
     setIsSaving(true);
 
     try {
@@ -265,6 +318,14 @@ export function ContaPagarForm({
         chavePix: chavePix.trim() || undefined,
         observacoes: observacoes.trim() || undefined,
         condicaoPagamento: !isEdit && condicaoPagamento.trim() ? condicaoPagamento.trim() : undefined,
+        // Campos de itens de compra
+        numeroNf: numeroNf.trim() || undefined,
+        serieNf: serieNf.trim() || undefined,
+        itens: showItensSection && itensCompra.length > 0 ? itensCompra : undefined,
+        valorFrete: valorFrete || undefined,
+        valorOutrasDespesas: valorOutrasDespesas || undefined,
+        darEntradaEstoque: showItensSection && itensCompra.length > 0 ? darEntradaEstoque : undefined,
+        atualizarPrecoCusto: showItensSection && itensCompra.length > 0 ? atualizarPrecoCusto : undefined,
       });
 
       if (!result.success) {
@@ -411,6 +472,28 @@ export function ContaPagarForm({
         </div>
       </div>
 
+      {/* Seção Itens de Compra (condicional: categoria = Fornecedor / Peças) */}
+      {showItensSection && (
+        <ItensCompraSection
+          itens={itensCompra}
+          onItensChange={setItensCompra}
+          produtos={produtosOptions}
+          isLoadingProdutos={isLoadingProdutos}
+          valorFrete={valorFrete}
+          onValorFreteChange={setValorFrete}
+          valorOutrasDespesas={valorOutrasDespesas}
+          onValorOutrasDespesasChange={setValorOutrasDespesas}
+          darEntradaEstoque={darEntradaEstoque}
+          onDarEntradaEstoqueChange={setDarEntradaEstoque}
+          atualizarPrecoCusto={atualizarPrecoCusto}
+          onAtualizarPrecoCustoChange={setAtualizarPrecoCusto}
+          numeroNf={numeroNf}
+          onNumeroNfChange={setNumeroNf}
+          serieNf={serieNf}
+          onSerieNfChange={setSerieNf}
+        />
+      )}
+
       {/* Seção 2: Datas e Valores */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-border/40">
         {/* Data Emissão */}
@@ -455,6 +538,9 @@ export function ContaPagarForm({
           <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
             <DollarSign size={12} className="inline mr-1" />
             Valor Original (R$) *
+            {showItensSection && itensCompra.length > 0 && (
+              <span className="text-[7.5pt] text-amber-600 ml-1">(calculado dos itens, editável)</span>
+            )}
           </label>
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-fg-muted">
@@ -647,6 +733,8 @@ export function ContaPagarForm({
               ? 'Salvar Alterações'
               : parcelasCalculadas.length > 1
               ? `Gerar ${parcelasCalculadas.length} Parcelas`
+              : showItensSection && itensCompra.length > 0
+              ? `Salvar Compra (${itensCompra.length} ${itensCompra.length === 1 ? 'item' : 'itens'})`
               : 'Salvar Título a Pagar'}
           </span>
         </button>

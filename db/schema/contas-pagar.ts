@@ -8,6 +8,7 @@ import {
   numeric,
   integer,
   date,
+  varchar,
 } from 'drizzle-orm/pg-core';
 import { fornecedores } from './fornecedores';
 import { formasPagamento } from './formas-pagamento';
@@ -57,6 +58,16 @@ export const contasPagar = pgTable('contas_pagar', {
   // Classificação & Centro de Custos
   categoria: text('categoria').default('Fornecedor'), // 'Fornecedor', 'Despesa Fixa', 'Impostos / Tributos', 'Serviços Terceirizados', 'Folha / Pessoal', 'Outros'
   centroCusto: text('centro_custo').default('Geral'), // 'Geral', 'Loja / Vendas', 'Oficina / Assistência', 'Administrativo', 'TI / Infra'
+
+  // Dados da NF de Compra (quando categoria = Fornecedor / Peças)
+  numeroNf: varchar('numero_nf', { length: 20 }),
+  serieNf: varchar('serie_nf', { length: 5 }),
+
+  // Itens de Compra — campos de controle
+  temItens: boolean('tem_itens').notNull().default(false),
+  subtotalItens: numeric('subtotal_itens', { precision: 15, scale: 2 }).default('0'),
+  valorFrete: numeric('valor_frete', { precision: 15, scale: 2 }).default('0'),
+  valorOutrasDespesas: numeric('valor_outras_despesas', { precision: 15, scale: 2 }).default('0'),
 
   // Dados Bancários e Pagamento Rápido
   codigoBarras: text('codigo_barras'), // Linha digitável ou código de barras

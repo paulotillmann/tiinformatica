@@ -18,7 +18,9 @@ import { ContaPagarTable } from '@/components/contas-pagar/conta-pagar-table';
 import { ContaPagarForm } from '@/components/contas-pagar/conta-pagar-form';
 import { LiquidacaoModal } from '@/components/contas-pagar/liquidacao-modal';
 import { CancelarTituloModal } from '@/components/contas-pagar/cancelar-titulo-modal';
+import { ItensCompraViewer } from '@/components/contas-pagar/itens-compra-viewer';
 import type { ContaPagar } from '@/db/schema/contas-pagar';
+import type { ItemContaPagar } from '@/db/schema/itens-conta-pagar';
 import type {
   ViewModePagar,
   ContaPagarRow,
@@ -32,6 +34,7 @@ import {
   updateContaPagarAction,
   liquidarContaPagarAction,
   cancelarContaPagarAction,
+  getItensContaPagarAction,
 } from '@/app/actions/contas-pagar';
 import { toast } from '@/lib/toast';
 
@@ -57,6 +60,12 @@ export default function ContasPagarPage() {
   const [isLiquidacaoOpen, setIsLiquidacaoOpen] = React.useState(false);
   const [cancelarConta, setCancelarConta] = React.useState<ContaPagarRow | null>(null);
   const [isCancelarOpen, setIsCancelarOpen] = React.useState(false);
+
+  // Itens viewer state
+  const [viewingItensConta, setViewingItensConta] = React.useState<ContaPagarRow | null>(null);
+  const [viewingItens, setViewingItens] = React.useState<ItemContaPagar[]>([]);
+  const [isLoadingItens, setIsLoadingItens] = React.useState(false);
+  const [isItensViewOpen, setIsItensViewOpen] = React.useState(false);
 
   // Load data
   const loadContas = React.useCallback(async (showRefreshing = false) => {
@@ -267,6 +276,25 @@ export default function ContasPagarPage() {
     }
   };
 
+  // Actions: Ver Itens de Compra
+  const handleViewItens = async (conta: ContaPagarRow) => {
+    setViewingItensConta(conta);
+    setIsItensViewOpen(true);
+    setIsLoadingItens(true);
+    try {
+      const res = await getItensContaPagarAction(conta.id);
+      if (res.success) {
+        setViewingItens(res.data);
+      } else {
+        toast.error(res.error || 'Erro ao carregar itens.');
+      }
+    } catch {
+      toast.error('Erro ao carregar itens de compra.');
+    } finally {
+      setIsLoadingItens(false);
+    }
+  };
+
   return (
     <div className="space-y-4 sm:space-y-4.5 animate-in fade-in duration-300">
 
@@ -427,6 +455,7 @@ export default function ContasPagarPage() {
             onEditConta={handleOpenEdit}
             onLiquidarConta={handleOpenLiquidar}
             onCancelarConta={handleOpenCancelar}
+            onViewItens={handleViewItens}
             selectedYear={selectedYear}
             selectedMonth={selectedMonth}
             onSelectMonth={(y, m) => {
@@ -468,6 +497,48 @@ export default function ContasPagarPage() {
         }}
         onConfirm={handleConfirmCancelar}
       />
+
+      {/* Modal de Itens de Compra */}
+      {isItensViewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 animate-in fade-in duration-200">
+          <div className="bg-surface rounded-5 border border-border shadow-2xl w-full max-w-2xl mx-4 max-h-[80vh] overflow-y-auto p-6 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-display text-tgph-4 font-bold text-fg-primary">
+                  Itens de Compra
+                </h3>
+                {viewingItensConta && (
+                  <p className="text-xs text-fg-muted mt-0.5">
+                    Documento: <strong className="font-mono">{viewingItensConta.documento}</strong>
+                    {viewingItensConta.fornecedorNome && (
+                      <> — Fornecedor: <strong>{viewingItensConta.fornecedorNome}</strong></>
+                    )}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsItensViewOpen(false);
+                  setViewingItensConta(null);
+                  setViewingItens([]);
+                }}
+                className="p-1.5 rounded-3 hover:bg-brand-100 text-fg-muted hover:text-fg-primary transition-colors cursor-pointer"
+              >
+                <ArrowLeft size={18} />
+              </button>
+            </div>
+            <ItensCompraViewer
+              itens={viewingItens}
+              subtotalItens={viewingItensConta?.subtotalItens}
+              valorFrete={viewingItensConta?.valorFrete}
+              valorOutrasDespesas={viewingItensConta?.valorOutrasDespesas}
+              valorOriginal={viewingItensConta?.valorOriginal}
+              isLoading={isLoadingItens}
+            />
+          </div>
+        </div>
+      )}
 
     </div>
   );

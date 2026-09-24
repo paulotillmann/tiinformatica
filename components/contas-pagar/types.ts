@@ -1,4 +1,5 @@
 import type { ContaPagar } from '@/db/schema/contas-pagar';
+import type { ItemContaPagar } from '@/db/schema/itens-conta-pagar';
 
 export type StatusContaPagar = 'ABERTO' | 'LIQUIDADO' | 'LIQUIDADO_PARCIAL' | 'CANCELADO';
 
@@ -8,6 +9,8 @@ export type StatusVisualPagar = 'A_VENCER' | 'VENCIDO' | StatusContaPagar;
 export interface ContaPagarRow extends ContaPagar {
   // Campos auxiliares calculados
   statusVisual?: StatusVisualPagar;
+  // Resumo dos itens de compra (calculado na query)
+  qtdItens?: number;
 }
 
 export interface ContaPagarKPIs {
@@ -25,6 +28,17 @@ export interface ContasPagarResponse {
   data: ContaPagarRow[];
   kpis: ContaPagarKPIs;
   error?: string;
+}
+
+// ── Item de Compra (formulário) ──────────────────────────────────────────────
+export interface ItemCompraFormData {
+  id?: string;                // Temporário no frontend para controle de lista
+  produtoId: string;
+  produtoDescricao: string;
+  produtoUnidade: string;
+  quantidade: string;
+  valorUnitario: string;
+  valorTotalItem: string;     // calculado: qtd × valor unitário
 }
 
 export interface ContaPagarFormData {
@@ -45,6 +59,15 @@ export interface ContaPagarFormData {
   chavePix?: string;
   observacoes?: string;
   condicaoPagamento?: string; // Para geração de múltiplas parcelas (ex: "30/60/90")
+  // Campos de compra com itens
+  numeroNf?: string;
+  serieNf?: string;
+  itens?: ItemCompraFormData[];
+  valorFrete?: string | number;
+  valorOutrasDespesas?: string | number;
+  // Opções de processamento
+  darEntradaEstoque?: boolean;
+  atualizarPrecoCusto?: boolean;
 }
 
 export interface ParcelaPreviewPagar {
@@ -80,4 +103,17 @@ export interface FormaPagamentoOption {
   tipo: string | null;
 }
 
+export interface ProdutoOption {
+  id: string;
+  codigo: number | null;
+  descricao: string;
+  unidadeMedida: string;
+  precoCusto: string | null;
+  codigoEan: string | null;
+  estoqueAtual: string | null;
+}
+
 export type ViewModePagar = 'list' | 'create' | 'edit';
+
+// Re-exporta tipo do schema para conveniência
+export type { ItemContaPagar };
