@@ -117,23 +117,23 @@ export function OSGridTable({
     <div className="space-y-3">
       {/* Search */}
       <div className="relative">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted/60" />
+        <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-muted/60" />
         <input
           type="text"
           placeholder="Buscar OS por número, título, cliente ou técnico..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-          className="w-full h-9 rounded-3 border border-border bg-surface pl-9 pr-3 text-xs text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all"
+          className="w-full h-10 rounded-3 border border-border bg-surface pl-10 pr-3 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all"
         />
       </div>
 
       {/* Table */}
       <div className="overflow-x-auto rounded-3 border border-border/70">
-        <table className="w-full text-xs">
+        <table className="w-full text-xs xl:text-[13px]">
           <thead>
             <tr className="border-b border-border/60 bg-brand-50/50">
               <th
-                className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[70px] cursor-pointer"
+                className="px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[80px] cursor-pointer"
                 onClick={() => toggleSort('numero')}
               >
                 <span className="flex items-center gap-1">
@@ -141,7 +141,7 @@ export function OSGridTable({
                 </span>
               </th>
               <th
-                className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted cursor-pointer"
+                className="px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted cursor-pointer"
                 onClick={() => toggleSort('titulo')}
               >
                 <span className="flex items-center gap-1">
@@ -149,7 +149,7 @@ export function OSGridTable({
                 </span>
               </th>
               <th
-                className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[150px] cursor-pointer"
+                className="px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[140px] cursor-pointer"
                 onClick={() => toggleSort('status')}
               >
                 <span className="flex items-center gap-1">
@@ -157,31 +157,31 @@ export function OSGridTable({
                 </span>
               </th>
               <th
-                className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[100px] cursor-pointer"
+                className="hidden sm:table-cell px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[100px] cursor-pointer"
                 onClick={() => toggleSort('prioridade')}
               >
                 <span className="flex items-center gap-1">
                   Prioridade <SortIcon col="prioridade" />
                 </span>
               </th>
-              <th className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[150px]">
+              <th className="hidden lg:table-cell px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[140px]">
                 Tipo
               </th>
-              <th className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[180px]">
+              <th className="hidden md:table-cell px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[160px]">
                 Cliente
               </th>
-              <th className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[140px]">
+              <th className="hidden xl:table-cell px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[130px]">
                 Técnico
               </th>
               <th
-                className="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[130px] cursor-pointer"
+                className="hidden 2xl:table-cell px-3 py-2.5 text-left text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[120px] cursor-pointer"
                 onClick={() => toggleSort('dataAbertura')}
               >
                 <span className="flex items-center gap-1">
                   Abertura <SortIcon col="dataAbertura" />
                 </span>
               </th>
-              <th className="px-3 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-fg-muted w-[90px]">
+              <th className="px-3 py-2.5 text-center text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted w-[90px]">
                 Ações
               </th>
             </tr>
@@ -219,7 +219,7 @@ export function OSGridTable({
                     <td className="px-3 py-2.5">
                       <span
                         className={cn(
-                          'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold',
+                          'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] xl:text-[11px] font-bold',
                           statusConfig.badgeBg,
                           statusConfig.badgeText,
                         )}
@@ -238,29 +238,29 @@ export function OSGridTable({
                         {statusConfig.label}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className={cn('flex items-center gap-1 text-[11px] font-semibold', prioConfig.color)}>
+                    <td className="hidden sm:table-cell px-3 py-2.5">
+                      <span className={cn('flex items-center gap-1 text-[11px] xl:text-xs font-semibold', prioConfig.color)}>
                         <span className={cn('h-1.5 w-1.5 rounded-full', prioConfig.dotColor)} />
                         {prioConfig.label}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className="text-[11px] text-fg-muted">
+                    <td className="hidden lg:table-cell px-3 py-2.5">
+                      <span className="text-[11px] xl:text-xs text-fg-muted">
                         {TIPO_SERVICO_LABELS[os.tipoServico as TipoServico]}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className="text-xs text-fg-secondary truncate">
+                    <td className="hidden md:table-cell px-3 py-2.5">
+                      <span className="text-xs xl:text-[13px] text-fg-secondary truncate">
                         {os.clienteNome || '—'}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className="text-xs text-fg-secondary truncate">
+                    <td className="hidden xl:table-cell px-3 py-2.5">
+                      <span className="text-xs xl:text-[13px] text-fg-secondary truncate">
                         {os.tecnicoNome || '—'}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className="text-[11px] text-fg-muted">
+                    <td className="hidden 2xl:table-cell px-3 py-2.5">
+                      <span className="text-[11px] xl:text-xs text-fg-muted">
                         {formatDistanceToNow(new Date(os.dataAbertura), {
                           addSuffix: true,
                           locale: ptBR,
@@ -273,7 +273,7 @@ export function OSGridTable({
                           <button
                             type="button"
                             onClick={() => onView(os)}
-                            className="p-1 rounded-2 hover:bg-brand-100 text-fg-muted hover:text-fg-primary transition-colors cursor-pointer"
+                            className="h-7 w-7 rounded-2 hover:bg-brand-100 text-fg-muted hover:text-fg-primary flex items-center justify-center transition-colors cursor-pointer"
                             title="Visualizar"
                           >
                             <Eye size={14} />
@@ -283,7 +283,7 @@ export function OSGridTable({
                           <button
                             type="button"
                             onClick={() => onEdit(os)}
-                            className="p-1 rounded-2 hover:bg-brand-100 text-fg-muted hover:text-fg-primary transition-colors cursor-pointer"
+                            className="h-7 w-7 rounded-2 hover:bg-brand-100 text-fg-muted hover:text-fg-primary flex items-center justify-center transition-colors cursor-pointer"
                             title="Editar"
                           >
                             <Pencil size={14} />
@@ -293,7 +293,7 @@ export function OSGridTable({
                           <button
                             type="button"
                             onClick={() => onDelete(os)}
-                            className="p-1 rounded-2 hover:bg-rose-500/10 text-fg-muted hover:text-rose-600 transition-colors cursor-pointer"
+                            className="h-7 w-7 rounded-2 hover:bg-rose-500/10 text-fg-muted hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
                             title="Excluir"
                           >
                             <Trash2 size={14} />
@@ -310,7 +310,7 @@ export function OSGridTable({
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between text-xs text-fg-muted">
+      <div className="flex items-center justify-between text-xs xl:text-[13px] text-fg-muted">
         <span>
           {filtered.length} registro(s)
           {search && ` (filtrado de ${data.length})`}
@@ -321,11 +321,11 @@ export function OSGridTable({
             size="sm"
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="h-7 px-2 text-[11px] cursor-pointer"
+            className="h-8 px-2 text-xs xl:text-[13px] cursor-pointer"
           >
             <ChevronLeft size={14} />
           </Button>
-          <span className="text-[11px] font-medium">
+          <span className="text-xs xl:text-[13px] font-medium">
             {page + 1} de {totalPages}
           </span>
           <Button
@@ -333,7 +333,7 @@ export function OSGridTable({
             size="sm"
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="h-7 px-2 text-[11px] cursor-pointer"
+            className="h-8 px-2 text-xs xl:text-[13px] cursor-pointer"
           >
             <ChevronRight size={14} />
           </Button>

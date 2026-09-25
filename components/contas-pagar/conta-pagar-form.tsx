@@ -341,15 +341,15 @@ export function ContaPagarForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-3 pb-4 border-b border-border/60">
-        <div className="flex h-9 w-9 items-center justify-center rounded-3 bg-amber-500/10">
-          <FileText size={18} className="text-amber-600" />
+      <div className="flex items-center gap-3.5 pb-4 border-b border-border/60">
+        <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-amber-500/10">
+          <FileText size={20} className="text-amber-600" />
         </div>
         <div>
-          <h3 className="font-display text-tgph-3 font-bold text-fg-primary">
+          <h3 className="font-display text-sm lg:text-base font-bold text-fg-primary">
             {isEdit ? 'Editar Título a Pagar' : 'Novo Título a Pagar'}
           </h3>
-          <p className="text-[9pt] text-fg-muted">
+          <p className="text-xs lg:text-sm text-fg-muted">
             {isEdit
               ? `Editando documento ${initialData?.documento}`
               : 'Cadastre faturas de compras, despesas fixas, tributos ou gere parcelamentos'}
@@ -359,17 +359,17 @@ export function ContaPagarForm({
 
       {/* Error */}
       {error && (
-        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3">
-          <p className="text-xs font-medium text-rose-600">{error}</p>
+        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3.5">
+          <p className="text-xs lg:text-sm font-medium text-rose-600">{error}</p>
         </div>
       )}
 
       {/* Seção 1: Identificação e Favorecido */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4.5">
         {/* Documento / Fatura */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <FileText size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <FileText size={14} className="inline mr-1" />
             Nº Documento / Fatura / NF-e
           </label>
           <input
@@ -377,20 +377,20 @@ export function ContaPagarForm({
             value={documento}
             onChange={(e) => setDocumento(e.target.value)}
             placeholder="Automático (ex: NF-048912, DAS-08/26)"
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 uppercase font-mono"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 uppercase font-mono"
           />
         </div>
 
         {/* Categoria */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Tag size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <Tag size={14} className="inline mr-1" />
             Categoria da Despesa
           </label>
           <select
             value={categoria}
             onChange={(e) => setCategoria(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:border-accent-9 font-medium"
           >
             {CATEGORIAS_PAGAR.map((cat) => (
               <option key={cat} value={cat}>{cat}</option>
@@ -400,14 +400,14 @@ export function ContaPagarForm({
 
         {/* Seleção de Fornecedor Cadastrado */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Building2 size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <Building2 size={14} className="inline mr-1" />
             Fornecedor Cadastrado (Opcional)
           </label>
           <select
             value={fornecedorId}
             onChange={(e) => handleFornecedorChange(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:border-accent-9"
             disabled={isLoadingOptions}
           >
             <option value="">-- Selecione ou informe favorecido avulso ao lado --</option>
@@ -421,7 +421,7 @@ export function ContaPagarForm({
 
         {/* Favorecido / Nome Avulso */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
             Favorecido / Beneficiário da Conta
           </label>
           <input
@@ -429,20 +429,20 @@ export function ContaPagarForm({
             value={fornecedorNome}
             onChange={(e) => setFornecedorNome(e.target.value)}
             placeholder="Ex: Aldo Eletrônicos, CEMIG, Receita Federal..."
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 uppercase"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 uppercase"
           />
         </div>
 
         {/* Centro de Custo */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Layers size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <Layers size={14} className="inline mr-1" />
             Centro de Custo
           </label>
           <select
             value={centroCusto}
             onChange={(e) => setCentroCusto(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:border-accent-9"
           >
             {CENTROS_CUSTO.map((cc) => (
               <option key={cc} value={cc}>{cc}</option>
@@ -452,14 +452,14 @@ export function ContaPagarForm({
 
         {/* Forma de Pagamento */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <CreditCard size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <CreditCard size={14} className="inline mr-1" />
             Forma de Pagamento
           </label>
           <select
             value={formaPagamentoId}
             onChange={(e) => handleFormaPgtoChange(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:border-accent-9"
             disabled={isLoadingOptions}
           >
             <option value="">-- Selecione uma forma de pagamento --</option>
@@ -495,18 +495,18 @@ export function ContaPagarForm({
       )}
 
       {/* Seção 2: Datas e Valores */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-border/40">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4.5 pt-3 border-t border-border/40">
         {/* Data Emissão */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Calendar size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <Calendar size={14} className="inline mr-1" />
             Data de Emissão
           </label>
           <input
             type="date"
             value={dataEmissao}
             onChange={(e) => setDataEmissao(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:border-accent-9"
             required
           />
         </div>
@@ -514,12 +514,12 @@ export function ContaPagarForm({
         {/* Data Vencimento */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">
-              <Clock size={12} className="inline mr-1" />
+            <label className="text-xs lg:text-sm font-semibold text-fg-secondary">
+              <Clock size={14} className="inline mr-1" />
               Data de Vencimento *
             </label>
             {vencimentoStatus && (
-              <span className={`text-[7.5pt] font-semibold px-1.5 py-0.2 rounded border ${vencimentoStatus.badgeClass}`}>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded border ${vencimentoStatus.badgeClass}`}>
                 {vencimentoStatus.label}
               </span>
             )}
@@ -528,22 +528,22 @@ export function ContaPagarForm({
             type="date"
             value={dataVencimento}
             onChange={(e) => setDataVencimento(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:border-accent-9"
             required={parcelasCalculadas.length === 0}
           />
         </div>
 
         {/* Valor Original */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <DollarSign size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <DollarSign size={14} className="inline mr-1" />
             Valor Original (R$) *
             {showItensSection && itensCompra.length > 0 && (
-              <span className="text-[7.5pt] text-amber-600 ml-1">(calculado dos itens, editável)</span>
+              <span className="text-xs text-amber-600 ml-1">(calculado dos itens, editável)</span>
             )}
           </label>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-fg-muted">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs lg:text-sm font-bold text-fg-muted">
               R$
             </span>
             <input
@@ -551,7 +551,7 @@ export function ContaPagarForm({
               value={valorOriginal}
               onChange={(e) => setValorOriginal(maskCurrency(e.target.value))}
               placeholder="0,00"
-              className="h-9 w-full rounded-3 border border-border bg-surface pl-9 pr-3 text-xs font-mono font-bold text-fg-primary focus:border-accent-9"
+              className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface pl-10 pr-3.5 text-xs lg:text-sm font-mono font-bold text-fg-primary focus:border-accent-9"
               required
             />
           </div>
@@ -559,11 +559,11 @@ export function ContaPagarForm({
       </div>
 
       {/* Seção 3: Dados Bancários e Pagamento Rápido */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border/40">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4.5 pt-3 border-t border-border/40">
         {/* Código de Barras / Linha Digitável */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Barcode size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <Barcode size={14} className="inline mr-1" />
             Linha Digitável / Código de Barras do Boleto
           </label>
           <input
@@ -571,14 +571,14 @@ export function ContaPagarForm({
             value={codigoBarras}
             onChange={(e) => setCodigoBarras(e.target.value)}
             placeholder="Cole aqui os números do boleto/guia (47 ou 48 dígitos)"
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs font-mono text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm font-mono text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
           />
         </div>
 
         {/* Chave PIX */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <QrCode size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
+            <QrCode size={14} className="inline mr-1" />
             Chave PIX do Favorecido
           </label>
           <input
@@ -586,39 +586,39 @@ export function ContaPagarForm({
             value={chavePix}
             onChange={(e) => setChavePix(e.target.value)}
             placeholder="CNPJ, E-mail, Celular ou Chave Aleatória"
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs font-mono text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
+            className="h-10 lg:h-10.5 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm font-mono text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
           />
         </div>
       </div>
 
       {/* Seção 4: Gerador de Parcelas (apenas no modo criação) */}
       {!isEdit && (
-        <div className="rounded-4 border border-border/80 bg-brand-50/50 p-4 space-y-3">
+        <div className="rounded-4 border border-border/80 bg-brand-50/50 p-4.5 space-y-3.5">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-xs font-bold text-fg-primary block">
+              <span className="text-xs lg:text-sm font-bold text-fg-primary block">
                 Condição de Pagamento / Parcelamento
               </span>
-              <span className="text-[8.5pt] text-fg-muted">
+              <span className="text-xs text-fg-muted">
                 Informe prazos em dias separados por barra (ex: &quot;30/60/90&quot;) para desdobrar automaticamente
               </span>
             </div>
             {parcelasCalculadas.length > 1 && (
-              <span className="text-xs font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-semibold text-amber-600 bg-amber-500/10 px-2.5 py-0.5 rounded-full">
                 {parcelasCalculadas.length} parcelas
               </span>
             )}
           </div>
 
           {/* Atalhos Rápidos */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[8pt] font-semibold text-fg-muted mr-1">Atalhos:</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-fg-muted mr-1">Atalhos:</span>
             {ATALHOS_PARCELAMENTO.map((atalho) => (
               <button
                 key={atalho.value}
                 type="button"
                 onClick={() => handleCondicaoChange(atalho.value)}
-                className={`text-[8pt] px-2.5 py-1 rounded-3 border transition-colors cursor-pointer ${
+                className={`text-xs px-3 py-1.5 rounded-3 border transition-colors cursor-pointer ${
                   condicaoPagamento === atalho.value
                     ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold'
                     : 'border-border bg-surface text-fg-secondary hover:bg-brand-100'
@@ -631,7 +631,7 @@ export function ContaPagarForm({
               <button
                 type="button"
                 onClick={() => handleCondicaoChange('')}
-                className="text-[8pt] px-2 py-1 text-fg-muted hover:text-rose-600 transition-colors cursor-pointer"
+                className="text-xs px-2.5 py-1 text-fg-muted hover:text-rose-600 transition-colors cursor-pointer"
               >
                 Limpar
               </button>
@@ -645,41 +645,41 @@ export function ContaPagarForm({
               value={condicaoPagamento}
               onChange={(e) => handleCondicaoChange(e.target.value)}
               placeholder="Customizado: 10/20/30/40"
-              className="h-8 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary font-mono placeholder:text-fg-muted focus:border-accent-9"
+              className="h-9.5 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary font-mono placeholder:text-fg-muted focus:border-accent-9"
             />
           </div>
 
           {/* Tabela de Pré-visualização das Parcelas */}
           {parcelasCalculadas.length > 1 && (
             <div className="rounded-3 border border-border bg-surface overflow-hidden mt-3">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-brand-100/70 border-b border-border text-fg-muted font-bold">
+              <table className="w-full text-left">
+                <thead className="bg-brand-100/70 border-b border-border text-fg-muted font-bold text-xs uppercase">
                   <tr>
-                    <th className="py-2 px-3">Parcela</th>
-                    <th className="py-2 px-3">Documento Gerado</th>
-                    <th className="py-2 px-3">Prazo</th>
-                    <th className="py-2 px-3">Data Vencimento</th>
-                    <th className="py-2 px-3 text-right">Valor da Parcela</th>
+                    <th className="py-2.5 px-3.5">Parcela</th>
+                    <th className="py-2.5 px-3.5">Documento Gerado</th>
+                    <th className="py-2.5 px-3.5">Prazo</th>
+                    <th className="py-2.5 px-3.5">Data Vencimento</th>
+                    <th className="py-2.5 px-3.5 text-right">Valor da Parcela</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-border/60 text-xs lg:text-sm">
                   {parcelasCalculadas.map((p) => (
                     <tr key={p.numero} className="hover:bg-brand-50/50">
-                      <td className="py-2 px-3 font-semibold text-fg-primary">
+                      <td className="py-2.5 px-3.5 font-semibold text-fg-primary">
                         {p.numero}/{p.total}
                       </td>
-                      <td className="py-2 px-3 font-mono text-[8.5pt] text-fg-secondary">
+                      <td className="py-2.5 px-3.5 font-mono text-xs text-fg-secondary">
                         {p.documento}
                       </td>
-                      <td className="py-2 px-3 text-fg-muted">
+                      <td className="py-2.5 px-3.5 text-fg-muted">
                         {p.dias === 0 ? 'À vista' : `${p.dias} dias`}
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-2.5 px-3.5">
                         <span className={p.isVencida ? 'text-rose-600 font-bold' : 'text-fg-primary'}>
                           {p.dataVencimento}
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-fg-primary">
+                      <td className="py-2.5 px-3.5 text-right font-mono font-bold text-fg-primary">
                         {formatCurrencyBRL(p.valor)}
                       </td>
                     </tr>
@@ -693,7 +693,7 @@ export function ContaPagarForm({
 
       {/* Seção 5: Observações */}
       <div>
-        <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
+        <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">
           Observações / Histórico
         </label>
         <textarea
@@ -701,17 +701,17 @@ export function ContaPagarForm({
           onChange={(e) => setObservacoes(e.target.value)}
           placeholder="Anotações internas sobre a despesa, acordo com fornecedor, etc..."
           rows={3}
-          className="w-full rounded-3 border border-border bg-surface p-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9 resize-none"
+          className="w-full rounded-3 border border-border bg-surface p-3.5 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent-9 resize-none"
         />
       </div>
 
       {/* Bottom Actions Bar */}
-      <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-border/60">
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-border/60">
         <button
           type="button"
           onClick={onCancel}
           disabled={isSaving}
-          className="rounded-3 border border-border bg-surface px-5 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+          className="h-10.5 rounded-3 border border-border bg-surface px-5 text-xs lg:text-sm font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
         >
           Cancelar / Voltar à Lista
         </button>
@@ -719,12 +719,12 @@ export function ContaPagarForm({
         <button
           type="submit"
           disabled={isSaving}
-          className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-2 px-6 text-xs font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+          className="relative group inline-flex items-center gap-2 h-10.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] px-6 text-xs lg:text-sm font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
         >
           {isSaving ? (
-            <div className="animate-spin h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full" />
+            <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
           ) : (
-            <Save size={14} />
+            <Save size={16} />
           )}
           <span>
             {isSaving

@@ -115,14 +115,14 @@ export function LiquidacaoModal({
 
         {/* Header */}
         <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-emerald-500/10">
+          <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-emerald-500/10 shrink-0">
             <CheckCircle2 size={20} className="text-emerald-600" />
           </div>
           <div>
-            <h3 className="font-display text-tgph-4 font-bold text-fg-primary">
-              Liquidar Título
+            <h3 className="font-bold text-base lg:text-lg text-fg-primary">
+              Liquidar Título a Receber
             </h3>
-            <p className="text-xs text-fg-muted">
+            <p className="text-xs lg:text-sm text-fg-muted font-medium">
               {conta.documento} — {conta.clienteNome || 'Sem cliente'}
             </p>
           </div>
@@ -131,26 +131,26 @@ export function LiquidacaoModal({
         {/* Error Alert */}
         {error && (
           <div className="rounded-3 border border-rose-500/40 bg-rose-500/15 p-3 mb-4 animate-in fade-in">
-            <p className="text-xs font-bold text-rose-600">{error}</p>
+            <p className="text-xs lg:text-sm font-bold text-rose-600">{error}</p>
           </div>
         )}
 
         {/* Info do título */}
-        <div className="rounded-3 border border-border/80 bg-brand-50 p-3 mb-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
+        <div className="rounded-3 border border-border/80 bg-brand-50/70 p-3.5 mb-4 space-y-2">
+          <div className="flex items-center justify-between text-xs lg:text-sm">
             <span className="text-fg-muted">Valor Original:</span>
-            <span className="font-bold text-fg-primary">{formatCurrency(valorOriginal)}</span>
+            <span className="font-bold font-mono text-fg-primary">{formatCurrency(valorOriginal)}</span>
           </div>
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center justify-between text-xs lg:text-sm">
             <span className="text-fg-muted">Já Pago:</span>
-            <span className="font-semibold text-emerald-600">{formatCurrency(valorJaPago)}</span>
+            <span className="font-bold font-mono text-emerald-600">{formatCurrency(valorJaPago)}</span>
           </div>
-          <div className="flex items-center justify-between text-xs border-t border-border/60 pt-1.5">
+          <div className="flex items-center justify-between text-xs lg:text-sm border-t border-border/60 pt-2">
             <span className="text-fg-muted font-semibold">Saldo Devedor:</span>
-            <span className="font-bold text-rose-600">{formatCurrency(saldoDevedor)}</span>
+            <span className="font-bold font-mono text-rose-600 text-sm lg:text-base">{formatCurrency(saldoDevedor)}</span>
           </div>
           {conta.totalParcelas > 1 && (
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-xs lg:text-sm">
               <span className="text-fg-muted">Parcela:</span>
               <span className="font-semibold text-fg-secondary">{conta.parcela}/{conta.totalParcelas}</span>
             </div>
@@ -158,24 +158,24 @@ export function LiquidacaoModal({
         </div>
 
         {/* Formulário de liquidação */}
-        <div className="space-y-3 mb-4">
+        <div className="space-y-3.5 mb-4">
           {/* Data Liquidação */}
           <div>
-            <label className="text-xs font-semibold text-fg-secondary mb-1 block">Data da Liquidação *</label>
+            <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">Data da Liquidação *</label>
             <input
               type="date"
               value={dataLiquidacao}
               onChange={(e) => setDataLiquidacao(e.target.value)}
-              className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+              className="w-full h-10 rounded-3 border border-border bg-surface px-3 py-2 text-xs lg:text-sm text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors font-medium"
               required
             />
           </div>
 
           {/* Valor Pago */}
           <div>
-            <label className="text-xs font-semibold text-fg-secondary mb-1 block">Valor Pago (R$) *</label>
+            <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">Valor Recebido / Pago (R$) *</label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-fg-muted">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs lg:text-sm font-bold text-fg-muted">
                 R$
               </span>
               <input
@@ -183,66 +183,66 @@ export function LiquidacaoModal({
                 value={valorPago}
                 onChange={(e) => setValorPago(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface pl-9 pr-3 py-2 text-xs font-mono font-bold text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="w-full h-10 rounded-3 border border-border bg-surface pl-10 pr-3.5 py-2 text-xs lg:text-sm font-mono font-bold text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
                 required
               />
             </div>
           </div>
 
           {/* Juros, Multa, Desconto em grid */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label className="text-[8.5pt] font-semibold text-fg-muted mb-1 block">Juros (R$)</label>
+              <label className="text-[11px] lg:text-xs font-semibold text-fg-muted mb-1 block">Juros (R$)</label>
               <input
                 type="text"
                 value={valorJuros}
                 onChange={(e) => setValorJuros(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface px-2 py-1.5 text-xs font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="w-full h-9.5 rounded-3 border border-border bg-surface px-2.5 py-1.5 text-xs lg:text-sm font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
             <div>
-              <label className="text-[8.5pt] font-semibold text-fg-muted mb-1 block">Multa (R$)</label>
+              <label className="text-[11px] lg:text-xs font-semibold text-fg-muted mb-1 block">Multa (R$)</label>
               <input
                 type="text"
                 value={valorMulta}
                 onChange={(e) => setValorMulta(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface px-2 py-1.5 text-xs font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="w-full h-9.5 rounded-3 border border-border bg-surface px-2.5 py-1.5 text-xs lg:text-sm font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
             <div>
-              <label className="text-[8.5pt] font-semibold text-fg-muted mb-1 block">Desconto (R$)</label>
+              <label className="text-[11px] lg:text-xs font-semibold text-fg-muted mb-1 block">Desconto (R$)</label>
               <input
                 type="text"
                 value={valorDesconto}
                 onChange={(e) => setValorDesconto(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface px-2 py-1.5 text-xs font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="w-full h-9.5 rounded-3 border border-border bg-surface px-2.5 py-1.5 text-xs lg:text-sm font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
           </div>
 
           {/* Observações */}
           <div>
-            <label className="text-xs font-semibold text-fg-muted mb-1 block">Observações</label>
+            <label className="text-xs lg:text-sm font-semibold text-fg-muted mb-1 block">Observações</label>
             <textarea
               value={observacoes}
               onChange={(e) => setObservacoes(e.target.value)}
-              placeholder="Observações sobre o pagamento..."
+              placeholder="Observações sobre o recebimento..."
               rows={2}
-              className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
+              className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
             />
           </div>
         </div>
 
         {/* Preview do resultado */}
-        <div className={`rounded-3 border p-3 mb-5 ${isParcial ? 'border-amber-500/30 bg-amber-500/10' : 'border-emerald-500/30 bg-emerald-500/10'}`}>
-          <div className="flex items-center justify-between text-xs">
+        <div className={`rounded-3 border p-3.5 mb-5 ${isParcial ? 'border-amber-500/30 bg-amber-500/10' : 'border-emerald-500/30 bg-emerald-500/10'}`}>
+          <div className="flex items-center justify-between text-xs lg:text-sm">
             <span className={`font-semibold ${isParcial ? 'text-amber-600' : 'text-emerald-600'}`}>
               {isParcial ? '⚠ Baixa Parcial — Saldo Restante:' : '✓ Liquidação Total'}
             </span>
-            <span className={`font-bold ${isParcial ? 'text-amber-600' : 'text-emerald-600'}`}>
+            <span className={`font-bold font-mono ${isParcial ? 'text-amber-600' : 'text-emerald-600'}`}>
               {isParcial ? formatCurrency(Math.max(0, novoSaldo)) : formatCurrency(0)}
             </span>
           </div>
@@ -254,7 +254,7 @@ export function LiquidacaoModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSubmitting}
-            className="gap-2 cursor-pointer flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="h-10 gap-2 cursor-pointer flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs lg:text-sm"
           >
             {isSubmitting ? (
               <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
@@ -268,7 +268,7 @@ export function LiquidacaoModal({
             variant="outline"
             onClick={onClose}
             disabled={isSubmitting}
-            className="cursor-pointer flex-1"
+            className="h-10 cursor-pointer flex-1 text-xs lg:text-sm font-semibold"
           >
             Cancelar
           </Button>

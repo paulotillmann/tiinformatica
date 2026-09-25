@@ -245,70 +245,70 @@ export default function PreVendaPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Total de Registros */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Orçamentos & Vendas</span>
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Orçamentos & Vendas</span>
             <ShoppingBag size={16} className="text-fg-muted" />
           </div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+            <span className="font-mono text-xl font-bold text-fg-primary">
               {isLoading ? '...' : kpis.total}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">
               {kpis.orcamentos} orç · {kpis.preVendas} pré · {kpis.vendas} vendas
             </span>
           </div>
         </div>
 
         {/* Pipeline */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Em Negociação</span>
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Em Negociação</span>
             <TrendingUp size={16} className="text-fg-muted" />
           </div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+            <span className="font-mono text-xl font-bold text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.valorPipeline)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">pipeline</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">pipeline</span>
           </div>
         </div>
 
         {/* Faturado */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Valor Faturado</span>
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Valor Faturado</span>
             <DollarSign size={16} className="text-fg-muted" />
           </div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-emerald-600">
+            <span className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400">
               {isLoading ? '...' : formatCurrencyBRL(kpis.valorFaturado)}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {kpis.taxaConversao.toFixed(1)}% conversão
             </span>
           </div>
         </div>
 
         {/* Vencidos */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Orçamentos Vencidos</span>
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Orçamentos Vencidos</span>
             <AlertTriangle size={16} className="text-fg-muted" />
           </div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className={`font-display text-tgph-6 font-bold ${kpis.vencidos > 0 ? 'text-amber-600' : 'text-fg-primary'}`}>
+            <span className={`font-mono text-xl font-bold ${kpis.vencidos > 0 ? 'text-amber-600' : 'text-fg-primary'}`}>
               {isLoading ? '...' : kpis.vencidos}
             </span>
             {kpis.vencidos > 0 && (
-              <span className="text-[11px] font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] xl:text-xs font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
                 requer atenção
               </span>
             )}
             {kpis.vencidos === 0 && (
-              <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                 tudo em dia
               </span>
             )}
@@ -318,7 +318,7 @@ export default function PreVendaPage() {
 
       {/* Content */}
       {viewMode === 'list' ? (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1 min-h-[500px]">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs min-h-[500px]">
           <VendaTable
             vendas={vendas}
             isLoading={isLoading}
@@ -331,7 +331,7 @@ export default function PreVendaPage() {
           />
         </div>
       ) : (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <VendaForm
             initialData={editingVenda}
             clientes={clientesOptions}

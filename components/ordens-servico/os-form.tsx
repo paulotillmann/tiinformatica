@@ -91,10 +91,10 @@ export function OSForm({
   };
 
   const inputClass =
-    'w-full h-9 rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all';
-  const labelClass = 'block text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1';
+    'w-full h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all';
+  const labelClass = 'block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1.5';
   const selectClass =
-    'w-full h-9 rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all appearance-none cursor-pointer';
+    'w-full h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all appearance-none cursor-pointer';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -217,7 +217,7 @@ export function OSForm({
           onChange={(e) => setDescricao(e.target.value)}
           placeholder="Descreva o problema ou serviço solicitado..."
           rows={3}
-          className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all resize-none"
+          className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all resize-none"
         />
       </div>
 
@@ -229,7 +229,7 @@ export function OSForm({
           onChange={(e) => setObservacoesInternas(e.target.value)}
           placeholder="Notas internas do técnico (não visível para o cliente)..."
           rows={2}
-          className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all resize-none"
+          className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-accent-9/20 focus:border-accent-9/40 transition-all resize-none"
         />
       </div>
 

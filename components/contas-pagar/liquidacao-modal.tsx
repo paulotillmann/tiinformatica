@@ -136,52 +136,52 @@ export function LiquidacaoModal({
         )}
 
         {/* Info do título */}
-        <div className="rounded-3 border border-border/80 bg-brand-50 p-3 mb-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-fg-muted">Valor Original:</span>
+        <div className="rounded-3 border border-border/80 bg-brand-50 p-3.5 mb-4 space-y-2">
+          <div className="flex items-center justify-between text-xs lg:text-sm">
+            <span className="text-fg-muted font-medium">Valor Original:</span>
             <span className="font-bold text-fg-primary">{formatCurrency(valorOriginal)}</span>
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-fg-muted">Já Pago:</span>
+          <div className="flex items-center justify-between text-xs lg:text-sm">
+            <span className="text-fg-muted font-medium">Já Pago:</span>
             <span className="font-semibold text-emerald-600">{formatCurrency(valorJaPago)}</span>
           </div>
-          <div className="flex items-center justify-between text-xs border-t border-border/60 pt-1.5">
-            <span className="text-fg-muted font-semibold">Saldo Devedor:</span>
+          <div className="flex items-center justify-between text-xs lg:text-sm border-t border-border/60 pt-2">
+            <span className="text-fg-muted font-bold">Saldo Devedor:</span>
             <span className="font-bold text-rose-600">{formatCurrency(saldoDevedor)}</span>
           </div>
           {conta.totalParcelas > 1 && (
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-fg-muted">Parcela:</span>
+            <div className="flex items-center justify-between text-xs lg:text-sm">
+              <span className="text-fg-muted font-medium">Parcela:</span>
               <span className="font-semibold text-fg-secondary">{conta.parcela}/{conta.totalParcelas}</span>
             </div>
           )}
           {conta.codigoBarras && (
-            <div className="flex items-center justify-between text-xs border-t border-border/60 pt-1.5">
-              <span className="text-fg-muted">Código/Boleto:</span>
-              <span className="font-mono text-[8pt] text-fg-secondary truncate max-w-[260px]">{conta.codigoBarras}</span>
+            <div className="flex items-center justify-between text-xs lg:text-sm border-t border-border/60 pt-2">
+              <span className="text-fg-muted font-medium">Código/Boleto:</span>
+              <span className="font-mono text-xs text-fg-secondary truncate max-w-[280px]">{conta.codigoBarras}</span>
             </div>
           )}
         </div>
 
         {/* Formulário de liquidação */}
-        <div className="space-y-3 mb-4">
+        <div className="space-y-3.5 mb-4">
           {/* Data Liquidação */}
           <div>
-            <label className="text-xs font-semibold text-fg-secondary mb-1 block">Data do Pagamento *</label>
+            <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">Data do Pagamento *</label>
             <input
               type="date"
               value={dataLiquidacao}
               onChange={(e) => setDataLiquidacao(e.target.value)}
-              className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+              className="h-10 w-full rounded-3 border border-border bg-surface px-3.5 text-xs lg:text-sm text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               required
             />
           </div>
 
           {/* Valor Pago */}
           <div>
-            <label className="text-xs font-semibold text-fg-secondary mb-1 block">Valor a Pagar (R$) *</label>
+            <label className="text-xs lg:text-sm font-semibold text-fg-secondary mb-1.5 block">Valor a Pagar (R$) *</label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-fg-muted">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs lg:text-sm font-bold text-fg-muted">
                 R$
               </span>
               <input
@@ -189,62 +189,62 @@ export function LiquidacaoModal({
                 value={valorPago}
                 onChange={(e) => setValorPago(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface pl-9 pr-3 py-2 text-xs font-mono font-bold text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="h-10 w-full rounded-3 border border-border bg-surface pl-10 pr-3.5 text-xs lg:text-sm font-mono font-bold text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
                 required
               />
             </div>
           </div>
 
           {/* Juros, Multa, Desconto em grid */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label className="text-[8.5pt] font-semibold text-fg-muted mb-1 block">Juros (R$)</label>
+              <label className="text-xs font-semibold text-fg-muted mb-1 block">Juros (R$)</label>
               <input
                 type="text"
                 value={valorJuros}
                 onChange={(e) => setValorJuros(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface px-2 py-1.5 text-xs font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="h-9.5 w-full rounded-3 border border-border bg-surface px-2.5 text-xs lg:text-sm font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
             <div>
-              <label className="text-[8.5pt] font-semibold text-fg-muted mb-1 block">Multa (R$)</label>
+              <label className="text-xs font-semibold text-fg-muted mb-1 block">Multa (R$)</label>
               <input
                 type="text"
                 value={valorMulta}
                 onChange={(e) => setValorMulta(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface px-2 py-1.5 text-xs font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="h-9.5 w-full rounded-3 border border-border bg-surface px-2.5 text-xs lg:text-sm font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
             <div>
-              <label className="text-[8.5pt] font-semibold text-fg-muted mb-1 block">Desconto (R$)</label>
+              <label className="text-xs font-semibold text-fg-muted mb-1 block">Desconto (R$)</label>
               <input
                 type="text"
                 value={valorDesconto}
                 onChange={(e) => setValorDesconto(maskCurrency(e.target.value))}
                 placeholder="0,00"
-                className="w-full rounded-3 border border-border bg-surface px-2 py-1.5 text-xs font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="h-9.5 w-full rounded-3 border border-border bg-surface px-2.5 text-xs lg:text-sm font-mono text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
           </div>
 
           {/* Observações */}
           <div>
-            <label className="text-xs font-semibold text-fg-muted mb-1 block">Observações</label>
+            <label className="text-xs lg:text-sm font-semibold text-fg-muted mb-1 block">Observações</label>
             <textarea
               value={observacoes}
               onChange={(e) => setObservacoes(e.target.value)}
               placeholder="Ex: Pago via PIX pelo Santander, comp. #12345..."
               rows={2}
-              className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
+              className="w-full rounded-3 border border-border bg-surface p-3 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
             />
           </div>
         </div>
 
         {/* Preview do resultado */}
-        <div className={`rounded-3 border p-3 mb-5 ${isParcial ? 'border-amber-500/30 bg-amber-500/10' : 'border-emerald-500/30 bg-emerald-500/10'}`}>
-          <div className="flex items-center justify-between text-xs">
+        <div className={`rounded-3 border p-3.5 mb-5 ${isParcial ? 'border-amber-500/30 bg-amber-500/10' : 'border-emerald-500/30 bg-emerald-500/10'}`}>
+          <div className="flex items-center justify-between text-xs lg:text-sm">
             <span className={`font-semibold ${isParcial ? 'text-amber-600' : 'text-emerald-600'}`}>
               {isParcial ? '⚠ Baixa Parcial — Saldo Restante:' : '✓ Liquidação Total'}
             </span>
@@ -255,13 +255,13 @@ export function LiquidacaoModal({
         </div>
 
         {/* Buttons */}
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-2.5">
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={isSubmitting}
-            className="text-xs"
+            className="h-10 text-xs lg:text-sm px-4"
           >
             Cancelar
           </Button>
@@ -269,9 +269,9 @@ export function LiquidacaoModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSubmitting}
-            className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="gap-2 h-10 text-xs lg:text-sm px-5 bg-emerald-600 hover:bg-emerald-700 text-white"
           >
-            <CheckCircle2 size={14} />
+            <CheckCircle2 size={16} />
             <span>{isSubmitting ? 'Registrando...' : 'Confirmar Pagamento'}</span>
           </Button>
         </div>

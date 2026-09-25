@@ -96,71 +96,72 @@ export default function RepresentantesPage() {
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Equipe Comercial</span>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Equipe Comercial</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+            <span className="font-mono text-xl font-bold text-fg-primary">
               {metrics.total} {metrics.total === 1 ? 'Vendedor' : 'Vendedores'}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {metrics.ativos} {metrics.ativos === 1 ? 'ativo' : 'ativos'}
             </span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Faturamento da Equipe (Mês)</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Faturamento da Equipe (Mês)</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+            <span className="font-mono text-xl font-bold text-fg-primary">
               {brl(metrics.totalVendasMes, false)}
             </span>
-            <span className="text-[11px] font-semibold text-accent-9 bg-accent-9/10 px-2 py-0.5 rounded-full">
+            <span className="text-[11px] xl:text-xs font-semibold text-accent-9 bg-accent-9/10 px-2 py-0.5 rounded-full">
               Mês atual
             </span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Total Comissões Provisionadas</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Total Comissões Provisionadas</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-accent-9">
+            <span className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400">
               {brl(metrics.totalComissoesMes, false)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">base de comissionamento</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">provisionado</span>
           </div>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-4 bg-surface p-3 border border-border/80 shadow-xs">
-        <div className="relative w-full sm:w-80">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
-          <Input
-            placeholder="Buscar por nome, apelido, email..."
-            className="pl-9 h-9 text-xs"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+      {/* Main Table Container */}
+      <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
+          <div className="relative w-full sm:w-80">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+            <Input
+              placeholder="Buscar por nome, apelido, email..."
+              className="pl-9 h-10 text-xs xl:text-[13px]"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <Button variant="outline" size="sm" className="gap-1.5 h-10 px-4 text-xs xl:text-[13px] text-fg-secondary cursor-pointer">
+              <Download size={14} />
+              <span>Relatório</span>
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs text-fg-secondary">
-            <Download size={14} />
-            <span>Relatório</span>
-          </Button>
-        </div>
-      </div>
 
-      {/* Representatives Table */}
-      <div className="rounded-5 border border-border/80 bg-surface shadow-1 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[9pt] uppercase">
-            <thead className="bg-brand-100/60 border-b border-border text-fg-muted font-bold uppercase tracking-wider text-[9pt]">
+        {/* Representatives Table */}
+        <div className="overflow-x-auto rounded-3 border border-border">
+          <table className="w-full text-left text-xs xl:text-[13px]">
+            <thead className="bg-brand-50 border-b border-border text-fg-muted font-semibold uppercase tracking-wider text-[11px] xl:text-xs">
               <tr>
-                <th className="px-5 py-3">Código / Nome</th>
-                <th className="px-4 py-3">Contato</th>
-                <th className="px-4 py-3 text-center">Taxa Comissão</th>
-                <th className="px-4 py-3 text-right">Vendas do Mês</th>
+                <th className="px-4 py-3">Código / Nome</th>
+                <th className="px-4 py-3 hidden md:table-cell">Contato</th>
+                <th className="px-4 py-3 text-center hidden lg:table-cell">Taxa Comissão</th>
+                <th className="px-4 py-3 text-right hidden sm:table-cell">Vendas do Mês</th>
                 <th className="px-4 py-3 text-right">Comissão Estimada</th>
                 <th className="px-4 py-3 text-center">Status</th>
               </tr>
@@ -183,10 +184,10 @@ export default function RepresentantesPage() {
                   const comissaoPct = parseFloat(r.comissaoPercentual || '0');
 
                   return (
-                    <tr key={r.id} className="hover:bg-brand-100/40 transition-colors">
-                      <td className="px-5 py-3 font-medium text-fg-primary">
+                    <tr key={r.id} className="hover:bg-brand-50/60 transition-colors">
+                      <td className="px-4 py-2.5 font-medium text-fg-primary">
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-brand-200 text-fg-secondary shrink-0 font-bold text-xs">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-brand-100 text-fg-secondary shrink-0 font-bold text-xs">
                             {r.nome.slice(0, 2).toUpperCase()}
                           </div>
                           <div>
@@ -194,45 +195,45 @@ export default function RepresentantesPage() {
                               <span className="font-mono text-xs font-bold text-accent-9">
                                 #{String(r.codigo).padStart(3, '0')}
                               </span>
-                              <span className="font-bold text-fg-primary text-[9pt] uppercase tracking-tight">
+                              <span className="font-bold text-fg-primary">
                                 {r.nome}
                               </span>
                             </div>
                             {r.apelido && (
-                              <p className="text-[10px] text-fg-muted normal-case font-medium">
+                              <p className="text-[11px] text-fg-muted font-medium">
                                 Conhecido como: {r.apelido}
                               </p>
                             )}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-fg-secondary text-[9pt] normal-case">
+                      <td className="px-4 py-2.5 text-fg-secondary hidden md:table-cell">
                         <div>{r.email || '—'}</div>
                         {r.telefone && (
-                          <div className="text-[10px] text-fg-muted">{r.telefone}</div>
+                          <div className="text-[11px] text-fg-muted font-mono">{r.telefone}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-center font-bold text-accent-9 text-[9pt]">
+                      <td className="px-4 py-2.5 text-center font-bold text-accent-9 hidden lg:table-cell">
                         {comissaoPct > 0 ? `${comissaoPct.toFixed(1)}%` : '3.0% (Padrão)'}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-fg-primary text-[9pt]">
+                      <td className="px-4 py-2.5 text-right font-bold font-mono text-fg-primary hidden sm:table-cell">
                         {brl(r.salesMonth, false)}
-                        <span className="block text-[10px] text-fg-muted font-normal normal-case">
+                        <span className="block text-[11px] text-fg-muted font-normal">
                           {r.salesCount} {r.salesCount === 1 ? 'pedido' : 'pedidos'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400 text-[9pt]">
+                      <td className="px-4 py-2.5 text-right font-bold font-mono text-emerald-600 dark:text-emerald-400">
                         {brl(r.commissionMonth, false)}
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-2.5 text-center">
                         {r.ativo ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 size={11} />
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] xl:text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 size={12} />
                             Ativo
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-brand-200 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-fg-muted">
-                            <XCircle size={11} />
+                          <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] xl:text-xs font-bold text-fg-muted">
+                            <XCircle size={12} />
                             Inativo
                           </span>
                         )}

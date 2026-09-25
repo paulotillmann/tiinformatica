@@ -166,21 +166,21 @@ export function LogsTab() {
     switch (status) {
       case 'Sucesso':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9pt] font-semibold text-emerald-600 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] xl:text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 size={10} />
             Sucesso
           </span>
         );
       case 'Aviso':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[9pt] font-semibold text-amber-600 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] xl:text-[11px] font-semibold text-amber-600 dark:text-amber-400">
             <AlertTriangle size={10} />
             Aviso
           </span>
         );
       case 'Falha':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[9pt] font-semibold text-rose-600 dark:text-rose-400">
+          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] xl:text-[11px] font-semibold text-rose-600 dark:text-rose-400">
             <XCircle size={10} />
             Falha
           </span>
@@ -205,7 +205,7 @@ export function LogsTab() {
     }
 
     return (
-      <span className={cn('font-mono text-[9pt] font-bold px-2 py-0.5 rounded border uppercase', colorClasses)}>
+      <span className={cn('font-mono text-[10px] xl:text-[11px] font-bold px-2 py-0.5 rounded border uppercase', colorClasses)}>
         {acao}
       </span>
     );
@@ -237,15 +237,15 @@ export function LogsTab() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-display text-tgph-3 font-bold text-fg-primary">
+              <h3 className="font-display text-sm xl:text-base font-bold text-fg-primary">
                 Trilha de Auditoria & Logs de Processos
               </h3>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9pt] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] xl:text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 <Database size={10} />
                 Supabase audit_logs
               </span>
             </div>
-            <p className="text-tgph-1 text-fg-muted mt-0.5">
+            <p className="text-xs xl:text-[13px] text-fg-muted mt-0.5">
               Histórico imutável de todas as transações, operações cadastrais e acessos autenticados na base de dados.
             </p>
           </div>
@@ -256,9 +256,9 @@ export function LogsTab() {
             type="button"
             onClick={() => fetchLogs(true)}
             disabled={isLoading || isRefreshing}
-            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 py-1.5 text-[9pt] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 h-10 text-xs xl:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <RefreshCw size={12} className={cn(isRefreshing && 'animate-spin text-accent-9')} />
+            <RefreshCw size={14} className={cn(isRefreshing && 'animate-spin text-accent-9')} />
             <span>{isRefreshing ? 'Atualizando...' : 'Atualizar'}</span>
           </button>
 
@@ -266,9 +266,9 @@ export function LogsTab() {
             type="button"
             onClick={handleExportCSV}
             disabled={filteredLogs.length === 0}
-            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-1.5 px-3.5 text-[9pt] font-semibold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] h-10 px-4 text-xs xl:text-[13px] font-semibold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
           >
-            <Download size={13} />
+            <Download size={14} />
             <span>Exportar CSV</span>
           </button>
         </div>
@@ -276,7 +276,7 @@ export function LogsTab() {
 
       {/* Error Banner if any */}
       {error && (
-        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3 text-[9pt] text-rose-600 dark:text-rose-400 flex items-center justify-between">
+        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3 text-xs xl:text-[13px] text-rose-600 dark:text-rose-400 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <XCircle size={14} className="shrink-0" />
             <span>{error}</span>
@@ -294,22 +294,22 @@ export function LogsTab() {
       {/* Search & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
           <input
             type="text"
             placeholder="Buscar por usuário, ação, tabela, descrição ou IP..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="h-8.5 w-full rounded-3 border border-border bg-surface pl-8 pr-3 text-[9pt] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+            className="h-10 w-full rounded-3 border border-border bg-surface pl-9 pr-3 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[9pt]">
+        <div className="flex flex-wrap items-center gap-2 text-xs xl:text-[13px]">
           {/* Tabela / Módulo Filter */}
           <select
             value={tableFilter}
             onChange={(e) => setTableFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 cursor-pointer"
           >
             <option value="todos">Todas as Tabelas ({availableTables.length})</option>
             {availableTables.map((t) => (
@@ -323,7 +323,7 @@ export function LogsTab() {
           <select
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 cursor-pointer"
           >
             <option value="todos">Todas as Operações ({availableActions.length})</option>
             {availableActions.map((a) => (
@@ -337,7 +337,7 @@ export function LogsTab() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 cursor-pointer"
           >
             <option value="todos">Todos os Status</option>
             <option value="Sucesso">Sucesso</option>
@@ -349,20 +349,20 @@ export function LogsTab() {
 
       {/* Logs Table Grid */}
       <div className="overflow-x-auto rounded-4 border border-border bg-surface shadow-sm">
-        <table className="w-full text-left text-[9pt]">
+        <table className="w-full text-left text-xs xl:text-[13px]">
           <thead>
-            <tr className="border-b border-border/70 bg-surface-subtle text-[9pt] font-bold uppercase tracking-wider text-fg-muted">
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Data &amp; Hora</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Usuário / Responsável</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Tabela / Módulo</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Operação</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Descrição do Processo</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Origem / IP</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-center">Status</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-right">Ações</th>
+            <tr className="border-b border-border/70 bg-surface-subtle text-[11px] xl:text-xs font-bold uppercase tracking-wider text-fg-muted">
+              <th className="py-2.5 px-3">Data &amp; Hora</th>
+              <th className="py-2.5 px-3">Usuário</th>
+              <th className="hidden sm:table-cell py-2.5 px-3">Tabela / Módulo</th>
+              <th className="py-2.5 px-3">Operação</th>
+              <th className="py-2.5 px-3">Descrição do Processo</th>
+              <th className="hidden xl:table-cell py-2.5 px-3">Origem / IP</th>
+              <th className="hidden md:table-cell py-2.5 px-3 text-center">Status</th>
+              <th className="py-2.5 px-3 text-right">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/40 text-[9pt]">
+          <tbody className="divide-y divide-border/40">
             {isLoading ? (
               // Loading Skeleton Rows
               Array.from({ length: 6 }).map((_, idx) => (
@@ -374,7 +374,7 @@ export function LogsTab() {
                     <div className="h-3.5 w-32 bg-brand-200/60 rounded mb-1" />
                     <div className="h-2.5 w-20 bg-brand-200/40 rounded" />
                   </td>
-                  <td className="py-3 px-3">
+                  <td className="hidden sm:table-cell py-3 px-3">
                     <div className="h-3.5 w-24 bg-brand-200/60 rounded" />
                   </td>
                   <td className="py-3 px-3">
@@ -383,10 +383,10 @@ export function LogsTab() {
                   <td className="py-3 px-3">
                     <div className="h-3.5 w-64 bg-brand-200/60 rounded" />
                   </td>
-                  <td className="py-3 px-3">
+                  <td className="hidden xl:table-cell py-3 px-3">
                     <div className="h-3.5 w-20 bg-brand-200/60 rounded" />
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="hidden md:table-cell py-3 px-3 text-center">
                     <div className="h-4 w-14 bg-brand-200/60 rounded-full mx-auto" />
                   </td>
                   <td className="py-3 px-3 text-right">
@@ -399,30 +399,30 @@ export function LogsTab() {
                 <tr
                   key={log.id}
                   onClick={() => setSelectedLog(log)}
-                  className="hover:bg-brand-50/80 transition-colors cursor-pointer group text-[9pt]"
+                  className="hover:bg-brand-50/80 transition-colors cursor-pointer group"
                 >
                   {/* Timestamp */}
-                  <td className="py-2.5 px-3 font-mono text-[9pt] text-fg-muted whitespace-nowrap">
+                  <td className="py-2.5 px-3 font-mono text-[11px] xl:text-xs text-fg-muted whitespace-nowrap">
                     {formatDate(log.createdAt)}
                   </td>
 
                   {/* User */}
                   <td className="py-2.5 px-3 whitespace-nowrap">
-                    <p className="font-semibold text-fg-primary text-[9pt] leading-tight group-hover:text-accent-9 transition-colors">
+                    <p className="font-semibold text-fg-primary text-xs xl:text-[13px] leading-tight group-hover:text-accent-9 transition-colors">
                       {log.userName}
                     </p>
-                    <p className="text-[9pt] text-fg-muted leading-tight">
+                    <p className="text-[11px] xl:text-xs text-fg-muted leading-tight">
                       {log.userRole}
                     </p>
                   </td>
 
                   {/* Table / Module */}
-                  <td className="py-2.5 px-3 whitespace-nowrap">
+                  <td className="hidden sm:table-cell py-2.5 px-3 whitespace-nowrap">
                     <div className="flex flex-col">
-                      <span className="font-medium text-fg-secondary text-[9pt]">
+                      <span className="font-medium text-fg-secondary text-xs xl:text-[13px]">
                         {TABLE_LABELS[log.tabela] || log.tabela}
                       </span>
-                      <span className="font-mono text-[9pt] text-fg-muted opacity-80">
+                      <span className="font-mono text-[10px] xl:text-[11px] text-fg-muted opacity-80">
                         {log.tabela}
                       </span>
                     </div>
@@ -434,24 +434,24 @@ export function LogsTab() {
                   </td>
 
                   {/* Description */}
-                  <td className="py-2.5 px-3 text-[9pt] text-fg-secondary max-w-md">
-                    <p className="truncate font-sans text-[9pt]" title={log.descricao}>
+                  <td className="py-2.5 px-3 text-xs xl:text-[13px] text-fg-secondary max-w-md">
+                    <p className="truncate font-sans text-xs xl:text-[13px]" title={log.descricao}>
                       {log.descricao}
                     </p>
                     {log.camposAlterados && log.camposAlterados.length > 0 && (
-                      <p className="text-[9pt] font-mono text-accent-9 mt-0.5 truncate">
+                      <p className="text-[11px] font-mono text-accent-9 mt-0.5 truncate">
                         Campos: {log.camposAlterados.join(', ')}
                       </p>
                     )}
                   </td>
 
                   {/* IP */}
-                  <td className="py-2.5 px-3 font-mono text-[9pt] text-fg-muted whitespace-nowrap">
+                  <td className="hidden xl:table-cell py-2.5 px-3 font-mono text-[11px] xl:text-xs text-fg-muted whitespace-nowrap">
                     {log.ipAddress}
                   </td>
 
                   {/* Status */}
-                  <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                  <td className="hidden md:table-cell py-2.5 px-3 text-center whitespace-nowrap">
                     {getStatusBadge(log.status)}
                   </td>
 
@@ -463,10 +463,10 @@ export function LogsTab() {
                         e.stopPropagation();
                         setSelectedLog(log);
                       }}
-                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-[9pt] font-semibold text-fg-secondary hover:text-accent-9 hover:bg-brand-100 transition-colors"
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-fg-secondary hover:text-accent-9 hover:bg-brand-100 transition-colors"
                       title="Inspecionar detalhes JSON"
                     >
-                      <Eye size={12} />
+                      <Eye size={13} />
                       <span>Ver</span>
                     </button>
                   </td>
@@ -474,7 +474,7 @@ export function LogsTab() {
               ))
             ) : (
               <tr>
-                <td colSpan={8} className="py-10 text-center text-[9pt] text-fg-muted">
+                <td colSpan={8} className="py-10 text-center text-xs xl:text-[13px] text-fg-muted">
                   Nenhum registro de auditoria encontrado para os filtros selecionados.
                 </td>
               </tr>
@@ -495,7 +495,7 @@ export function LogsTab() {
       )}
 
       {/* Footer Info */}
-      <div className="flex flex-col sm:flex-row items-center justify-between text-[9pt] text-fg-muted pt-2 border-t border-border/50 gap-2">
+      <div className="flex flex-col sm:flex-row items-center justify-between text-xs xl:text-[13px] text-fg-muted pt-2 border-t border-border/50 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span>
             Exibindo <strong>{paginatedLogs.length}</strong> de <strong>{filteredLogs.length}</strong> eventos filtrados (Total carregado: <strong>{logs.length}</strong>)
@@ -523,11 +523,11 @@ export function LogsTab() {
                   <FileText size={16} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-fg-primary flex items-center gap-2">
+                  <h4 className="text-xs xl:text-[13px] font-bold text-fg-primary flex items-center gap-2">
                     <span>Detalhes do Evento de Auditoria</span>
                     {getActionBadge(selectedLog.acao)}
                   </h4>
-                  <p className="text-[9pt] text-fg-muted font-mono">
+                  <p className="text-[11px] text-fg-muted font-mono">
                     ID: {selectedLog.id}
                   </p>
                 </div>
@@ -535,40 +535,40 @@ export function LogsTab() {
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
-                className="rounded-2 p-1.5 text-fg-muted hover:text-fg-primary hover:bg-brand-100 transition-colors"
+                className="rounded-2 p-1.5 text-fg-muted hover:text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="p-4 space-y-4 overflow-y-auto text-[9pt]">
+            <div className="p-4 space-y-4 overflow-y-auto text-xs xl:text-[13px]">
               {/* Summary Cards Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="p-2.5 rounded-3 bg-brand-50 border border-border/70">
-                  <span className="text-[9pt] font-semibold text-fg-muted block">Tabela</span>
-                  <span className="text-[9pt] font-mono font-bold text-fg-primary">{selectedLog.tabela}</span>
+                  <span className="text-[11px] font-semibold text-fg-muted block">Tabela</span>
+                  <span className="text-xs font-mono font-bold text-fg-primary">{selectedLog.tabela}</span>
                 </div>
                 <div className="p-2.5 rounded-3 bg-brand-50 border border-border/70">
-                  <span className="text-[9pt] font-semibold text-fg-muted block">Data &amp; Hora</span>
-                  <span className="text-[9pt] font-mono text-fg-primary">{formatDate(selectedLog.createdAt)}</span>
+                  <span className="text-[11px] font-semibold text-fg-muted block">Data &amp; Hora</span>
+                  <span className="text-xs font-mono text-fg-primary">{formatDate(selectedLog.createdAt)}</span>
                 </div>
                 <div className="p-2.5 rounded-3 bg-brand-50 border border-border/70">
-                  <span className="text-[9pt] font-semibold text-fg-muted block">Usuário</span>
-                  <span className="text-[9pt] font-semibold text-fg-primary truncate block">{selectedLog.userName}</span>
+                  <span className="text-[11px] font-semibold text-fg-muted block">Usuário</span>
+                  <span className="text-xs font-semibold text-fg-primary truncate block">{selectedLog.userName}</span>
                 </div>
                 <div className="p-2.5 rounded-3 bg-brand-50 border border-border/70">
-                  <span className="text-[9pt] font-semibold text-fg-muted block">IP Origem</span>
-                  <span className="text-[9pt] font-mono text-fg-primary">{selectedLog.ipAddress}</span>
+                  <span className="text-[11px] font-semibold text-fg-muted block">IP Origem</span>
+                  <span className="text-xs font-mono text-fg-primary">{selectedLog.ipAddress}</span>
                 </div>
               </div>
 
               {/* Description */}
               <div className="p-3 rounded-3 bg-brand-100/50 border border-border">
-                <span className="text-[9pt] font-bold text-fg-secondary block mb-0.5">Descrição Processada:</span>
-                <p className="text-[9pt] text-fg-primary font-medium">{selectedLog.descricao}</p>
+                <span className="text-[11px] font-bold text-fg-secondary block mb-0.5">Descrição Processada:</span>
+                <p className="text-xs xl:text-[13px] text-fg-primary font-medium">{selectedLog.descricao}</p>
                 {selectedLog.registroId && (
-                  <p className="text-[9pt] font-mono text-fg-muted mt-1">
+                  <p className="text-[11px] font-mono text-fg-muted mt-1">
                     ID do Registro: {selectedLog.registroId}
                   </p>
                 )}
@@ -577,10 +577,10 @@ export function LogsTab() {
               {/* Altered Fields if any */}
               {selectedLog.camposAlterados && selectedLog.camposAlterados.length > 0 && (
                 <div>
-                  <span className="text-[9pt] font-bold text-fg-primary block mb-1">Campos Modificados:</span>
+                  <span className="text-xs font-bold text-fg-primary block mb-1">Campos Modificados:</span>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedLog.camposAlterados.map((field) => (
-                      <span key={field} className="rounded bg-accent-9/15 border border-accent-9/30 px-2 py-0.5 text-[9pt] font-mono font-bold text-accent-9">
+                      <span key={field} className="rounded bg-accent-9/15 border border-accent-9/30 px-2 py-0.5 text-[11px] font-mono font-bold text-accent-9">
                         {field}
                       </span>
                     ))}
@@ -592,22 +592,22 @@ export function LogsTab() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Dados Novos */}
                 <div className="space-y-1">
-                  <span className="text-[9pt] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                     <CheckCircle2 size={12} />
                     Dados Novos (Snapshot / Payload):
                   </span>
-                  <pre className="p-2.5 rounded-3 bg-slate-950 text-slate-200 text-[9pt] font-mono overflow-x-auto max-h-48 border border-slate-800">
+                  <pre className="p-2.5 rounded-3 bg-slate-950 text-slate-200 text-xs font-mono overflow-x-auto max-h-48 border border-slate-800">
                     {selectedLog.dadosNovos ? JSON.stringify(selectedLog.dadosNovos, null, 2) : 'null'}
                   </pre>
                 </div>
 
                 {/* Dados Antigos */}
                 <div className="space-y-1">
-                  <span className="text-[9pt] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                  <span className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
                     <Clock size={12} />
                     Dados Anteriores (Pré-alteração):
                   </span>
-                  <pre className="p-2.5 rounded-3 bg-slate-950 text-slate-200 text-[9pt] font-mono overflow-x-auto max-h-48 border border-slate-800">
+                  <pre className="p-2.5 rounded-3 bg-slate-950 text-slate-200 text-xs font-mono overflow-x-auto max-h-48 border border-slate-800">
                     {selectedLog.dadosAntigos ? JSON.stringify(selectedLog.dadosAntigos, null, 2) : 'null'}
                   </pre>
                 </div>
@@ -615,9 +615,9 @@ export function LogsTab() {
 
               {/* User Agent */}
               {selectedLog.userAgent && (
-                <div className="pt-2 border-t border-border/50 text-[9pt] text-fg-muted">
+                <div className="pt-2 border-t border-border/50 text-xs text-fg-muted">
                   <span className="font-semibold block mb-0.5">User Agent:</span>
-                  <p className="font-mono text-[9pt] break-all bg-brand-50 p-1.5 rounded border border-border/50">
+                  <p className="font-mono text-[11px] break-all bg-brand-50 p-1.5 rounded border border-border/50">
                     {selectedLog.userAgent}
                   </p>
                 </div>
@@ -629,7 +629,7 @@ export function LogsTab() {
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
-                className="rounded-3 border border-border bg-surface px-4 py-1.5 text-[9pt] font-semibold text-fg-primary hover:bg-brand-100 transition-colors"
+                className="rounded-3 border border-border bg-surface px-4 py-1.5 text-xs xl:text-[13px] font-semibold text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
               >
                 Fechar
               </button>

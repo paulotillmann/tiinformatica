@@ -92,110 +92,111 @@ export default function FrotaPage() {
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Veículos na Frota</span>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Veículos na Frota</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">8 Unidades</span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="font-mono text-xl font-bold text-fg-primary">8 Unidades</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               100% Rastreados
             </span>
           </div>
         </div>
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Em Rota de Entrega</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Em Rota de Entrega</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-sky-600">5 Veículos</span>
-            <span className="text-[11px] font-semibold text-fg-muted">em trânsito</span>
+            <span className="font-mono text-xl font-bold text-sky-600 dark:text-sky-400">5 Veículos</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">em trânsito</span>
           </div>
         </div>
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Disponíveis no Pátio</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Disponíveis no Pátio</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-emerald-600">2 Veículos</span>
-            <span className="text-[11px] font-semibold text-fg-muted">prontos</span>
+            <span className="font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400">2 Veículos</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">prontos</span>
           </div>
         </div>
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Em Manutenção</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Em Manutenção</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-amber-600">1 Veículo</span>
-            <span className="text-[11px] font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+            <span className="font-mono text-xl font-bold text-amber-600 dark:text-amber-400">1 Veículo</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
               Revisão
             </span>
           </div>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-4 bg-surface p-3 border border-border/80 shadow-xs">
-        <div className="relative w-full sm:w-80">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
-          <Input
-            placeholder="Buscar por placa, modelo ou motorista..."
-            className="pl-9 h-9 text-xs"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+      {/* Main Table Container */}
+      <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
+          <div className="relative w-full sm:w-80">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+            <Input
+              placeholder="Buscar por placa, modelo ou motorista..."
+              className="pl-9 h-10 text-xs xl:text-[13px]"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <Button variant="outline" size="sm" className="gap-1.5 h-10 px-4 text-xs xl:text-[13px] text-fg-secondary cursor-pointer">
+              <Filter size={14} />
+              <span>Status</span>
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5 h-10 px-4 text-xs xl:text-[13px] text-fg-secondary cursor-pointer">
+              <Download size={14} />
+              <span>Relatório</span>
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs text-fg-secondary">
-            <Filter size={14} />
-            <span>Status</span>
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs text-fg-secondary">
-            <Download size={14} />
-            <span>Relatório de Combustível</span>
-          </Button>
-        </div>
-      </div>
 
-      {/* Fleet Table */}
-      <div className="rounded-5 border border-border/80 bg-surface shadow-1 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[9pt] uppercase">
-            <thead className="bg-brand-100/60 border-b border-border text-fg-muted font-bold uppercase tracking-wider text-[9pt]">
+        {/* Fleet Table */}
+        <div className="overflow-x-auto rounded-3 border border-border">
+          <table className="w-full text-left text-xs xl:text-[13px]">
+            <thead className="bg-brand-50 border-b border-border text-fg-muted font-semibold uppercase tracking-wider text-[11px] xl:text-xs">
               <tr>
-                <th className="px-5 py-3">Placa / Veículo</th>
-                <th className="px-4 py-3">Motorista Responsável</th>
-                <th className="px-4 py-3">Odômetro</th>
-                <th className="px-4 py-3">Combustível</th>
-                <th className="px-4 py-3">Destino / Localização Atual</th>
+                <th className="px-4 py-3">Placa / Veículo</th>
+                <th className="px-4 py-3 hidden sm:table-cell">Motorista</th>
+                <th className="px-4 py-3 hidden md:table-cell">Odômetro</th>
+                <th className="px-4 py-3 hidden lg:table-cell">Combustível</th>
+                <th className="px-4 py-3 hidden xl:table-cell">Destino / Localização</th>
                 <th className="px-4 py-3 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {filteredFleet.map((f) => (
-                <tr key={f.id} className="hover:bg-brand-100/40 transition-colors">
-                  <td className="px-5 py-3 font-medium text-fg-primary">
+                <tr key={f.id} className="hover:bg-brand-50/60 transition-colors">
+                  <td className="px-4 py-2.5 font-medium text-fg-primary">
                     <div className="flex items-center gap-2">
-                      <div className="flex h-6.5 w-6.5 items-center justify-center rounded-2 bg-sky-500/10 text-sky-600 shrink-0">
-                        <Truck size={13} />
+                      <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-sky-500/10 text-sky-600 shrink-0">
+                        <Truck size={14} />
                       </div>
                       <div>
-                        <span className="font-bold text-fg-primary block font-mono text-[9pt] uppercase tracking-tight">{f.plate}</span>
-                        <span className="text-[9pt] text-fg-muted uppercase font-normal">{f.vehicle}</span>
+                        <span className="font-bold text-fg-primary block font-mono tracking-tight">{f.plate}</span>
+                        <span className="text-[11px] xl:text-xs text-fg-muted">{f.vehicle}</span>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-bold text-fg-primary text-[9pt] uppercase">{f.driver}</td>
-                  <td className="px-4 py-3 text-fg-secondary font-mono text-[9pt] uppercase">{f.odometer}</td>
-                  <td className="px-4 py-3 text-fg-secondary font-bold text-[9pt] uppercase">{f.fuel}</td>
-                  <td className="px-4 py-3 text-fg-muted text-[9pt] uppercase">{f.route}</td>
-                  <td className="px-4 py-3 text-center">
+                  <td className="px-4 py-2.5 font-bold text-fg-primary hidden sm:table-cell">{f.driver}</td>
+                  <td className="px-4 py-2.5 text-fg-secondary font-mono hidden md:table-cell">{f.odometer}</td>
+                  <td className="px-4 py-2.5 text-fg-secondary font-bold hidden lg:table-cell">{f.fuel}</td>
+                  <td className="px-4 py-2.5 text-fg-muted hidden xl:table-cell">{f.route}</td>
+                  <td className="px-4 py-2.5 text-center">
                     {f.status === 'Em Trânsito' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-sky-600 dark:text-sky-400">
-                        <MapPin size={11} />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2.5 py-0.5 text-[11px] xl:text-xs font-bold text-sky-600 dark:text-sky-400">
+                        <MapPin size={12} />
                         {f.status}
                       </span>
                     ) : f.status === 'Disponível' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 size={11} />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] xl:text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 size={12} />
                         {f.status}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[9pt] font-bold lowercase text-amber-600 dark:text-amber-400">
-                        <AlertTriangle size={11} />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] xl:text-xs font-bold text-amber-600 dark:text-amber-400">
+                        <AlertTriangle size={12} />
                         {f.status}
                       </span>
                     )}

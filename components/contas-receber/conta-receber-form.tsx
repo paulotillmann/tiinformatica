@@ -250,14 +250,14 @@ export function ContaReceberForm({
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-3 pb-4 border-b border-border/60">
-        <div className="flex h-9 w-9 items-center justify-center rounded-3 bg-emerald-500/10">
-          <FileText size={18} className="text-emerald-600" />
+        <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-emerald-500/10">
+          <FileText size={20} className="text-emerald-600" />
         </div>
         <div>
-          <h3 className="font-display text-tgph-3 font-bold text-fg-primary">
-            {isEdit ? 'Editar Título' : 'Novo Título Manual'}
+          <h3 className="font-bold text-base lg:text-lg text-fg-primary">
+            {isEdit ? 'Editar Título a Receber' : 'Novo Título a Receber'}
           </h3>
-          <p className="text-[9pt] text-fg-muted">
+          <p className="text-xs lg:text-sm text-fg-muted font-medium">
             {isEdit
               ? `Editando ${initialData?.documento}`
               : 'Cadastre um título avulso, vencido ou gere parcelamentos no contas a receber'}
@@ -267,8 +267,8 @@ export function ContaReceberForm({
 
       {/* Error */}
       {error && (
-        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3">
-          <p className="text-xs font-medium text-rose-600">{error}</p>
+        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3.5">
+          <p className="text-xs lg:text-sm font-bold text-rose-600">{error}</p>
         </div>
       )}
 
@@ -276,8 +276,8 @@ export function ContaReceberForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Documento */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <FileText size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary mb-1.5 block">
+            <FileText size={13} className="inline mr-1 -mt-0.5 text-fg-muted" />
             Nº Documento / Prefixo
           </label>
           <input
@@ -285,20 +285,20 @@ export function ContaReceberForm({
             value={documento}
             onChange={(e) => setDocumento(e.target.value)}
             placeholder="Automático (ex: DUP-001)"
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 uppercase"
+            className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 uppercase font-mono font-medium"
           />
         </div>
 
         {/* Categoria */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Tag size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary mb-1.5 block">
+            <Tag size={13} className="inline mr-1 -mt-0.5 text-fg-muted" />
             Categoria
           </label>
           <select
             value={categoria}
             onChange={(e) => setCategoria(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+            className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary focus:border-accent-9 font-medium"
           >
             <option value="Venda">Venda</option>
             <option value="Serviço">Serviço</option>
@@ -310,15 +310,15 @@ export function ContaReceberForm({
 
         {/* Cliente */}
         <div className="sm:col-span-2">
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <User size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary mb-1.5 block">
+            <User size={13} className="inline mr-1 -mt-0.5 text-fg-muted" />
             Cliente / Devedor
           </label>
           <select
             value={clienteId}
             onChange={(e) => handleClienteChange(e.target.value)}
             disabled={isLoadingOptions}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9 disabled:opacity-50"
+            className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary focus:border-accent-9 disabled:opacity-50 font-medium"
           >
             <option value="">— Selecione o cliente —</option>
             {clientesOptions.map((c) => (
@@ -331,15 +331,15 @@ export function ContaReceberForm({
 
         {/* Forma de Pagamento */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <CreditCard size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary mb-1.5 block">
+            <CreditCard size={13} className="inline mr-1 -mt-0.5 text-fg-muted" />
             Forma de Pagamento
           </label>
           <select
             value={formaPagamentoId}
             onChange={(e) => handleFormaPgtoChange(e.target.value)}
             disabled={isLoadingOptions}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9 disabled:opacity-50"
+            className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary focus:border-accent-9 disabled:opacity-50 font-medium"
           >
             <option value="">— Selecione —</option>
             {formasPgtoOptions.map((f) => (
@@ -352,12 +352,12 @@ export function ContaReceberForm({
 
         {/* Valor Original com Máscara PT-BR */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <DollarSign size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary mb-1.5 block">
+            <DollarSign size={13} className="inline mr-1 -mt-0.5 text-fg-muted" />
             Valor Original (R$) *
           </label>
           <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-fg-muted">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs lg:text-sm font-bold text-fg-muted">
               R$
             </span>
             <input
@@ -365,7 +365,7 @@ export function ContaReceberForm({
               value={valorOriginal}
               onChange={(e) => setValorOriginal(maskCurrency(e.target.value))}
               placeholder="0,00"
-              className="h-9 w-full rounded-3 border border-border bg-surface pl-9 pr-3 text-xs font-mono font-bold text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+              className="h-10 w-full rounded-3 border border-border bg-surface pl-10 pr-3.5 text-xs lg:text-sm font-mono font-bold text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
               required
             />
           </div>
@@ -373,28 +373,28 @@ export function ContaReceberForm({
 
         {/* Data de Emissão (Base) */}
         <div>
-          <label className="text-xs font-semibold text-fg-secondary mb-1.5 block">
-            <Calendar size={12} className="inline mr-1" />
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary mb-1.5 block">
+            <Calendar size={13} className="inline mr-1 -mt-0.5 text-fg-muted" />
             Data de Emissão *
           </label>
           <input
             type="date"
             value={dataEmissao}
             onChange={(e) => setDataEmissao(e.target.value)}
-            className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+            className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary focus:border-accent-9 focus:ring-1 focus:ring-accent-9 font-medium"
             required
           />
         </div>
 
-        {/* Data de Vencimento (Aceita qualquer data: anterior/vencida, hoje ou futura) */}
+        {/* Data de Vencimento */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-semibold text-fg-secondary flex items-center gap-1">
-              <Clock size={12} className="inline" />
+            <label className="text-xs lg:text-[13px] font-semibold text-fg-secondary flex items-center gap-1">
+              <Clock size={13} className="inline text-fg-muted" />
               <span>Data de Vencimento {parcelasCalculadas.length > 1 ? '(1ª Parcela)' : '*'}</span>
             </label>
             {vencimentoStatus && (
-              <span className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${vencimentoStatus.badgeClass}`}>
+              <span className={`text-[10px] lg:text-[11px] font-bold px-2 py-0.5 rounded-full border ${vencimentoStatus.badgeClass}`}>
                 {vencimentoStatus.label}
               </span>
             )}
@@ -403,7 +403,7 @@ export function ContaReceberForm({
             type="date"
             value={dataVencimento}
             onChange={(e) => setDataVencimento(e.target.value)}
-            className={`h-9 w-full rounded-3 border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9 focus:ring-1 focus:ring-accent-9 ${
+            className={`h-10 w-full rounded-3 border bg-surface px-3 text-xs lg:text-sm text-fg-primary focus:border-accent-9 focus:ring-1 focus:ring-accent-9 font-medium ${
               vencimentoStatus?.tipo === 'vencido'
                 ? 'border-rose-300 dark:border-rose-900/60 bg-rose-50/20'
                 : 'border-border'
@@ -421,12 +421,12 @@ export function ContaReceberForm({
         {/* Condição de Pagamento / Parcelamento (Somente no Cadastro) */}
         {!isEdit && (
           <div className="sm:col-span-2 rounded-4 border border-border/70 bg-brand-50/50 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-fg-primary flex items-center gap-1.5">
-                <Layers size={14} className="text-accent-9" />
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <label className="text-xs lg:text-[13px] font-bold text-fg-primary flex items-center gap-1.5">
+                <Layers size={15} className="text-accent-9" />
                 Condição de Parcelamento
               </label>
-              <span className="text-[8.5pt] text-fg-muted">
+              <span className="text-[11px] text-fg-muted">
                 Exemplos: <strong>30/60/90</strong>, <strong>15/45</strong>, <strong>30 dias</strong>, <strong>3x</strong>
               </span>
             </div>
@@ -437,13 +437,13 @@ export function ContaReceberForm({
                 value={condicaoPagamento}
                 onChange={(e) => handleCondicaoChange(e.target.value)}
                 placeholder="Ex: 30/60/90 ou 15/45 ou 30 dias"
-                className="h-9 flex-1 rounded-3 border border-border bg-surface px-3 text-xs font-mono font-medium text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+                className="h-10 flex-1 rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm font-mono font-medium text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
               />
               {condicaoPagamento && (
                 <button
                   type="button"
                   onClick={() => setCondicaoPagamento('')}
-                  className="px-2.5 py-1 text-xs text-fg-muted hover:text-rose-600 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 text-xs text-fg-muted hover:text-rose-600 transition-colors cursor-pointer font-medium"
                 >
                   Limpar
                 </button>
@@ -452,13 +452,13 @@ export function ContaReceberForm({
 
             {/* Atalhos Rápidos */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[8pt] text-fg-muted font-medium mr-1">Atalhos:</span>
+              <span className="text-[11px] text-fg-muted font-medium mr-1">Atalhos:</span>
               {ATALHOS_PARCELAMENTO.map((item) => (
                 <button
                   key={item.value}
                   type="button"
                   onClick={() => handleCondicaoChange(item.value)}
-                  className={`px-2 py-0.5 rounded-full text-[8pt] font-semibold border transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
                     condicaoPagamento === item.value
                       ? 'bg-accent-9 text-white border-accent-9 shadow-sm'
                       : 'bg-surface border-border text-fg-secondary hover:border-accent-9 hover:text-accent-9'
@@ -473,36 +473,36 @@ export function ContaReceberForm({
             {parcelasCalculadas.length > 1 && (
               <div className="mt-3 pt-3 border-t border-border/60">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[8.5pt] font-bold text-fg-primary flex items-center gap-1 text-emerald-600">
-                    <Check size={12} />
+                  <span className="text-xs font-bold text-fg-primary flex items-center gap-1 text-emerald-600">
+                    <Check size={14} />
                     {parcelasCalculadas.length} Títulos serão gerados automaticamente:
                   </span>
-                  <span className="text-[8.5pt] font-bold text-fg-primary font-mono">
+                  <span className="text-xs font-bold text-fg-primary font-mono">
                     Total: {formatCurrencyBRL(parseCurrencyInput(valorOriginal))}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {parcelasCalculadas.map((p) => (
                     <div
                       key={p.numero}
-                      className={`rounded-3 border p-2.5 shadow-sm space-y-1 ${
+                      className={`rounded-3 border p-3 shadow-sm space-y-1.5 ${
                         p.isVencida ? 'border-rose-300 dark:border-rose-900/40 bg-rose-50/30' : 'border-border/80 bg-surface'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[8.5pt]">
+                      <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-fg-secondary">
                           Parcela {p.numero}/{p.total}
                         </span>
-                        <span className="font-mono font-bold text-emerald-600">
+                        <span className="font-mono font-bold text-emerald-600 text-sm">
                           {formatCurrencyBRL(p.valor)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-[8pt] text-fg-muted">
+                      <div className="flex items-center justify-between text-[11px] text-fg-muted">
                         <span>Vencimento:</span>
                         <span className={`font-semibold flex items-center gap-1 ${p.isVencida ? 'text-rose-600' : 'text-fg-primary'}`}>
                           {p.dataVencimento} ({p.dias}d)
-                          {p.isVencida && <span className="text-[7.5pt] px-1 py-0.2 bg-rose-500/10 text-rose-600 rounded font-bold">Vencida</span>}
+                          {p.isVencida && <span className="text-[10px] px-1.5 py-0.5 bg-rose-500/10 text-rose-600 rounded font-bold">Vencida</span>}
                         </span>
                       </div>
                     </div>
@@ -515,13 +515,13 @@ export function ContaReceberForm({
 
         {/* Observações */}
         <div className="sm:col-span-2">
-          <label className="text-xs font-semibold text-fg-muted mb-1.5 block">Observações</label>
+          <label className="text-xs lg:text-[13px] font-semibold text-fg-muted mb-1.5 block">Observações</label>
           <textarea
             value={observacoes}
             onChange={(e) => setObservacoes(e.target.value)}
             placeholder="Informações adicionais sobre o título..."
             rows={3}
-            className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
+            className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none font-medium"
           />
         </div>
       </div>
@@ -532,7 +532,7 @@ export function ContaReceberForm({
           type="button"
           onClick={onCancel}
           disabled={isSaving}
-          className="rounded-3 border border-border bg-surface px-5 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+          className="h-10 rounded-3 border border-border bg-surface px-5 text-xs lg:text-sm font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
         >
           Cancelar / Voltar à Lista
         </button>
@@ -540,12 +540,12 @@ export function ContaReceberForm({
         <button
           type="submit"
           disabled={isSaving}
-          className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-2 px-6 text-xs font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+          className="h-10 inline-flex items-center gap-2 rounded-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 px-6 text-xs lg:text-sm font-bold text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
         >
           {isSaving ? (
-            <div className="animate-spin h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full" />
+            <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
           ) : (
-            <Save size={14} />
+            <Save size={15} />
           )}
           <span>
             {isEdit

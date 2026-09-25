@@ -119,30 +119,30 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 animate-in fade-in duration-200">
+    <form onSubmit={handleSubmit} className="space-y-4 animate-in fade-in duration-200">
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-4 bg-brand-50 border border-border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-4 bg-brand-50 border border-border">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-3 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
             <PackagePlus size={22} />
           </div>
           <div>
-            <h3 className="font-display text-tgph-4 font-bold text-fg-primary">
+            <h3 className="font-display text-base font-bold text-fg-primary">
               Registrar Entrada de Estoque
             </h3>
-            <p className="text-tgph-1 text-fg-muted mt-0.5">
+            <p className="text-xs xl:text-[13px] text-fg-muted mt-0.5">
               Selecione o produto, informe quantidade, custo e dados da NF.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button type="button" onClick={onCancel} disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-4 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer">
+            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-4 h-9 text-xs xl:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer">
             <ArrowLeft size={14} /><span>Cancelar</span>
           </button>
           <button type="submit" disabled={isSubmitting}
-            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-2 px-5 text-xs font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50">
+            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] h-9 px-5 text-xs xl:text-[13px] font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50">
             <Save size={14} />
             <span>{isSubmitting ? 'Gravando...' : 'Registrar Entrada'}</span>
           </button>
@@ -150,26 +150,26 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
       </div>
 
       {errorMessage && (
-        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-2.5 animate-in slide-in-from-top-2">
+        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs xl:text-[13px] text-rose-600 dark:text-rose-400 flex items-start gap-2.5 animate-in slide-in-from-top-2">
           <AlertCircle size={16} className="shrink-0 mt-0.5" />
           <div className="space-y-0.5"><span className="font-bold">Erro:</span><p>{errorMessage}</p></div>
         </div>
       )}
 
-      <div className="rounded-5 border border-border/80 bg-surface shadow-1 overflow-hidden">
-        <div className="p-5 space-y-5">
+      <div className="rounded-4 border border-border bg-surface shadow-xs overflow-hidden">
+        <div className="p-4 xl:p-5 space-y-4 xl:space-y-5">
 
           {/* Produto Selection */}
-          <div className="space-y-2">
-            <label className="block text-[9pt] font-bold text-fg-primary">Produto: *</label>
+          <div className="space-y-1.5">
+            <label className="block text-xs xl:text-[13px] font-bold text-fg-primary">Produto: *</label>
             <div className="relative">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
               <input type="text" placeholder="Buscar por descrição, EAN ou código..."
                 value={productSearch} onChange={(e) => setProductSearch(e.target.value)}
-                className="h-8.5 w-full rounded-3 border border-border bg-surface pl-8 pr-3 text-[9pt] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 mb-1.5" />
+                className="h-9 w-full rounded-3 border border-border bg-surface pl-9 pr-3 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9 mb-2" />
             </div>
             <select value={produtoId} onChange={(e) => setProdutoId(e.target.value)} required
-              className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9">
+              className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9">
               <option value="">Selecione o produto...</option>
               {filteredProducts.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -181,27 +181,27 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
 
           {/* Produto Info Card */}
           {selectedProduct && (
-            <div className="p-3.5 rounded-3 bg-emerald-500/5 border border-emerald-500/20 text-[9pt] animate-in fade-in duration-200">
+            <div className="p-3.5 rounded-3 bg-emerald-500/5 border border-emerald-500/20 text-xs xl:text-[13px] animate-in fade-in duration-200">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <Boxes size={16} className="text-emerald-600 dark:text-emerald-400" />
+                  <Boxes size={18} className="text-emerald-600 dark:text-emerald-400" />
                   <div>
                     <span className="font-bold text-fg-primary uppercase">{selectedProduct.descricao}</span>
-                    <span className="text-fg-muted block text-[8.5pt]">
+                    <span className="text-fg-muted block text-[11px] xl:text-xs">
                       EAN: {selectedProduct.codigoEan || '—'} • {selectedProduct.unidadeMedida} • Custo atual: {formatCurrencyBRL(selectedProduct.precoCusto)}
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-4 text-[9pt]">
+                <div className="flex items-center gap-4 text-xs xl:text-[13px]">
                   <div className="text-center">
-                    <span className="block text-fg-muted font-semibold">Saldo Atual</span>
+                    <span className="block text-fg-muted font-semibold text-[11px] xl:text-xs">Saldo Atual</span>
                     <span className="font-bold text-fg-primary font-mono text-base">
                       {parseFloat(String(selectedProduct.estoqueAtual || '0')).toFixed(0)}
                     </span>
                   </div>
                   {saldoProjetado && parseFloat(String(quantidade).replace(',', '.')) > 0 && (
                     <div className="text-center">
-                      <span className="block text-fg-muted font-semibold">Após Entrada</span>
+                      <span className="block text-fg-muted font-semibold text-[11px] xl:text-xs">Após Entrada</span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono text-base">
                         {saldoProjetado.posterior.toFixed(0)}
                       </span>
@@ -215,30 +215,30 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
           {/* Quantidade e Custo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
-              <label className="block text-[9pt] font-bold text-fg-primary mb-1">Quantidade: *</label>
+              <label className="block text-xs xl:text-[13px] font-bold text-fg-primary mb-1">Quantidade: *</label>
               <input type="text" required placeholder="Ex: 50"
                 value={quantidade} onChange={(e) => setQuantidade(e.target.value)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono font-bold text-xs text-fg-primary focus:border-accent-9 focus:ring-1 focus:ring-accent-9" />
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono font-bold text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 focus:ring-1 focus:ring-accent-9" />
             </div>
             <div>
-              <label className="block text-[9pt] font-bold text-fg-primary mb-1">Custo Unitário (R$):</label>
+              <label className="block text-xs xl:text-[13px] font-bold text-fg-primary mb-1">Custo Unitário (R$):</label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-muted font-bold">R$</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs xl:text-[13px] text-fg-muted font-bold">R$</span>
                 <input type="text" placeholder="0,00"
                   value={custoUnitario} onChange={(e) => setCustoUnitario(maskCurrency(e.target.value))}
-                  className="h-9 w-full rounded-3 border border-border bg-surface pl-9 pr-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                  className="h-10 w-full rounded-3 border border-border bg-surface pl-9 pr-3 font-mono text-xs xl:text-[13px] text-fg-primary focus:border-accent-9" />
               </div>
             </div>
             <div>
-              <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Custo Total (calculado):</label>
-              <div className="h-9 w-full rounded-3 border border-border bg-brand-50 px-3 flex items-center font-mono font-bold text-xs text-emerald-600 dark:text-emerald-400">
+              <label className="block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1">Custo Total (calculado):</label>
+              <div className="h-10 w-full rounded-3 border border-border bg-brand-50 px-3 flex items-center font-mono font-bold text-xs xl:text-[13px] text-emerald-600 dark:text-emerald-400">
                 {formatCurrencyBRL(custoTotal)}
               </div>
             </div>
             <div>
-              <label className="block text-[9pt] font-bold text-fg-primary mb-1">Tipo de Entrada:</label>
+              <label className="block text-xs xl:text-[13px] font-bold text-fg-primary mb-1">Tipo de Entrada:</label>
               <select value={tipoEntrada} onChange={(e) => setTipoEntrada(e.target.value as TipoEntrada)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary focus:border-accent-9">
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9">
                 {TIPOS_ENTRADA.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
@@ -247,9 +247,9 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
           {/* Fornecedor e NF */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="sm:col-span-2">
-              <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Fornecedor:</label>
+              <label className="block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1">Fornecedor:</label>
               <select value={fornecedorId} onChange={(e) => setFornecedorId(e.target.value)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary focus:border-accent-9">
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9">
                 <option value="">Nenhum / Não informado</option>
                 {fornecedores.filter(f => f.ativo).map((f) => (
                   <option key={f.id} value={f.id}>{f.nomeRazaoSocial}{f.nomeFantasia ? ` (${f.nomeFantasia})` : ''}</option>
@@ -257,31 +257,31 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
               </select>
             </div>
             <div>
-              <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Número da NF:</label>
+              <label className="block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1">Número da NF:</label>
               <input type="text" placeholder="Ex: 123456"
                 value={numeroNf} onChange={(e) => setNumeroNf(e.target.value)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs xl:text-[13px] text-fg-primary focus:border-accent-9" />
             </div>
             <div>
-              <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Série NF:</label>
+              <label className="block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1">Série NF:</label>
               <input type="text" placeholder="1"
                 value={serieNf} onChange={(e) => setSerieNf(e.target.value)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs xl:text-[13px] text-fg-primary focus:border-accent-9" />
             </div>
           </div>
 
           {/* Data NF e Motivo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Data de Emissão NF:</label>
+              <label className="block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1">Data de Emissão NF:</label>
               <input type="date" value={dataNf} onChange={(e) => setDataNf(e.target.value)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9" />
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9" />
             </div>
             <div>
-              <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Motivo / Observação:</label>
+              <label className="block text-xs xl:text-[13px] font-semibold text-fg-primary mb-1">Motivo / Observação:</label>
               <input type="text" placeholder="Ex: Reposição mensal de estoque — Pedido #4522"
                 value={motivo} onChange={(e) => setMotivo(e.target.value)}
-                className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9" />
+                className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9" />
             </div>
           </div>
         </div>
@@ -290,11 +290,11 @@ export function EntryForm({ products, fornecedores, onSave, onCancel }: EntryFor
       {/* Bottom Actions */}
       <div className="flex items-center justify-end gap-2.5 pt-2">
         <button type="button" onClick={onCancel} disabled={isSubmitting}
-          className="rounded-3 border border-border bg-surface px-5 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer">
+          className="rounded-3 border border-border bg-surface px-5 h-9 text-xs xl:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer">
           Cancelar
         </button>
         <button type="submit" disabled={isSubmitting}
-          className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-2 px-6 text-xs font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50">
+          className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] h-9 px-6 text-xs xl:text-[13px] font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-emerald-500/50 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50">
           <Save size={14} />
           <span>{isSubmitting ? 'Gravando Entrada...' : 'Confirmar Entrada no Estoque'}</span>
         </button>

@@ -286,18 +286,18 @@ export function VendaForm({
 
       {/* ─── Seção 1: Identificação ─── */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 mb-3.5">
           <FileText size={16} className="text-accent-9" />
-          <h3 className="text-sm font-bold text-fg-primary">Identificação da Venda</h3>
+          <h3 className="text-sm xl:text-base font-bold text-fg-primary">Identificação da Venda</h3>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {/* Tipo */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Tipo *</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Tipo *</label>
             <select
               value={tipo}
               onChange={(e) => setTipo(e.target.value as TipoVenda)}
-              className="w-full h-9 rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors cursor-pointer"
+              className="w-full h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors cursor-pointer"
             >
               <option value="PRE_VENDA">Pré-venda</option>
               <option value="VENDA">Venda</option>
@@ -306,7 +306,7 @@ export function VendaForm({
 
           {/* Cliente */}
           <div className="space-y-1.5 relative sm:col-span-2">
-            <label className="text-xs font-semibold text-fg-secondary">Cliente</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Cliente</label>
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
               <input
@@ -318,7 +318,7 @@ export function VendaForm({
                   setShowClienteDropdown(true);
                 }}
                 onFocus={() => setShowClienteDropdown(true)}
-                className={`w-full h-9 rounded-3 border border-border bg-surface pl-9 pr-3 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors ${selectedCliente ? 'font-semibold' : ''}`}
+                className={`w-full h-10 rounded-3 border border-border bg-surface pl-9 pr-8 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors ${selectedCliente ? 'font-semibold' : ''}`}
               />
               {selectedCliente && (
                 <button
@@ -327,7 +327,7 @@ export function VendaForm({
                     setClienteId('');
                     setClienteSearch('');
                   }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg-primary cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-fg-muted hover:text-fg-primary cursor-pointer text-base"
                 >
                   ×
                 </button>
@@ -344,7 +344,7 @@ export function VendaForm({
                       setClienteSearch('');
                       setShowClienteDropdown(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-brand-100 transition-colors cursor-pointer"
+                    className="w-full text-left px-3 py-2 text-xs xl:text-[13px] hover:bg-brand-100 transition-colors cursor-pointer"
                   >
                     <span className="font-mono text-fg-muted mr-2">#{String(c.codigo).padStart(3, '0')}</span>
                     <span className="font-semibold text-fg-primary">{c.nomeRazaoSocial}</span>
@@ -359,11 +359,11 @@ export function VendaForm({
 
       {/* ─── Seção 2: Itens ─── */}
       <div>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-3.5">
           <div className="flex items-center gap-2">
             <ShoppingCart size={16} className="text-accent-9" />
-            <h3 className="text-sm font-bold text-fg-primary">Itens da Venda</h3>
-            <span className="text-xs text-fg-muted">({itens.length} {itens.length === 1 ? 'item' : 'itens'})</span>
+            <h3 className="text-sm xl:text-base font-bold text-fg-primary">Itens da Venda</h3>
+            <span className="text-xs xl:text-[13px] text-fg-muted">({itens.length} {itens.length === 1 ? 'item' : 'itens'})</span>
           </div>
         </div>
 
@@ -371,17 +371,17 @@ export function VendaForm({
         <div className="relative mb-4">
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Package size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+              <Package size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
               <input
                 type="text"
-                placeholder="Buscar produto por nome ou código..."
+                placeholder="Buscar produto por nome ou código para adicionar..."
                 value={produtoSearch}
                 onChange={(e) => {
                   setProdutoSearch(e.target.value);
                   setShowProdutoDropdown(true);
                 }}
                 onFocus={() => setShowProdutoDropdown(true)}
-                className="w-full h-9 rounded-3 border border-border bg-surface pl-9 pr-3 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
+                className="w-full h-10 rounded-3 border border-border bg-surface pl-9 pr-3 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors"
               />
             </div>
           </div>
@@ -392,7 +392,7 @@ export function VendaForm({
                   key={p.id}
                   type="button"
                   onClick={() => handleAddProduto(p)}
-                  className="w-full text-left px-3 py-2.5 text-xs hover:bg-brand-100 transition-colors border-b border-border/40 last:border-0 cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 text-xs xl:text-[13px] hover:bg-brand-100 transition-colors border-b border-border/40 last:border-0 cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
                     <div>
@@ -401,11 +401,11 @@ export function VendaForm({
                       <span className="text-fg-muted ml-2">({p.unidadeMedida})</span>
                     </div>
                     <div className="text-right">
-                      <span className="font-bold text-fg-primary">
+                      <span className="font-bold font-mono text-fg-primary">
                         {parseFloat(String(p.precoVenda || '0')).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                       </span>
-                      <span className="text-fg-muted ml-2 text-[8pt]">
-                        Est: {parseFloat(String(p.estoqueAtual || '0')).toFixed(0)}
+                      <span className="text-fg-muted ml-2 text-[11px]">
+                        Estoque: {parseFloat(String(p.estoqueAtual || '0')).toFixed(0)}
                       </span>
                     </div>
                   </div>
@@ -417,48 +417,48 @@ export function VendaForm({
 
         {/* Items table */}
         {itens.length > 0 ? (
-          <div className="overflow-x-auto rounded-3 border border-border/60">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-brand-100/40 border-b border-border text-fg-muted font-bold text-[8pt] uppercase">
+          <div className="overflow-x-auto rounded-3 border border-border">
+            <table className="w-full text-left text-xs xl:text-[13px]">
+              <thead className="bg-brand-50 border-b border-border text-fg-muted font-semibold text-[11px] xl:text-xs uppercase tracking-wider">
                 <tr>
-                  <th className="px-3 py-2 w-8">#</th>
-                  <th className="px-3 py-2">Produto</th>
-                  <th className="px-3 py-2 w-20 text-center">Qtd</th>
-                  <th className="px-3 py-2 w-28 text-right">Preço Unit.</th>
-                  <th className="px-3 py-2 w-20 text-center">Desc %</th>
-                  <th className="px-3 py-2 w-28 text-right">Total Item</th>
-                  <th className="px-3 py-2 w-10"></th>
+                  <th className="px-3 py-2.5 w-8">#</th>
+                  <th className="px-3 py-2.5">Produto</th>
+                  <th className="px-3 py-2.5 w-24 text-center">Qtd</th>
+                  <th className="px-3 py-2.5 w-32 text-right">Preço Unit.</th>
+                  <th className="px-3 py-2.5 w-24 text-center">Desc %</th>
+                  <th className="px-3 py-2.5 w-32 text-right">Total Item</th>
+                  <th className="px-3 py-2.5 w-10"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/40">
+              <tbody className="divide-y divide-border/50">
                 {itens.map((item, index) => (
-                  <tr key={index} className="hover:bg-brand-100/20 transition-colors">
-                    <td className="px-3 py-2 font-mono text-fg-muted text-[9pt]">{index + 1}</td>
-                    <td className="px-3 py-2">
-                      <div className="font-semibold text-fg-primary text-[9pt]">{item.produtoDescricao}</div>
-                      <div className="text-[8pt] text-fg-muted">{item.produtoUnidade}</div>
+                  <tr key={index} className="hover:bg-brand-50/50 transition-colors">
+                    <td className="px-3 py-2.5 font-mono text-fg-muted">{index + 1}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-fg-primary">{item.produtoDescricao}</div>
+                      <div className="text-[11px] text-fg-muted">{item.produtoUnidade}</div>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">
                       <input
                         type="number"
                         value={item.quantidade}
                         onChange={(e) => handleUpdateItem(index, 'quantidade', e.target.value)}
                         min="0.001"
                         step="0.001"
-                        className="w-full h-7 rounded-2 border border-border bg-surface px-2 text-xs text-center text-fg-primary focus:ring-1 focus:ring-accent-9/30"
+                        className="w-full h-8 rounded-2 border border-border bg-surface px-2 text-xs xl:text-[13px] font-mono font-bold text-center text-fg-primary focus:ring-1 focus:ring-accent-9/30"
                       />
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">
                       <input
                         type="number"
                         value={item.precoUnitario}
                         onChange={(e) => handleUpdateItem(index, 'precoUnitario', e.target.value)}
                         min="0"
                         step="0.01"
-                        className="w-full h-7 rounded-2 border border-border bg-surface px-2 text-xs text-right text-fg-primary focus:ring-1 focus:ring-accent-9/30"
+                        className="w-full h-8 rounded-2 border border-border bg-surface px-2 text-xs xl:text-[13px] font-mono text-right text-fg-primary focus:ring-1 focus:ring-accent-9/30"
                       />
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">
                       <input
                         type="number"
                         value={item.descontoItemPercentual}
@@ -466,19 +466,19 @@ export function VendaForm({
                         min="0"
                         max="100"
                         step="0.01"
-                        className="w-full h-7 rounded-2 border border-border bg-surface px-2 text-xs text-center text-fg-primary focus:ring-1 focus:ring-accent-9/30"
+                        className="w-full h-8 rounded-2 border border-border bg-surface px-2 text-xs xl:text-[13px] font-mono text-center text-fg-primary focus:ring-1 focus:ring-accent-9/30"
                       />
                     </td>
-                    <td className="px-3 py-2 text-right font-bold text-fg-primary text-[9pt]">
+                    <td className="px-3 py-2.5 text-right font-bold font-mono text-fg-primary">
                       {formatCurrency(calcItemTotal(item))}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2.5">
                       <button
                         type="button"
                         onClick={() => handleRemoveItem(index)}
-                        className="p-1 rounded-2 text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-2 text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={13} />
                       </button>
                     </td>
                   </tr>
@@ -487,24 +487,24 @@ export function VendaForm({
             </table>
           </div>
         ) : (
-          <div className="text-center py-10 rounded-3 border border-dashed border-border/60">
+          <div className="text-center py-10 rounded-3 border border-dashed border-border/80">
             <Package size={32} className="mx-auto text-fg-muted/40 mb-2" />
-            <p className="text-xs text-fg-muted font-semibold">Nenhum produto adicionado</p>
-            <p className="text-[10px] text-fg-muted mt-1">Use a busca acima para adicionar produtos à venda.</p>
+            <p className="text-xs xl:text-[13px] text-fg-muted font-semibold">Nenhum produto adicionado</p>
+            <p className="text-[11px] text-fg-muted mt-1">Use a busca acima para adicionar produtos à venda.</p>
           </div>
         )}
       </div>
 
       {/* ─── Seção 3: Financeiro ─── */}
       <div>
-        <div className="flex items-center gap-2 mb-4">
+        <div className="flex items-center gap-2 mb-3.5">
           <Calculator size={16} className="text-accent-9" />
-          <h3 className="text-sm font-bold text-fg-primary">Resumo Financeiro</h3>
+          <h3 className="text-sm xl:text-base font-bold text-fg-primary">Resumo Financeiro</h3>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {/* Desconto % */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Desconto (%)</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Desconto (%)</label>
             <Input
               type="number"
               value={descontoPercentual}
@@ -513,13 +513,13 @@ export function VendaForm({
               max="100"
               step="0.01"
               placeholder="0,00"
-              className="text-xs"
+              className="h-10 text-xs xl:text-[13px] font-mono"
             />
           </div>
 
           {/* Desconto R$ */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Desconto (R$)</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Desconto (R$)</label>
             <Input
               type="number"
               value={descontoValor}
@@ -527,55 +527,55 @@ export function VendaForm({
               min="0"
               step="0.01"
               placeholder="0,00"
-              className="text-xs"
+              className="h-10 text-xs xl:text-[13px] font-mono"
             />
           </div>
 
           {/* Acréscimo */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Acréscimo (R$)</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Acréscimo (R$)</label>
             <Input
               type="number"
               value={acrescimo}
               onChange={(e) => setAcrescimo(e.target.value)}
               min="0"
               step="0.01"
-              className="text-xs"
+              className="h-10 text-xs xl:text-[13px] font-mono"
             />
           </div>
 
           {/* Frete */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Frete (R$)</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Frete (R$)</label>
             <Input
               type="number"
               value={valorFrete}
               onChange={(e) => setValorFrete(e.target.value)}
               min="0"
               step="0.01"
-              className="text-xs"
+              className="h-10 text-xs xl:text-[13px] font-mono"
             />
           </div>
         </div>
 
         {/* Totals summary */}
-        <div className="mt-4 rounded-3 border border-border/60 bg-brand-100/30 p-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="mt-4 rounded-4 border border-border bg-brand-50 p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs xl:text-[13px]">
             <div>
               <span className="text-fg-muted font-medium">Subtotal</span>
-              <div className="font-bold text-fg-primary text-sm">{formatCurrency(subtotal)}</div>
+              <div className="font-mono font-bold text-fg-primary text-sm xl:text-base">{formatCurrency(subtotal)}</div>
             </div>
             <div>
               <span className="text-fg-muted font-medium">Desconto</span>
-              <div className="font-bold text-rose-600 text-sm">- {formatCurrency(descValGeral)}</div>
+              <div className="font-mono font-bold text-rose-600 dark:text-rose-400 text-sm xl:text-base">- {formatCurrency(descValGeral)}</div>
             </div>
             <div>
               <span className="text-fg-muted font-medium">Acréscimo + Frete</span>
-              <div className="font-bold text-fg-primary text-sm">+ {formatCurrency(acrescimoVal + freteVal)}</div>
+              <div className="font-mono font-bold text-fg-primary text-sm xl:text-base">+ {formatCurrency(acrescimoVal + freteVal)}</div>
             </div>
-            <div className="rounded-2 bg-accent-9/10 p-2 -m-1">
-              <span className="text-accent-9 font-semibold text-[10px] uppercase tracking-wider">Total Geral</span>
-              <div className="font-display font-extrabold text-accent-9 text-lg">{formatCurrency(valorTotal)}</div>
+            <div className="rounded-3 bg-accent-9/10 p-2.5 -m-1">
+              <span className="text-accent-9 font-bold text-[10px] xl:text-[11px] uppercase tracking-wider">Total Geral</span>
+              <div className="font-mono font-bold text-accent-9 text-base xl:text-lg">{formatCurrency(valorTotal)}</div>
             </div>
           </div>
         </div>
@@ -586,11 +586,11 @@ export function VendaForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Forma de Pagamento */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Forma de Pagamento</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Forma de Pagamento</label>
             <select
               value={formaPagamentoId}
               onChange={(e) => setFormaPagamentoId(e.target.value)}
-              className="w-full h-9 rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors cursor-pointer"
+              className="w-full h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors cursor-pointer"
             >
               <option value="">Selecione...</option>
               {formasPagamento.map((fp) => (
@@ -601,12 +601,12 @@ export function VendaForm({
 
           {/* Condição */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-fg-secondary">Condição de Pagamento</label>
+            <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Condição de Pagamento</label>
             <Input
               value={condicaoPagamento}
               onChange={(e) => setCondicaoPagamento(e.target.value)}
               placeholder="Ex: À vista, 30/60/90 dias..."
-              className="text-xs"
+              className="h-10 text-xs xl:text-[13px]"
             />
           </div>
         </div>
@@ -614,28 +614,28 @@ export function VendaForm({
 
       {/* ─── Seção 5: Observações ─── */}
       <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-fg-secondary">Observações</label>
+        <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Observações</label>
         <textarea
           value={observacoes}
           onChange={(e) => setObservacoes(e.target.value)}
           placeholder="Observações gerais da venda..."
           rows={3}
-          className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
+          className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
         />
       </div>
 
       {/* ─── Actions ─── */}
-      <div className="flex items-center gap-3 pt-4 border-t border-border/60">
-        <Button type="submit" disabled={isSaving} className="gap-2 cursor-pointer">
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+        <Button type="button" variant="outline" onClick={onCancel} className="h-9 px-4 text-xs xl:text-[13px] cursor-pointer">
+          Cancelar
+        </Button>
+        <Button type="submit" disabled={isSaving} className="gap-2 h-9 px-5 text-xs xl:text-[13px] cursor-pointer">
           {isSaving ? (
             <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
           ) : (
-            <CheckCircle2 size={16} />
+            <CheckCircle2 size={15} />
           )}
           <span>{isEditing ? 'Salvar Alterações' : 'Registrar Venda'}</span>
-        </Button>
-        <Button type="button" variant="outline" onClick={onCancel} className="cursor-pointer">
-          Cancelar
         </Button>
       </div>
     </form>

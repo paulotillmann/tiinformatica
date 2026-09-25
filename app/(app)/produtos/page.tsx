@@ -164,45 +164,51 @@ export default function ProdutosPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Itens Cadastrados</span>
-            <Package size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Itens Cadastrados</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <Package size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : kpis.total}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {kpis.ativos} ativos
             </span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Valor Total em Estoque</span>
-            <DollarSign size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Valor Total em Estoque</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <DollarSign size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.valorEstoque)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">custo de reposição</span>
+            <span className="text-xs font-semibold text-fg-muted">custo reposição</span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Itens Abaixo do Mínimo</span>
-            <AlertTriangle size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Itens Abaixo do Mínimo</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <AlertTriangle size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className={`font-display text-tgph-6 font-bold ${kpis.abaixoMinimo > 0 ? 'text-amber-600' : 'text-fg-primary'}`}>
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className={`text-lg xl:text-xl 2xl:text-2xl font-bold font-mono ${kpis.abaixoMinimo > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-fg-primary'}`}>
               {isLoading ? '...' : `${kpis.abaixoMinimo} ${kpis.abaixoMinimo === 1 ? 'item' : 'itens'}`}
             </span>
             {kpis.abaixoMinimo > 0 && (
-              <span className="text-[11px] font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
                 Reposição urgente
               </span>
             )}
@@ -212,7 +218,7 @@ export default function ProdutosPage() {
 
       {/* Main Content Area */}
       {viewMode === 'list' ? (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1 min-h-[500px]">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-xs min-h-[500px]">
           <ProductTable
             products={products}
             categories={categories}
@@ -225,7 +231,7 @@ export default function ProdutosPage() {
           />
         </div>
       ) : (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-xs">
           <ProductForm
             initialData={editingProduct}
             categories={categories}

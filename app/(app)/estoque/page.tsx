@@ -162,58 +162,66 @@ export default function EstoquePage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Quantidade em Estoque</span>
-            <Package size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Quantidade em Estoque</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <Package size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading
                 ? '...'
                 : totalItensEstoque.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {products.length} produtos
             </span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Entradas no Mês</span>
-            <TrendingUp size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Entradas no Mês</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <TrendingUp size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : kpis.entradasMes}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {kpis.totalEntradas} total
             </span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Valor Total de Entradas</span>
-            <DollarSign size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Valor Total de Entradas</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <DollarSign size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.valorTotalEntradas)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">acumulado</span>
+            <span className="text-xs font-semibold text-fg-muted">acumulado</span>
           </div>
         </div>
 
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Última Entrada</span>
-            <Calendar size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Última Entrada</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <Calendar size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-base xl:text-lg 2xl:text-xl font-bold font-mono text-fg-primary truncate">
               {isLoading ? '...' : kpis.ultimaEntrada || 'Nenhuma'}
             </span>
           </div>
@@ -222,7 +230,7 @@ export default function EstoquePage() {
 
       {/* Main Content */}
       {viewMode === 'list' ? (
-        <div className="rounded-5 border border-border/80 bg-surface p-3 sm:p-5 lg:p-7 shadow-1 min-h-[500px]">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-xs min-h-[500px]">
           <MovementTable
             movements={movements}
             products={products}
@@ -236,7 +244,7 @@ export default function EstoquePage() {
           />
         </div>
       ) : (
-        <div className="rounded-5 border border-border/80 bg-surface p-3 sm:p-5 lg:p-7 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-xs">
           <EntryForm
             products={products}
             fornecedores={fornecedores}

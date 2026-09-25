@@ -181,6 +181,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Escala aprimorada progressiva para Monitores Grandes (Full HD 100%, 24"+, 2K, 4K) */
+@media (min-width: 1440px) {
+  html,
+  body {
+    font-size: 16px;
+  }
+}
+
 ::selection {
   background-color: #00e5ff;
   color: #000000;

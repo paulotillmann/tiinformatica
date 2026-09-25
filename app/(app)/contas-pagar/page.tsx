@@ -370,34 +370,34 @@ export default function ContasPagarPage() {
       />
 
       {/* 2. Summary KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {/* Total a Pagar */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-5 border border-border/80 bg-surface p-4 xl:p-4.5 shadow-1">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Total a Pagar</span>
+            <span className="text-xs xl:text-sm text-fg-muted font-semibold">Total a Pagar</span>
             <DollarSign size={16} className="text-fg-muted" />
           </div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+            <span className="font-display text-lg xl:text-xl 2xl:text-2xl font-bold text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalPagar)}
             </span>
           </div>
         </div>
 
         {/* Pagos no Período */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-5 border border-border/80 bg-surface p-4 xl:p-4.5 shadow-1">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">
+            <span className="text-xs xl:text-sm text-fg-muted font-semibold">
               {selectedMonth !== null ? `Pagos em ${MONTH_NAMES_SHORT[selectedMonth]}` : `Pagos no Ano ${selectedYear}`}
             </span>
             <CheckCircle2 size={16} className="text-fg-muted" />
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-emerald-600">
+          <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+            <span className="font-display text-lg xl:text-xl 2xl:text-2xl font-bold text-emerald-600">
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalPago)}
             </span>
             {kpis.percentualLiquidado > 0 && (
-              <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                 {kpis.percentualLiquidado.toFixed(0)}% quitado
               </span>
             )}
@@ -405,36 +405,36 @@ export default function ContasPagarPage() {
         </div>
 
         {/* A Vencer */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-5 border border-border/80 bg-surface p-4 xl:p-4.5 shadow-1">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">A Vencer</span>
+            <span className="text-xs xl:text-sm text-fg-muted font-semibold">A Vencer</span>
             <Clock size={16} className="text-fg-muted" />
           </div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+            <span className="font-display text-lg xl:text-xl 2xl:text-2xl font-bold text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalAVencer)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">em dia</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">em dia</span>
           </div>
         </div>
 
         {/* Vencidos / Em Atraso */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-5 border border-border/80 bg-surface p-4 xl:p-4.5 shadow-1">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Contas Vencidas</span>
+            <span className="text-xs xl:text-sm text-fg-muted font-semibold">Contas Vencidas</span>
             <AlertCircle size={16} className="text-fg-muted" />
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className={`font-display text-tgph-6 font-bold ${kpis.totalVencido > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+          <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+            <span className={`font-display text-lg xl:text-xl 2xl:text-2xl font-bold ${kpis.totalVencido > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalVencido)}
             </span>
             {kpis.qtdVencidos > 0 && (
-              <span className="text-[11px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] xl:text-xs font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">
                 {kpis.qtdVencidos} título{kpis.qtdVencidos !== 1 ? 's' : ''}
               </span>
             )}
             {kpis.qtdVencidos === 0 && !isLoading && (
-              <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
                 Nenhum atraso
               </span>
             )}
@@ -444,7 +444,7 @@ export default function ContasPagarPage() {
 
       {/* 3. Content Area */}
       {viewMode === 'list' ? (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1 min-h-[500px]">
+        <div className="rounded-5 border border-border/80 bg-surface p-3.5 sm:p-5 xl:p-6 shadow-1 min-h-[500px]">
           <ContaPagarTable
             contas={filteredContasByPeriod}
             totalGeralContas={contas.length}
@@ -465,7 +465,7 @@ export default function ContasPagarPage() {
           />
         </div>
       ) : (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1">
+        <div className="rounded-5 border border-border/80 bg-surface p-4 sm:p-6 shadow-1">
           <ContaPagarForm
             initialData={editingConta}
             onSave={handleSaveConta}

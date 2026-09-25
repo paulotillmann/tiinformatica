@@ -135,12 +135,12 @@ export function VendaTable({
       )}
 
       {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 mb-5">
+      <div className="flex flex-col sm:flex-row items-center gap-3 mb-4">
         <div className="relative w-full sm:w-72">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
           <Input
             placeholder="Buscar número, cliente, vendedor..."
-            className="pl-9 h-9 text-xs"
+            className="pl-9 h-10 text-xs xl:text-[13px]"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -150,7 +150,7 @@ export function VendaTable({
         <select
           value={tipoFilter}
           onChange={(e) => setTipoFilter(e.target.value)}
-          className="h-9 rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 cursor-pointer"
+          className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 cursor-pointer"
         >
           <option value="todos">Todos os Tipos</option>
           <option value="ORCAMENTO">Orçamento</option>
@@ -162,7 +162,7 @@ export function VendaTable({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:ring-2 focus:ring-accent-9/30 cursor-pointer"
+          className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 cursor-pointer"
         >
           <option value="todos">Todos os Status</option>
           <option value="RASCUNHO">Rascunho</option>
@@ -175,7 +175,7 @@ export function VendaTable({
         <Button
           variant="outline"
           size="sm"
-          className="gap-1.5 text-xs text-fg-secondary ml-auto cursor-pointer"
+          className="gap-1.5 h-10 px-4 text-xs xl:text-[13px] text-fg-secondary ml-auto cursor-pointer"
           onClick={onRefresh}
           disabled={isRefreshing}
         >
@@ -201,19 +201,19 @@ export function VendaTable({
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[9pt] uppercase">
-              <thead className="bg-brand-100/60 border-b border-border text-fg-muted font-bold uppercase tracking-wider text-[9pt]">
+          <div className="overflow-x-auto rounded-3 border border-border">
+            <table className="w-full text-left text-xs xl:text-[13px]">
+              <thead className="bg-brand-50 border-b border-border text-fg-muted font-semibold uppercase tracking-wider text-[11px] xl:text-xs">
                 <tr>
-                  <th className="px-4 py-3">Nº</th>
-                  <th className="px-4 py-3">Tipo</th>
-                  <th className="px-4 py-3">Cliente</th>
-                  <th className="px-4 py-3">Data</th>
-                  <th className="px-4 py-3">Vendedor</th>
-                  <th className="px-4 py-3 text-center">Itens</th>
-                  <th className="px-4 py-3 text-right">Valor Total</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-center">Ações</th>
+                  <th className="px-3.5 py-3">Nº</th>
+                  <th className="px-3 py-3">Tipo</th>
+                  <th className="px-3.5 py-3">Cliente</th>
+                  <th className="px-3 py-3 hidden lg:table-cell">Data</th>
+                  <th className="px-3 py-3 hidden xl:table-cell">Vendedor</th>
+                  <th className="px-2.5 py-3 text-center hidden sm:table-cell">Itens</th>
+                  <th className="px-3.5 py-3 text-right">Valor Total</th>
+                  <th className="px-3 py-3 text-center">Status</th>
+                  <th className="px-3 py-3 text-center w-28">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -227,13 +227,13 @@ export function VendaTable({
                     <tr
                       key={v.id}
                       className={cn(
-                        'hover:bg-brand-100/40 transition-colors',
+                        'hover:bg-brand-50/60 transition-colors',
                         vencido && 'bg-amber-500/5',
                       )}
                     >
-                      <td className="px-4 py-3 font-bold font-mono text-fg-primary text-[9pt]">
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-6.5 w-6.5 items-center justify-center rounded-2 bg-brand-200 text-fg-secondary shrink-0">
+                      <td className="px-3.5 py-2.5 font-bold font-mono text-fg-primary">
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex h-6 w-6 items-center justify-center rounded-2 bg-brand-100 text-fg-secondary shrink-0">
                             <FileText size={13} />
                           </div>
                           #{String(v.numero).padStart(4, '0')}
@@ -242,59 +242,57 @@ export function VendaTable({
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[8pt] font-bold ${tipoBadge.className}`}>
+                      <td className="px-3 py-2.5">
+                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${tipoBadge.className}`}>
                           {tipoBadge.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-bold text-fg-primary text-[9pt] max-w-[180px] truncate">
+                      <td className="px-3.5 py-2.5 font-bold text-fg-primary max-w-[200px] truncate">
                         {v.clienteNome || '—'}
                       </td>
-                      <td className="px-4 py-3 text-fg-muted text-[9pt]">
+                      <td className="px-3 py-2.5 text-fg-muted text-[11px] xl:text-xs hidden lg:table-cell">
                         {formatDate(v.dataEmissao)}
                       </td>
-                      <td className="px-4 py-3 text-fg-secondary text-[9pt]">
+                      <td className="px-3 py-2.5 text-fg-secondary hidden xl:table-cell">
                         {v.vendedorNome || '—'}
                       </td>
-                      <td className="px-4 py-3 text-center text-fg-secondary font-medium text-[9pt]">
+                      <td className="px-2.5 py-2.5 text-center text-fg-secondary font-mono hidden sm:table-cell">
                         {v.itensCount ?? 0}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-fg-primary text-[9pt]">
+                      <td className="px-3.5 py-2.5 text-right font-bold font-mono text-fg-primary">
                         {formatCurrency(v.valorTotal)}
                       </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[8pt] font-bold lowercase ${statusBadge.className}`}>
-                          <StatusIcon size={11} />
+                      <td className="px-3 py-2.5 text-center">
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] xl:text-xs font-bold ${statusBadge.className}`}>
+                          <StatusIcon size={12} />
                           {statusBadge.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-3 py-2.5 text-center">
                         <div className="flex items-center justify-center gap-1">
                           {/* Editar — direto */}
                           {v.status !== 'FATURADA' && v.status !== 'CANCELADA' && (
                             <button
                               onClick={() => onEditVenda(v)}
-                              className="p-1.5 rounded-2 hover:bg-sky-500/10 text-fg-muted hover:text-sky-600 transition-colors cursor-pointer"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-2 border border-border/80 bg-surface text-fg-secondary hover:bg-brand-100 hover:text-fg-primary transition-colors cursor-pointer"
                               title="Editar"
                             >
-                              <Edit2 size={14} />
+                              <Edit2 size={13} />
                             </button>
                           )}
 
-                          {/* Cancelar — direto (somente para vendas não faturadas e não canceladas) */}
+                          {/* Cancelar — direto */}
                           {(v.status === 'RASCUNHO' || v.status === 'AGUARDANDO_APROVACAO' || v.status === 'APROVADA') && (
                             <button
                               onClick={() => onChangeStatus(v, 'CANCELADA')}
-                              className="p-1.5 rounded-2 hover:bg-rose-500/10 text-fg-muted hover:text-rose-600 transition-colors cursor-pointer"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-2 border border-border/80 bg-surface text-fg-secondary hover:bg-brand-100 hover:text-rose-600 transition-colors cursor-pointer"
                               title="Cancelar"
                             >
-                              <Ban size={14} />
+                              <Ban size={13} />
                             </button>
                           )}
 
-                          {/* Emitir NF-e — só para venda já aprovada ou faturada.
-                              Fica FORA do dropdown de propósito: o dropdown fecha
-                              no mousedown de fora e derrubaria o modal junto. */}
+                          {/* Emitir NF-e */}
                           {(v.status === 'APROVADA' || v.status === 'FATURADA') && (
                             <EmitirNfeButton vendaId={v.id} vendaNumero={v.numero} compact />
                           )}
@@ -313,10 +311,10 @@ export function VendaTable({
                                   setOpenActionId(v.id);
                                 }
                               }}
-                              className="p-1.5 rounded-2 hover:bg-brand-200 text-fg-muted hover:text-fg-primary transition-colors cursor-pointer"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-2 border border-border/80 bg-surface text-fg-secondary hover:bg-brand-100 hover:text-fg-primary transition-colors cursor-pointer"
                               title="Mais ações"
                             >
-                              <ChevronDown size={14} />
+                              <ChevronDown size={13} />
                             </button>
 
                             {openActionId === v.id && dropdownPos && (
@@ -327,7 +325,7 @@ export function VendaTable({
                               >
                                 <button
                                   onClick={() => { setOpenActionId(null); setDropdownPos(null); onPrintPdf(v); }}
-                                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
+                                  className="w-full flex items-center gap-2 px-3 py-2 text-xs xl:text-[13px] text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
                                 >
                                   <Printer size={13} /> Imprimir PDF
                                 </button>
@@ -337,7 +335,7 @@ export function VendaTable({
                                 {(v.status === 'RASCUNHO' || v.status === 'AGUARDANDO_APROVACAO') && (
                                   <button
                                     onClick={() => { setOpenActionId(null); setDropdownPos(null); onChangeStatus(v, 'APROVADA'); }}
-                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-sky-600 hover:bg-sky-500/10 transition-colors cursor-pointer"
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs xl:text-[13px] text-sky-600 hover:bg-sky-500/10 transition-colors cursor-pointer"
                                   >
                                     <CheckCircle2 size={13} /> Aprovar
                                   </button>
@@ -346,7 +344,7 @@ export function VendaTable({
                                 {(v.status === 'APROVADA' || v.status === 'RASCUNHO' || v.status === 'AGUARDANDO_APROVACAO') && (
                                   <button
                                     onClick={() => { setOpenActionId(null); setDropdownPos(null); onChangeStatus(v, 'FATURADA'); }}
-                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-emerald-600 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs xl:text-[13px] text-emerald-600 hover:bg-emerald-500/10 transition-colors cursor-pointer"
                                   >
                                     <FileCheck size={13} /> Faturar
                                   </button>

@@ -95,22 +95,22 @@ export function RecentSalesTable({
   };
 
   return (
-    <div className="flex flex-col justify-between rounded-5 border border-border/80 bg-surface p-5 sm:p-6 shadow-1">
+    <div className="flex flex-col justify-between rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
       {/* Header with Search & Filter */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border/50">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-border">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="font-display text-tgph-4 font-bold text-fg-primary">
+            <h2 className="font-display text-sm xl:text-base font-bold text-fg-primary">
               Últimas Pré-vendas & Vendas
             </h2>
           </div>
-          <p className="text-tgph-1 text-fg-muted mt-0.5">
+          <p className="text-xs xl:text-[13px] text-fg-muted mt-0.5">
             Documentos auxiliares e pedidos recentes emitidos no caixa
           </p>
         </div>
 
         {/* Filters and Search Bar */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Quick Search */}
           <div className="relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
@@ -119,7 +119,7 @@ export function RecentSalesTable({
               placeholder="Buscar cliente, cód..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="h-8 w-44 sm:w-56 rounded-3 border border-border bg-surface-subtle pl-8 pr-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
+              className="h-8.5 w-40 sm:w-48 rounded-3 border border-border bg-surface pl-8 pr-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
             />
           </div>
 
@@ -130,7 +130,7 @@ export function RecentSalesTable({
                 key={status}
                 onClick={() => setStatusFilter(status)}
                 className={cn(
-                  'rounded-2 px-2.5 py-1 font-semibold transition-all capitalize',
+                  'rounded-2 px-2.5 py-1 text-[11px] xl:text-xs font-semibold transition-all capitalize cursor-pointer',
                   statusFilter === status
                     ? 'bg-surface text-fg-primary shadow-xs font-bold'
                     : 'text-fg-muted hover:text-fg-primary',
@@ -151,29 +151,29 @@ export function RecentSalesTable({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-[9pt] uppercase">
+      <div className="overflow-x-auto my-2">
+        <table className="w-full text-left text-xs xl:text-[13px]">
           <thead>
-            <tr className="border-b border-border/50 text-fg-muted text-[9pt] font-bold uppercase tracking-wider">
+            <tr className="border-b border-border text-fg-muted text-[11px] xl:text-xs font-semibold uppercase tracking-wider">
               <th className="py-2.5 px-3">Venda / Data</th>
               <th className="py-2.5 px-3">Cliente</th>
-              <th className="py-2.5 px-3">Vendedor</th>
-              <th className="py-2.5 px-3">Status</th>
+              <th className="py-2.5 px-3 hidden sm:table-cell">Vendedor</th>
+              <th className="py-2.5 px-3 text-center">Status</th>
               <th className="py-2.5 px-3 text-right">Valor Total</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/40">
+          <tbody className="divide-y divide-border/50">
             {filteredSales.map((sale) => (
               <tr
                 key={sale.id}
-                className="group hover:bg-brand-100/60 transition-colors"
+                className="group hover:bg-brand-50/60 transition-colors"
               >
                 {/* Code & Date */}
                 <td className="py-2.5 px-3 whitespace-nowrap">
-                  <span className="font-mono text-[9pt] font-bold text-accent-9 block uppercase">
+                  <span className="font-mono text-xs xl:text-[13px] font-bold text-accent-9 block">
                     #{sale.code}
                   </span>
-                  <span className="text-[9pt] text-fg-muted uppercase">
+                  <span className="text-[11px] xl:text-xs text-fg-muted">
                     {dateBR(sale.date)} • {sale.time}
                   </span>
                 </td>
@@ -181,40 +181,40 @@ export function RecentSalesTable({
                 {/* Client */}
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full bg-brand-200 text-[9pt] font-bold text-fg-secondary">
+                    <div className="flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-fg-secondary">
                       {sale.clientName.charAt(0)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[9pt] font-bold text-fg-primary truncate uppercase" title={sale.clientName}>
+                      <p className="text-xs xl:text-[13px] font-bold text-fg-primary truncate" title={sale.clientName}>
                         {sale.clientName}
                       </p>
-                      <p className="text-[9pt] text-fg-muted font-mono uppercase">{sale.clientDoc}</p>
+                      <p className="text-[11px] text-fg-muted font-mono">{sale.clientDoc}</p>
                     </div>
                   </div>
                 </td>
 
                 {/* Seller */}
-                <td className="py-2.5 px-3 text-[9pt] font-bold text-fg-secondary whitespace-nowrap uppercase">
+                <td className="py-2.5 px-3 text-xs xl:text-[13px] text-fg-secondary whitespace-nowrap hidden sm:table-cell">
                   {sale.seller}
                 </td>
 
                 {/* Status */}
-                <td className="py-2.5 px-3 whitespace-nowrap">
+                <td className="py-2.5 px-3 whitespace-nowrap text-center">
                   {getStatusBadge(sale.status)}
                 </td>
 
                 {/* Amount & Quick Action */}
                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
                   <div className="flex items-center justify-end gap-1.5">
-                    <span className="font-display text-[9pt] font-extrabold text-fg-primary tabular-nums uppercase">
+                    <span className="font-mono text-xs xl:text-[13px] font-bold text-fg-primary tabular-nums">
                       {masked ? 'R$ ••••••' : brl(sale.amount, false)}
                     </span>
                     <Link
                       href={`/pre-venda?id=${sale.code}`}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-2 text-fg-muted hover:bg-brand-200 hover:text-accent-9 transition-colors"
+                      className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-2 text-fg-muted hover:bg-brand-100 hover:text-accent-9 transition-colors"
                       title="Visualizar pedido"
                     >
-                      <ArrowUpRight size={13} />
+                      <ArrowUpRight size={14} />
                     </Link>
                   </div>
                 </td>
@@ -231,11 +231,11 @@ export function RecentSalesTable({
       )}
 
       {/* Footer */}
-      <div className="pt-3 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-fg-muted">
+      <div className="pt-3 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-fg-muted">
         <span>Exibindo {filteredSales.length} de {activeSales.length} vendas registradas{periodBadge ? ` — ${periodBadge}` : ''}</span>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <span>Total Selecionado:</span>
-          <strong className="text-tgph-2 font-bold text-fg-primary">
+          <strong className="font-mono text-xs xl:text-[13px] font-bold text-fg-primary">
             {masked ? 'R$ ••••••' : brl(filteredSales.reduce((acc, s) => acc + s.amount, 0), false)}
           </strong>
         </div>

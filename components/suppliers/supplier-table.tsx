@@ -155,22 +155,22 @@ export function SupplierTable({
   return (
     <div className="space-y-4">
       {/* Header Controls Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-4 bg-brand-50 border border-border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-4 bg-brand-50 border border-border">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-3 bg-brand-200 text-fg-primary">
             <Truck size={20} />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-display text-tgph-3 font-bold text-fg-primary">
+              <h3 className="font-display text-sm sm:text-base font-bold text-fg-primary">
                 Cadastro Geral de Fornecedores
               </h3>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9pt] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 <Database size={10} />
-                Supabase fornecedores
+                Supabase
               </span>
             </div>
-            <p className="text-tgph-1 text-fg-muted mt-0.5">
+            <p className="text-xs text-fg-muted mt-0.5">
               Gestão de distribuidores, fabricantes, prestadores de serviço e parceiros comerciais.
             </p>
           </div>
@@ -181,9 +181,9 @@ export function SupplierTable({
             type="button"
             onClick={onRefresh}
             disabled={isLoading || isRefreshing}
-            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 py-1.5 text-[9pt] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer h-9"
           >
-            <RefreshCw size={12} className={cn(isRefreshing && 'animate-spin text-accent-9')} />
+            <RefreshCw size={13} className={cn(isRefreshing && 'animate-spin text-accent-9')} />
             <span>{isRefreshing ? 'Atualizando...' : 'Atualizar'}</span>
           </button>
 
@@ -191,7 +191,7 @@ export function SupplierTable({
             type="button"
             onClick={handleExportCSV}
             disabled={filteredSuppliers.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 py-1.5 text-[9pt] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors disabled:opacity-50 cursor-pointer h-9"
           >
             <Download size={13} />
             <span>Exportar CSV</span>
@@ -200,7 +200,7 @@ export function SupplierTable({
           <button
             type="button"
             onClick={onNewSupplier}
-            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-1.5 px-4 text-[9pt] font-semibold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer"
+            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] px-4 text-xs font-semibold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer h-9"
           >
             <Plus size={14} />
             <span>Novo Fornecedor</span>
@@ -211,22 +211,22 @@ export function SupplierTable({
       {/* Search & Filter Dropdowns */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-muted" />
           <input
             type="text"
-            placeholder="Buscar por razão social, CNPJ/CPF, código, cidade ou categoria..."
+            placeholder="Buscar por razão social, CNPJ/CPF, código, cidade..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="h-8.5 w-full rounded-3 border border-border bg-surface pl-8 pr-3 text-[9pt] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+            className="h-10 w-full rounded-3 border border-border bg-surface pl-10 pr-3 text-xs lg:text-[13px] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[9pt]">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Tipo de Pessoa */}
           <select
             value={tipoFilter}
             onChange={(e) => setTipoFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
           >
             <option value="todos">Todos os Tipos (PF / PJ)</option>
             <option value="PJ">Pessoa Jurídica (PJ)</option>
@@ -237,7 +237,7 @@ export function SupplierTable({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
           >
             <option value="todos">Todos os Status</option>
             <option value="ativos">Apenas Ativos</option>
@@ -248,7 +248,7 @@ export function SupplierTable({
           <select
             value={ufFilter}
             onChange={(e) => setUfFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
           >
             <option value="todos">Todas as UFs ({availableUfs.length})</option>
             {availableUfs.map((uf) => (
@@ -261,21 +261,21 @@ export function SupplierTable({
       </div>
 
       {/* Grid Table */}
-      <div className="overflow-x-auto rounded-4 border border-border bg-surface shadow-sm">
-        <table className="w-full text-left text-[9pt]">
+      <div className="overflow-x-auto rounded-4 border border-border bg-surface shadow-xs">
+        <table className="w-full text-left text-xs xl:text-[13px]">
           <thead>
-            <tr className="border-b border-border/70 bg-surface-subtle text-[9pt] font-bold uppercase tracking-wider text-fg-muted">
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted w-16">Cód</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Fornecedor / Razão Social</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Documento (CNPJ / CPF)</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Contato & Telefone</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Cidade / UF</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted">Categoria</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-center">Status</th>
-              <th className="py-2.5 px-3 text-[9pt] font-bold text-fg-muted text-right">Ações</th>
+            <tr className="border-b border-border/70 bg-surface-subtle text-[11px] lg:text-xs font-bold uppercase tracking-wider text-fg-muted">
+              <th className="py-2.5 px-3 font-bold text-fg-muted w-14">Cód</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted">Fornecedor / Razão Social</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted">Documento (CNPJ / CPF)</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted hidden xl:table-cell">Contato & Telefone</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted hidden 2xl:table-cell">Cidade / UF</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted hidden xl:table-cell">Categoria</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted text-center">Status</th>
+              <th className="py-2.5 px-3 font-bold text-fg-muted text-right w-20">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/40 text-[9pt]">
+          <tbody className="divide-y divide-border/40">
             {isLoading ? (
               // Skeleton Loading Rows
               Array.from({ length: 6 }).map((_, idx) => (
@@ -283,11 +283,11 @@ export function SupplierTable({
                   <td className="py-3 px-3"><div className="h-3.5 w-10 bg-brand-200/60 rounded" /></td>
                   <td className="py-3 px-3"><div className="h-3.5 w-48 bg-brand-200/60 rounded mb-1" /><div className="h-2.5 w-24 bg-brand-200/40 rounded" /></td>
                   <td className="py-3 px-3"><div className="h-3.5 w-32 bg-brand-200/60 rounded" /></td>
-                  <td className="py-3 px-3"><div className="h-3.5 w-28 bg-brand-200/60 rounded mb-1" /><div className="h-2.5 w-36 bg-brand-200/40 rounded" /></td>
-                  <td className="py-3 px-3"><div className="h-3.5 w-24 bg-brand-200/60 rounded" /></td>
-                  <td className="py-3 px-3"><div className="h-3.5 w-28 bg-brand-200/60 rounded" /></td>
+                  <td className="py-3 px-3 hidden xl:table-cell"><div className="h-3.5 w-28 bg-brand-200/60 rounded mb-1" /><div className="h-2.5 w-36 bg-brand-200/40 rounded" /></td>
+                  <td className="py-3 px-3 hidden 2xl:table-cell"><div className="h-3.5 w-24 bg-brand-200/60 rounded" /></td>
+                  <td className="py-3 px-3 hidden xl:table-cell"><div className="h-3.5 w-28 bg-brand-200/60 rounded" /></td>
                   <td className="py-3 px-3 text-center"><div className="h-4 w-14 bg-brand-200/60 rounded-full mx-auto" /></td>
-                  <td className="py-3 px-3 text-right"><div className="h-4 w-16 bg-brand-200/60 rounded ml-auto" /></td>
+                  <td className="py-3 px-3 text-right"><div className="h-6 w-14 bg-brand-200/60 rounded ml-auto" /></td>
                 </tr>
               ))
             ) : paginatedSuppliers.length > 0 ? (
@@ -295,10 +295,10 @@ export function SupplierTable({
                 return (
                   <tr
                     key={supplier.id}
-                    className="hover:bg-brand-50/80 transition-colors group text-[9pt]"
+                    className="hover:bg-brand-50/80 transition-colors group"
                   >
                     {/* Código */}
-                    <td className="py-2.5 px-3 font-mono font-bold text-[9pt] text-fg-muted whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono font-bold text-xs text-fg-muted whitespace-nowrap">
                       #{supplier.codigo}
                     </td>
 
@@ -314,15 +314,15 @@ export function SupplierTable({
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-fg-primary text-[9pt] uppercase truncate block">
+                            <span className="font-bold text-fg-primary text-xs xl:text-[13px] uppercase truncate block">
                               {supplier.nomeRazaoSocial}
                             </span>
-                            <span className="rounded bg-brand-100 px-1 py-0.2 text-[8pt] font-black text-fg-muted">
+                            <span className="rounded bg-brand-100 px-1 py-0.2 text-[10px] font-black text-fg-muted shrink-0">
                               {supplier.tipoPessoa}
                             </span>
                           </div>
                           {supplier.nomeFantasia && (
-                            <span className="text-[8.5pt] text-fg-muted font-normal uppercase truncate block">
+                            <span className="text-[11px] text-fg-muted font-normal uppercase truncate block">
                               {supplier.nomeFantasia}
                             </span>
                           )}
@@ -331,66 +331,66 @@ export function SupplierTable({
                     </td>
 
                     {/* Documento */}
-                    <td className="py-2.5 px-3 font-mono text-[9pt] text-fg-secondary whitespace-nowrap">
-                      {supplier.cpfCnpj || <span className="text-fg-muted font-sans italic text-[8.5pt]">Não inf.</span>}
+                    <td className="py-2.5 px-3 font-mono text-xs xl:text-[13px] text-fg-secondary whitespace-nowrap">
+                      {supplier.cpfCnpj || <span className="text-fg-muted font-sans italic text-[11px]">Não inf.</span>}
                       {supplier.rgIe && (
-                        <span className="block text-[8pt] text-fg-muted font-mono">
+                        <span className="block text-[11px] text-fg-muted font-mono">
                           IE/RG: {supplier.rgIe}
                         </span>
                       )}
                     </td>
 
-                    {/* Contato */}
-                    <td className="py-2.5 px-3 text-[9pt] whitespace-nowrap">
-                      <div className="font-semibold text-fg-primary">
+                    {/* Contato (hidden < xl) */}
+                    <td className="py-2.5 px-3 whitespace-nowrap hidden xl:table-cell">
+                      <div className="font-semibold text-fg-primary text-xs xl:text-[13px]">
                         {supplier.contatoNome || supplier.telefone || supplier.celular || (
-                          <span className="text-fg-muted font-normal text-[8.5pt]">Sem contato</span>
+                          <span className="text-fg-muted font-normal text-[11px]">Sem contato</span>
                         )}
                       </div>
                       {(supplier.contatoNome && (supplier.telefone || supplier.celular)) && (
-                        <div className="text-[8.5pt] text-fg-muted font-mono">
+                        <div className="text-[11px] text-fg-muted font-mono">
                           {supplier.telefone || supplier.celular}
                         </div>
                       )}
                       {supplier.email && (
-                        <div className="text-[8.5pt] text-fg-muted lowercase font-normal truncate max-w-[180px]">
+                        <div className="text-[11px] text-fg-muted lowercase font-normal truncate max-w-[180px]">
                           {supplier.email}
                         </div>
                       )}
                     </td>
 
-                    {/* Cidade / UF */}
-                    <td className="py-2.5 px-3 text-fg-muted text-[9pt] uppercase whitespace-nowrap">
+                    {/* Cidade / UF (hidden < 2xl) */}
+                    <td className="py-2.5 px-3 text-fg-muted text-xs xl:text-[13px] uppercase whitespace-nowrap hidden 2xl:table-cell">
                       {supplier.cidade ? (
                         <span>
                           {supplier.cidade} {supplier.estado ? `/ ${supplier.estado}` : ''}
                         </span>
                       ) : (
-                        <span className="italic text-[8.5pt]">Não inf.</span>
+                        <span className="italic text-[11px]">Não inf.</span>
                       )}
                     </td>
 
-                    {/* Categoria */}
-                    <td className="py-2.5 px-3 text-[9pt] text-fg-secondary whitespace-nowrap">
+                    {/* Categoria (hidden < xl) */}
+                    <td className="py-2.5 px-3 text-fg-secondary whitespace-nowrap hidden xl:table-cell">
                       {supplier.categoria ? (
-                        <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-[8.5pt] font-semibold text-fg-secondary">
+                        <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">
                           {supplier.categoria}
                         </span>
                       ) : (
-                        <span className="text-fg-muted italic text-[8.5pt]">—</span>
+                        <span className="text-fg-muted italic text-[11px]">—</span>
                       )}
                     </td>
 
                     {/* Status */}
                     <td className="py-2.5 px-3 text-center whitespace-nowrap">
                       {supplier.ativo ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[8.5pt] font-bold text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 size={10} />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 size={11} />
                           Ativo
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[8.5pt] font-bold text-rose-600 dark:text-rose-400">
-                          <Ban size={10} />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                          <Ban size={11} />
                           Inativo
                         </span>
                       )}
@@ -402,26 +402,24 @@ export function SupplierTable({
                         <button
                           type="button"
                           onClick={() => onEditSupplier(supplier)}
-                          className="inline-flex items-center gap-1 rounded px-2 py-1 text-[8.5pt] font-semibold text-fg-secondary hover:text-accent-9 hover:bg-brand-100 transition-colors cursor-pointer"
-                          title="Editar Cadastro"
+                          className="flex h-7 w-7 items-center justify-center rounded-2 text-fg-secondary hover:text-accent-9 hover:bg-brand-100 transition-colors cursor-pointer"
+                          title="Editar Fornecedor"
                         >
-                          <Edit2 size={12} />
-                          <span>Editar</span>
+                          <Edit2 size={13} />
                         </button>
 
                         <button
                           type="button"
                           onClick={() => onInactivateSupplier(supplier)}
                           className={cn(
-                            'inline-flex items-center gap-1 rounded px-2 py-1 text-[8.5pt] font-semibold transition-colors cursor-pointer',
+                            'flex h-7 w-7 items-center justify-center rounded-2 transition-colors cursor-pointer',
                             supplier.ativo
                               ? 'text-rose-600 hover:bg-rose-500/10'
                               : 'text-emerald-600 hover:bg-emerald-500/10',
                           )}
                           title={supplier.ativo ? 'Inativar Fornecedor' : 'Reativar Fornecedor'}
                         >
-                          {supplier.ativo ? <Ban size={12} /> : <UserCheck size={12} />}
-                          <span>{supplier.ativo ? 'Inativar' : 'Reativar'}</span>
+                          {supplier.ativo ? <Ban size={13} /> : <UserCheck size={13} />}
                         </button>
                       </div>
                     </td>
@@ -430,10 +428,10 @@ export function SupplierTable({
               })
             ) : (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-[9pt] text-fg-muted">
+                <td colSpan={8} className="py-12 text-center text-xs text-fg-muted">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Truck size={32} className="text-fg-muted/40" />
-                    <p className="font-semibold text-fg-primary">Nenhum fornecedor encontrado</p>
+                    <p className="font-semibold text-fg-primary text-sm">Nenhum fornecedor encontrado</p>
                     <p className="text-xs text-fg-muted">
                       Tente ajustar os filtros ou clique em &quot;Novo Fornecedor&quot; para cadastrar.
                     </p>
@@ -457,7 +455,7 @@ export function SupplierTable({
       )}
 
       {/* Rodapé com Informações */}
-      <div className="flex flex-col sm:flex-row items-center justify-between text-[9pt] text-fg-muted pt-2 border-t border-border/50 gap-2">
+      <div className="flex flex-col sm:flex-row items-center justify-between text-xs text-fg-muted pt-2 border-t border-border/50 gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span>
             Exibindo <strong>{paginatedSuppliers.length}</strong> de <strong>{filteredSuppliers.length}</strong> fornecedores filtrados (Total cadastrado: <strong>{suppliers.length}</strong>)

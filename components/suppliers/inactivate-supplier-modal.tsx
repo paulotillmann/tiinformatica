@@ -81,7 +81,7 @@ export function InactivateSupplierModal({
         </div>
 
         {/* Content & Form */}
-        <form onSubmit={handleConfirm} className="p-4 space-y-3.5 text-xs">
+        <form onSubmit={handleConfirm} className="p-4 space-y-3.5 text-xs lg:text-[13px]">
           {/* Main Warning Box */}
           <div
             className={cn(
@@ -92,7 +92,7 @@ export function InactivateSupplierModal({
             )}
           >
             <ShieldAlert size={20} className="shrink-0 mt-0.5" />
-            <div className="space-y-1 text-[9pt] leading-relaxed">
+            <div className="space-y-1 text-xs lg:text-[13px] leading-relaxed">
               {isCurrentlyActive ? (
                 <>
                   <p className="font-bold text-fg-primary">
@@ -116,7 +116,7 @@ export function InactivateSupplierModal({
           </div>
 
           {/* Supplier Details Summary */}
-          <div className="p-2.5 rounded-3 bg-brand-50 border border-border/80 text-[9pt] space-y-1">
+          <div className="p-3 rounded-3 bg-brand-50 border border-border/80 text-xs lg:text-[13px] space-y-1.5">
             <div className="flex justify-between">
               <span className="text-fg-muted">Razão Social:</span>
               <span className="font-semibold text-fg-primary uppercase truncate max-w-[240px]">
@@ -147,7 +147,7 @@ export function InactivateSupplierModal({
 
           {/* Motivo (Opcional) */}
           <div>
-            <label className="block text-[9pt] font-semibold text-fg-primary mb-1">
+            <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">
               Motivo ou Justificativa (Opcional):
             </label>
             <input
@@ -155,7 +155,7 @@ export function InactivateSupplierModal({
               placeholder={isCurrentlyActive ? 'Ex: Empresa encerrou atividades / Problemas com entregas' : 'Ex: Regularização cadastral / Retomada de parceria'}
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
-              className="h-8.5 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
+              className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
             />
           </div>
 
@@ -165,7 +165,7 @@ export function InactivateSupplierModal({
               type="button"
               onClick={onClose}
               disabled={isLoading}
-              className="rounded-3 border border-border bg-surface px-4 py-1.5 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+              className="h-10 rounded-3 border border-border bg-surface px-4 text-xs lg:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -173,7 +173,7 @@ export function InactivateSupplierModal({
               type="submit"
               disabled={isLoading}
               className={cn(
-                'rounded-3 px-4 py-1.5 text-xs font-bold text-white shadow-1 transition-colors cursor-pointer disabled:opacity-50',
+                'h-10 rounded-3 px-5 text-xs lg:text-[13px] font-bold text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50',
                 isCurrentlyActive
                   ? 'bg-rose-600 hover:bg-rose-700'
                   : 'bg-emerald-600 hover:bg-emerald-700',

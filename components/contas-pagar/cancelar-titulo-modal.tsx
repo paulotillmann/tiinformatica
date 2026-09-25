@@ -113,22 +113,22 @@ export function CancelarTituloModal({
         )}
 
         {/* Info */}
-        <div className="space-y-2 mb-4 bg-brand-50/60 p-3 rounded-3 border border-border/60">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-fg-muted">Valor Original:</span>
+        <div className="space-y-2 mb-4 bg-brand-50/60 p-3.5 rounded-3 border border-border/60">
+          <div className="flex items-center justify-between text-xs lg:text-sm">
+            <span className="text-fg-muted font-medium">Valor Original:</span>
             <span className="font-bold text-fg-primary">
               {formatCurrency(conta.valorOriginal)}
             </span>
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-fg-muted">Saldo Devedor:</span>
+          <div className="flex items-center justify-between text-xs lg:text-sm">
+            <span className="text-fg-muted font-medium">Saldo Devedor:</span>
             <span className="font-bold text-rose-600">
               {formatCurrency(conta.saldoDevedor)}
             </span>
           </div>
           {conta.categoria && (
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-fg-muted">Categoria:</span>
+            <div className="flex items-center justify-between text-xs lg:text-sm">
+              <span className="text-fg-muted font-medium">Categoria:</span>
               <span className="font-semibold text-fg-secondary">
                 {conta.categoria}
               </span>
@@ -138,7 +138,7 @@ export function CancelarTituloModal({
 
         {/* Motivo */}
         <div className="space-y-2 mb-5">
-          <label className="text-xs font-semibold text-fg-secondary block">
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary block">
             Motivo do Cancelamento *
           </label>
           <textarea
@@ -150,7 +150,7 @@ export function CancelarTituloModal({
             }}
             placeholder="Informe a justificativa do cancelamento..."
             rows={3}
-            className={`w-full rounded-3 border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 transition-colors resize-none ${
+            className={`w-full rounded-3 border bg-surface p-3 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:ring-2 transition-colors resize-none ${
               error
                 ? 'border-rose-500 focus:ring-rose-500/30'
                 : 'border-border focus:ring-accent-9/30 focus:border-accent-9'
@@ -158,7 +158,7 @@ export function CancelarTituloModal({
           />
 
           {/* Atalhos de motivos */}
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {MOTIVOS_SUGERIDOS.map((sug) => (
               <button
                 key={sug}
@@ -167,7 +167,7 @@ export function CancelarTituloModal({
                   setMotivo(sug);
                   if (error) setError('');
                 }}
-                className="text-[7.5pt] px-2 py-0.5 rounded-full border border-border bg-surface text-fg-muted hover:text-fg-primary hover:border-accent-9 transition-colors cursor-pointer"
+                className="text-xs px-2.5 py-1 rounded-full border border-border bg-surface text-fg-muted hover:text-fg-primary hover:border-accent-9 transition-colors cursor-pointer"
               >
                 {sug}
               </button>
@@ -181,7 +181,7 @@ export function CancelarTituloModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSubmitting}
-            className="gap-2 cursor-pointer flex-1 bg-rose-600 hover:bg-rose-700 text-white"
+            className="gap-2 h-10.5 text-xs lg:text-sm cursor-pointer flex-1 bg-rose-600 hover:bg-rose-700 text-white"
           >
             {isSubmitting ? (
               <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
@@ -195,7 +195,7 @@ export function CancelarTituloModal({
             variant="outline"
             onClick={onClose}
             disabled={isSubmitting}
-            className="cursor-pointer flex-1"
+            className="h-10.5 text-xs lg:text-sm cursor-pointer flex-1"
           >
             Voltar
           </Button>

@@ -342,72 +342,80 @@ export default function ContasReceberPage() {
       />
 
       {/* 2. Summary KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {/* Total a Receber */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-sm hover:border-border/80 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Total a Receber</span>
-            <DollarSign size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Total a Receber</span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-brand-100 text-fg-secondary">
+              <DollarSign size={15} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono tracking-tight text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalReceber)}
             </span>
           </div>
         </div>
 
         {/* Recebidos no Período */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-sm hover:border-border/80 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">
               {selectedMonth !== null ? `Recebidos em ${MONTH_NAMES_SHORT[selectedMonth]}` : `Recebidos no Ano ${selectedYear}`}
             </span>
-            <CheckCircle2 size={16} className="text-fg-muted" />
+            <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-emerald-500/10 text-emerald-600">
+              <CheckCircle2 size={15} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-emerald-600">
+          <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono tracking-tight text-emerald-600">
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalRecebido)}
             </span>
             {kpis.percentualLiquidado > 0 && (
-              <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                {kpis.percentualLiquidado.toFixed(0)}% liquidado
+              <span className="text-[11px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                {kpis.percentualLiquidado.toFixed(0)}%
               </span>
             )}
           </div>
         </div>
 
         {/* A Vencer */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-sm hover:border-border/80 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">A Vencer</span>
-            <Clock size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">A Vencer no Período</span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-sky-500/10 text-sky-600">
+              <Clock size={15} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono tracking-tight text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalAVencer)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">em dia</span>
+            <span className="text-[11px] font-medium text-fg-muted">em dia</span>
           </div>
         </div>
 
         {/* Inadimplência */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-sm hover:border-border/80 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Inadimplência / Atraso</span>
-            <AlertCircle size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Inadimplência / Atraso</span>
+            <div className="flex h-7 w-7 items-center justify-center rounded-2 bg-rose-500/10 text-rose-600">
+              <AlertCircle size={15} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className={`font-display text-tgph-6 font-bold ${kpis.totalVencido > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+          <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+            <span className={`text-lg xl:text-xl 2xl:text-2xl font-bold font-mono tracking-tight ${kpis.totalVencido > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
               {isLoading ? '...' : formatCurrencyBRL(kpis.totalVencido)}
             </span>
             {kpis.qtdVencidos > 0 && (
-              <span className="text-[11px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">
-                {kpis.qtdVencidos} título{kpis.qtdVencidos !== 1 ? 's' : ''}
+              <span className="text-[11px] font-bold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">
+                {kpis.qtdVencidos} vencido{kpis.qtdVencidos !== 1 ? 's' : ''}
               </span>
             )}
             {kpis.qtdVencidos === 0 && !isLoading && (
-              <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                Nenhum atraso
+              <span className="text-[11px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                Em dia
               </span>
             )}
           </div>
@@ -416,7 +424,7 @@ export default function ContasReceberPage() {
 
       {/* 3. Content Area */}
       {viewMode === 'list' ? (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1 min-h-[500px]">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-sm min-h-[500px]">
           <ContaReceberTable
             contas={filteredContasByPeriod}
             totalGeralContas={contas.length}
@@ -436,7 +444,7 @@ export default function ContasReceberPage() {
           />
         </div>
       ) : (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-sm">
           <ContaReceberForm
             initialData={editingConta}
             onSave={handleSaveConta}

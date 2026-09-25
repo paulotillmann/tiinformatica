@@ -195,48 +195,54 @@ export default function FornecedoresPage() {
       {/* 2. Summary KPI Cards (Exibidos em todos os modos) */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         {/* Total de Fornecedores */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Total de Fornecedores</span>
-            <Truck size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Total de Fornecedores</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <Truck size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : kpis.total}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {kpis.ativos} ativos
             </span>
           </div>
         </div>
 
         {/* Limite Global Concedido */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Limite de Crédito Total</span>
-            <CreditCard size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Limite de Crédito Total</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <CreditCard size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : formatCurrencyBRL(kpis.limiteTotal)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">
-              em crédito ativo
+            <span className="text-xs font-semibold text-fg-muted">
+              em crédito
             </span>
           </div>
         </div>
 
         {/* Fornecedores Ativos */}
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-tgph-1 text-fg-muted font-medium">Fornecedores Ativos</span>
-            <ShieldCheck size={16} className="text-fg-muted" />
+            <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Fornecedores Ativos</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <ShieldCheck size={16} />
+            </div>
           </div>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary">
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-lg xl:text-xl 2xl:text-2xl font-bold font-mono text-fg-primary">
               {isLoading ? '...' : `${activePercent}%`}
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               {kpis.inativos === 0 ? '100% Saudável' : `${kpis.inativos} inativo(s)`}
             </span>
           </div>
@@ -245,7 +251,7 @@ export default function FornecedoresPage() {
 
       {/* 3. Área Principal de Conteúdo: Grid ou Formulário */}
       {viewMode === 'list' ? (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1 min-h-[500px]">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-xs min-h-[500px]">
           <SupplierTable
             suppliers={suppliers}
             isLoading={isLoading}
@@ -257,7 +263,7 @@ export default function FornecedoresPage() {
           />
         </div>
       ) : (
-        <div className="rounded-5 border border-border/80 bg-surface p-5 sm:p-7 shadow-1">
+        <div className="rounded-4 border border-border bg-surface p-3.5 sm:p-5 xl:p-6 shadow-xs">
           <SupplierForm
             initialData={editingSupplier}
             onSave={handleSaveSupplier}

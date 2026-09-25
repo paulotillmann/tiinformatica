@@ -290,41 +290,41 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Notas Emitidas (Mês)</span>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Notas Emitidas (Mês)</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary tabular-nums">
+            <span className="font-mono text-xl font-bold text-fg-primary tabular-nums">
               {resumo.autorizadasMes} NF-e
             </span>
-            <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-[11px] xl:text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               autorizadas na SEFAZ
             </span>
           </div>
         </div>
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Valor Total Faturado</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Valor Total Faturado</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="font-display text-tgph-6 font-bold text-fg-primary tabular-nums">
+            <span className="font-mono text-xl font-bold text-fg-primary tabular-nums">
               {formatarMoeda(resumo.valorFaturado)}
             </span>
-            <span className="text-[11px] font-semibold text-fg-muted">base de cálculo fiscal</span>
+            <span className="text-[11px] xl:text-xs font-semibold text-fg-muted">base de cálculo fiscal</span>
           </div>
         </div>
-        <div className="rounded-5 border border-border/80 bg-surface p-4 shadow-1">
-          <span className="text-tgph-1 text-fg-muted font-medium">Notas na fila da SEFAZ</span>
+        <div className="rounded-4 border border-border bg-surface p-4 shadow-xs">
+          <span className="text-xs xl:text-[13px] text-fg-muted font-medium">Notas na fila da SEFAZ</span>
           <div className="flex items-baseline gap-2 mt-1">
             <span
               className={cn(
-                'font-display text-tgph-6 font-bold tabular-nums',
-                resumo.aguardando > 0 ? 'text-amber-600' : 'text-fg-primary',
+                'font-mono text-xl font-bold tabular-nums',
+                resumo.aguardando > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-fg-primary',
               )}
             >
               {resumo.aguardando}
             </span>
             <span
               className={cn(
-                'text-[11px] font-semibold px-2 py-0.5 rounded-full',
+                'text-[11px] xl:text-xs font-semibold px-2 py-0.5 rounded-full',
                 resumo.rejeitadas > 0
                   ? 'text-rose-600 bg-rose-500/10'
                   : 'text-fg-muted',
@@ -338,104 +338,96 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-4 bg-surface p-3 border border-border/80 shadow-xs">
-        <div className="relative w-full sm:w-80">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
-          <Input
-            placeholder="Buscar por número da nota, cliente ou protocolo..."
-            className="pl-9 h-9 text-xs"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <div className="relative" ref={filtroRef}>
+      {/* Main Table Container */}
+      <div className="rounded-4 border border-border bg-surface p-4 xl:p-5 shadow-xs">
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-4">
+          <div className="relative w-full sm:w-80">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+            <Input
+              placeholder="Buscar por número da nota, cliente ou protocolo..."
+              className="pl-9 h-10 text-xs xl:text-[13px]"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <div className="relative" ref={filtroRef}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 h-10 px-4 text-xs xl:text-[13px] text-fg-secondary cursor-pointer"
+                onClick={() => setFiltroAberto((v) => !v)}
+                aria-expanded={filtroAberto}
+              >
+                <Filter size={14} />
+                <span>
+                  {statusFiltro === 'todos'
+                    ? 'Filtrar por status'
+                    : STATUS_NFE_VISUAL[statusFiltro].rotulo}
+                </span>
+              </Button>
+              {filtroAberto && (
+                <div className="absolute right-0 z-50 mt-1 w-56 rounded-3 border border-border bg-surface shadow-lg py-1 animate-in fade-in zoom-in-95 duration-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFiltro('todos');
+                      setFiltroAberto(false);
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs xl:text-[13px] text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
+                  >
+                    Todos os status
+                  </button>
+                  <div className="border-t border-border/60 my-1" />
+                  {(Object.keys(STATUS_NFE_VISUAL) as StatusNfe[]).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => {
+                        setStatusFiltro(s);
+                        setFiltroAberto(false);
+                      }}
+                      className={cn(
+                        'w-full text-left px-3 py-2 text-xs xl:text-[13px] transition-colors cursor-pointer hover:bg-brand-100',
+                        statusFiltro === s
+                          ? 'text-accent-9 font-semibold'
+                          : 'text-fg-primary',
+                      )}
+                    >
+                      {STATUS_NFE_VISUAL[s].rotulo}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 text-xs text-fg-secondary"
-              onClick={() => setFiltroAberto((v) => !v)}
-              aria-expanded={filtroAberto}
+              className="gap-1.5 h-10 px-4 text-xs xl:text-[13px] text-fg-secondary cursor-pointer"
+              onClick={baixarXmlsEmLote}
+              disabled={xmlsDisponiveis.length === 0}
+              title={
+                xmlsDisponiveis.length === 0
+                  ? 'Nenhum XML disponível nas notas listadas'
+                  : `Baixar ${xmlsDisponiveis.length} XML(s)`
+              }
             >
-              <Filter size={14} />
-              <span>
-                {statusFiltro === 'todos'
-                  ? 'Filtrar por status'
-                  : STATUS_NFE_VISUAL[statusFiltro].rotulo}
-              </span>
+              <Download size={14} />
+              <span>Baixar XMLs em Lote</span>
             </Button>
-            {filtroAberto && (
-              <div className="absolute right-0 z-50 mt-1 w-56 rounded-3 border border-border bg-surface shadow-2 py-1 animate-in fade-in zoom-in-95 duration-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusFiltro('todos');
-                    setFiltroAberto(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-xs text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
-                >
-                  Todos os status
-                </button>
-                <div className="border-t border-border/60 my-1" />
-                {(Object.keys(STATUS_NFE_VISUAL) as StatusNfe[]).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => {
-                      setStatusFiltro(s);
-                      setFiltroAberto(false);
-                    }}
-                    className={cn(
-                      'w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer hover:bg-brand-100',
-                      statusFiltro === s
-                        ? 'text-accent-9 font-semibold'
-                        : 'text-fg-primary',
-                    )}
-                  >
-                    {STATUS_NFE_VISUAL[s].rotulo}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 text-xs text-fg-secondary"
-            onClick={baixarXmlsEmLote}
-            disabled={xmlsDisponiveis.length === 0}
-            title={
-              xmlsDisponiveis.length === 0
-                ? 'Nenhum XML disponível nas notas listadas'
-                : `Baixar ${xmlsDisponiveis.length} XML(s)`
-            }
-          >
-            <Download size={14} />
-            <span>Baixar XMLs em Lote</span>
-          </Button>
         </div>
-      </div>
 
-      {/* Invoices Table */}
-      <div className="rounded-5 border border-border/80 bg-surface shadow-1 overflow-hidden">
         {erro ? (
-          /**
-           * C29 — Estado de ERRO, deliberadamente distinto do estado vazio:
-           * moldura e ícone de alerta em rosa (o vazio é neutro), a mensagem
-           * do backend na íntegra e uma nova tentativa que é um ato explícito
-           * do operador. Dizer "nenhuma nota emitida ainda" quando a consulta
-           * falhou faria o operador acreditar que não há nota fiscal no
-           * sistema — sobre dado fiscal, esse erro é grave.
-           */
           <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-4 bg-rose-500/10 text-rose-600">
               <AlertTriangle size={22} />
             </div>
-            <h3 className="font-display text-tgph-4 font-bold text-rose-600">
+            <h3 className="font-display text-base font-bold text-rose-600">
               Erro ao carregar as notas fiscais
             </h3>
-            <p className="max-w-xl text-xs text-fg-secondary whitespace-pre-line break-words">
+            <p className="max-w-xl text-xs xl:text-[13px] text-fg-secondary whitespace-pre-line break-words">
               {erro}
             </p>
             <p className="max-w-xl text-[11px] text-fg-muted">
@@ -445,7 +437,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 text-xs mt-1"
+              className="gap-1.5 text-xs xl:text-[13px] mt-1 cursor-pointer"
               onClick={() => router.refresh()}
             >
               <RefreshCw size={14} />
@@ -459,13 +451,13 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
             </div>
             {temFiltroAtivo ? (
               <>
-                <p className="text-xs text-fg-secondary">
+                <p className="text-xs xl:text-[13px] text-fg-secondary">
                   Nenhuma nota corresponde à busca ou ao filtro aplicado.
                 </p>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-xs"
+                  className="text-xs xl:text-[13px] cursor-pointer"
                   onClick={() => {
                     setSearch('');
                     setStatusFiltro('todos');
@@ -475,24 +467,24 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                 </Button>
               </>
             ) : (
-              <p className="max-w-md text-xs text-fg-secondary">
+              <p className="max-w-md text-xs xl:text-[13px] text-fg-secondary">
                 Nenhuma nota emitida ainda. Emita a primeira a partir de uma venda
                 aprovada.
               </p>
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[9pt] uppercase">
-              <thead className="bg-brand-100/60 border-b border-border text-fg-muted font-bold uppercase tracking-wider text-[9pt]">
+          <div className="overflow-x-auto rounded-3 border border-border">
+            <table className="w-full text-left text-xs xl:text-[13px]">
+              <thead className="bg-brand-50 border-b border-border text-fg-muted font-semibold uppercase tracking-wider text-[11px] xl:text-xs">
                 <tr>
-                  <th className="px-5 py-3">Número / Série</th>
+                  <th className="px-4 py-3">Número / Série</th>
                   <th className="px-4 py-3">Destinatário</th>
-                  <th className="px-4 py-3">Data / Hora Emissão</th>
+                  <th className="px-4 py-3 hidden md:table-cell">Data / Hora Emissão</th>
                   <th className="px-4 py-3 text-right">Valor Total</th>
-                  <th className="px-4 py-3">Protocolo de Autorização</th>
+                  <th className="px-4 py-3 hidden xl:table-cell">Protocolo de Autorização</th>
                   <th className="px-4 py-3 text-center">Status SEFAZ</th>
-                  <th className="px-4 py-3 text-center">Ações</th>
+                  <th className="px-4 py-3 text-center w-36">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -507,80 +499,75 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
 
                   return (
                     <React.Fragment key={nota.id}>
-                      <tr className="hover:bg-brand-100/40 transition-colors">
-                        <td className="px-5 py-3 font-bold font-mono text-fg-primary text-[9pt] uppercase">
+                      <tr className="hover:bg-brand-50/60 transition-colors">
+                        <td className="px-4 py-2.5 font-bold font-mono text-fg-primary">
                           <div className="flex items-center gap-2">
                             <div
                               className={cn(
-                                'flex h-6.5 w-6.5 items-center justify-center rounded-2 shrink-0',
+                                'flex h-7 w-7 items-center justify-center rounded-2 shrink-0',
                                 VARIANTE_CLASSE[visual.variante],
                               )}
                             >
-                              <FileCheck2 size={13} />
+                              <FileCheck2 size={14} />
                             </div>
                             <div className="flex flex-col">
                               <span>{rotuloNumero(nota)}</span>
                               {nota.vendaNumero !== null && (
-                                <span className="text-[8pt] font-normal normal-case text-fg-muted">
+                                <span className="text-[11px] font-normal normal-case text-fg-muted">
                                   Venda #{String(nota.vendaNumero).padStart(4, '0')}
                                 </span>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 font-bold text-fg-primary text-[9pt] uppercase">
+                        <td className="px-4 py-2.5 font-bold text-fg-primary max-w-[200px] truncate">
                           {nota.clienteNome || '—'}
                         </td>
-                        <td className="px-4 py-3 text-fg-muted text-[9pt] uppercase">
+                        <td className="px-4 py-2.5 text-fg-muted text-[11px] xl:text-xs hidden md:table-cell">
                           {formatarDataHora(nota.authorizedAt ?? nota.createdAt)}
                         </td>
-                        <td className="px-4 py-3 text-right font-bold text-fg-primary text-[9pt] uppercase tabular-nums">
+                        <td className="px-4 py-2.5 text-right font-bold font-mono text-fg-primary tabular-nums">
                           {formatarMoeda(nota.valorTotal)}
                         </td>
-                        <td className="px-4 py-3 font-mono text-fg-secondary text-[9pt] uppercase">
+                        <td className="px-4 py-2.5 font-mono text-fg-secondary text-xs hidden xl:table-cell">
                           <div className="flex flex-col gap-0.5">
                             <span>{nota.protocolo || '—'}</span>
                             {nota.chaveAcesso && (
-                              <span className="text-[7.5pt] text-fg-muted tracking-tight">
+                              <span className="text-[10px] text-fg-muted tracking-tight">
                                 {formatarChaveAcesso(nota.chaveAcesso)}
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-center">
-                          <div className="flex flex-col items-center gap-1">
+                        <td className="px-4 py-2.5 text-center">
+                          <div className="flex flex-col items-center gap-0.5">
                             <span
                               className={cn(
-                                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9pt] font-bold lowercase',
+                                'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] xl:text-xs font-bold',
                                 VARIANTE_CLASSE[visual.variante],
                               )}
                             >
                               <IconeStatus
-                                size={11}
+                                size={12}
                                 className={cn(aguardando && 'motion-safe:animate-spin')}
                               />
                               {visual.rotulo}
                             </span>
                             {aguardando && (
-                              <span className="text-[7.5pt] normal-case text-fg-muted">
-                                Aguardando retorno da SEFAZ
+                              <span className="text-[10px] normal-case text-fg-muted">
+                                Aguardando SEFAZ
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-4 py-2.5 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            {/* I-3: defesa em profundidade. A extração do
-                                webhook já recusa esquema fora de http(s), mas
-                                notas gravadas antes dessa guarda podem ter uma
-                                URL suja persistida — e React não sanitiza
-                                `href`. */}
                             {autorizada && urlFiscalSegura(nota.danfeUrl) && (
                               <a
                                 href={urlFiscalSegura(nota.danfeUrl)!}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[9pt] font-bold uppercase text-accent-9 hover:bg-accent-9/10 transition-colors"
+                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[11px] font-bold uppercase text-accent-9 hover:bg-accent-9/10 transition-colors"
                               >
                                 <ExternalLink size={12} />
                                 <span>DANFE</span>
@@ -592,7 +579,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                                 target="_blank"
                                 rel="noreferrer"
                                 download
-                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[9pt] font-bold uppercase text-fg-secondary hover:bg-brand-100 transition-colors"
+                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[11px] font-bold uppercase text-fg-secondary hover:bg-brand-100 transition-colors"
                               >
                                 <Download size={12} />
                                 <span>XML</span>
@@ -602,7 +589,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                               <button
                                 type="button"
                                 onClick={() => setNotaParaCancelar(nota)}
-                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[9pt] font-bold uppercase text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[11px] font-bold uppercase text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
                               >
                                 <X size={12} />
                                 <span>Cancelar</span>
@@ -613,7 +600,7 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                                 type="button"
                                 onClick={() => handleReemitir(nota)}
                                 disabled={reemitindoEstaNota}
-                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[9pt] font-bold uppercase text-accent-9 hover:bg-accent-9/10 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1 h-7 px-2 rounded-2 text-[11px] font-bold uppercase text-accent-9 hover:bg-accent-9/10 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                               >
                                 <RefreshCw
                                   size={12}
@@ -626,8 +613,8 @@ export function NfeTable({ notas, erro = null }: NfeTableProps) {
                               </button>
                             )}
                             {!autorizada && !rejeitada && (
-                              <span className="text-[8pt] normal-case text-fg-muted">
-                                sem ação disponível
+                              <span className="text-[11px] normal-case text-fg-muted">
+                                Aguardando
                               </span>
                             )}
                           </div>
@@ -768,30 +755,30 @@ function CancelarNfeModal({ nota, onClose, onCancelado }: CancelarNfeModalProps)
           onClick={onClose}
           disabled={enviando}
           aria-label="Fechar"
-          className="absolute top-4 right-4 p-1 rounded-2 text-fg-muted hover:text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer disabled:opacity-50"
+          className="absolute top-4 right-4 p-1.5 rounded-2 text-fg-muted hover:text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer disabled:opacity-50"
         >
           <X size={16} />
         </button>
 
         <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-rose-500/10">
-            <AlertTriangle size={20} className="text-rose-600" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-3 bg-rose-500/10 text-rose-600">
+            <AlertTriangle size={20} />
           </div>
           <div>
             <h3
               id="cancelar-nfe-titulo"
-              className="font-display text-tgph-4 font-bold text-fg-primary"
+              className="font-display text-base font-bold text-fg-primary"
             >
               Cancelar NF-e
             </h3>
-            <p className="text-xs text-fg-muted">
+            <p className="text-xs xl:text-[13px] text-fg-muted mt-0.5">
               {rotuloNumero(nota)} — {nota.clienteNome || 'Sem destinatário'}
             </p>
           </div>
         </div>
 
         <div className="rounded-3 border border-amber-500/30 bg-amber-500/10 p-3 mb-4">
-          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+          <p className="text-xs xl:text-[13px] font-medium text-amber-700 dark:text-amber-400">
             O cancelamento é enviado à SEFAZ e a nota fica como
             &quot;Cancelamento enviado&quot; até a confirmação chegar. O motivo
             informado vai para o documento fiscal e não pode ser alterado depois.
@@ -800,16 +787,16 @@ function CancelarNfeModal({ nota, onClose, onCancelado }: CancelarNfeModalProps)
 
         {erro && (
           <div className="rounded-3 border border-rose-500/40 bg-rose-500/15 p-3 mb-4 animate-in fade-in">
-            <p className="text-xs font-bold text-rose-600 whitespace-pre-line break-words">
+            <p className="text-xs xl:text-[13px] font-bold text-rose-600 whitespace-pre-line break-words">
               {erro}
             </p>
           </div>
         )}
 
-        <div className="space-y-2 mb-5">
+        <div className="space-y-1.5 mb-4">
           <label
             htmlFor="motivo-cancelamento"
-            className="text-xs font-semibold text-fg-secondary block"
+            className="text-xs xl:text-[13px] font-semibold text-fg-primary block"
           >
             Motivo do Cancelamento *
           </label>
@@ -823,42 +810,42 @@ function CancelarNfeModal({ nota, onClose, onCancelado }: CancelarNfeModalProps)
             placeholder="Descreva o motivo do cancelamento da nota fiscal..."
             rows={3}
             maxLength={255}
-            className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
+            className="w-full rounded-3 border border-border bg-surface px-3 py-2 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors resize-none"
           />
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-[11px] xl:text-xs">
             <span className={motivoValido ? 'text-fg-muted' : 'text-amber-600'}>
               {motivoValido
                 ? 'Mínimo de 15 caracteres atingido.'
                 : `Faltam ${restante} caractere${restante > 1 ? 's' : ''} para o mínimo de ${MOTIVO_MINIMO}.`}
             </span>
-            <span className="text-fg-muted tabular-nums">
+            <span className="text-fg-muted font-mono">
               {motivo.trim().length}/255
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            onClick={confirmar}
-            disabled={!motivoValido || enviando}
-            className="gap-2 flex-1 bg-rose-600 hover:bg-rose-700 text-white"
-          >
-            {enviando ? (
-              <RefreshCw size={16} className="motion-safe:animate-spin" />
-            ) : (
-              <X size={16} />
-            )}
-            <span>Enviar Cancelamento</span>
-          </Button>
+        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={enviando}
-            className="flex-1"
+            className="h-9 px-4 text-xs xl:text-[13px] cursor-pointer"
           >
             Voltar
+          </Button>
+          <Button
+            type="button"
+            onClick={confirmar}
+            disabled={!motivoValido || enviando}
+            className="gap-2 h-9 px-5 text-xs xl:text-[13px] bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+          >
+            {enviando ? (
+              <RefreshCw size={14} className="motion-safe:animate-spin" />
+            ) : (
+              <X size={14} />
+            )}
+            <span>Enviar Cancelamento</span>
           </Button>
         </div>
       </div>

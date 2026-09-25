@@ -297,21 +297,21 @@ export function UsersTab() {
       )}
 
       {/* Header Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-4 bg-brand-50 border border-border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-4 bg-brand-50 border border-border">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-3 bg-brand-200 text-fg-primary">
             <Users size={20} />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-display text-tgph-3 font-bold text-fg-primary">
+              <h3 className="font-display text-sm xl:text-base font-bold text-fg-primary">
                 Gestão de Usuários &amp; Atribuição de Perfis
               </h3>
-              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 px-2 py-0.5 text-[9pt] font-semibold text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                {users.length} Contas Cadastradas
+              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 px-2 py-0.5 text-[11px] font-semibold text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                {users.length} Contas
               </span>
             </div>
-            <p className="text-tgph-1 text-fg-muted mt-0.5">
+            <p className="text-xs xl:text-[13px] text-fg-muted mt-0.5">
               Administração de contas de acesso, credenciais autenticadas e vinculação com a matriz de perfis de acesso.
             </p>
           </div>
@@ -322,9 +322,9 @@ export function UsersTab() {
             type="button"
             onClick={() => loadUsers(true)}
             disabled={isRefreshing}
-            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3 py-1.5 text-[9pt] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-3.5 h-9 text-xs xl:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
           >
-            <RefreshCw size={12} className={cn(isRefreshing && 'animate-spin text-accent-9')} />
+            <RefreshCw size={13} className={cn(isRefreshing && 'animate-spin text-accent-9')} />
             <span>Atualizar</span>
           </button>
 
@@ -336,9 +336,9 @@ export function UsersTab() {
               }
               setIsNewUserModalOpen(true);
             }}
-            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-1.5 px-3.5 text-[9pt] font-semibold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer"
+            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] h-9 px-4 text-xs xl:text-[13px] font-semibold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer"
           >
-            <Plus size={13} />
+            <Plus size={14} />
             <span>Novo Usuário</span>
           </button>
         </div>
@@ -347,22 +347,22 @@ export function UsersTab() {
       {/* Search & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
           <input
             type="text"
             placeholder="Buscar por nome ou e-mail..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="h-8.5 w-full rounded-3 border border-border bg-surface pl-8 pr-3 text-[9pt] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+            className="h-10 w-full rounded-3 border border-border bg-surface pl-9 pr-3 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[9pt]">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Profile Filter */}
           <select
             value={profileFilter}
             onChange={(e) => setProfileFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 cursor-pointer"
           >
             <option value="todos">Todos os Perfis ({availableProfiles.length})</option>
             {availableProfiles.map((p) => (
@@ -376,7 +376,7 @@ export function UsersTab() {
           <select
             value={privilegeFilter}
             onChange={(e) => setPrivilegeFilter(e.target.value)}
-            className="h-8.5 rounded-3 border border-border bg-surface px-2.5 text-[9pt] text-fg-primary focus:border-accent-9"
+            className="h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 cursor-pointer"
           >
             <option value="todos">Todos os Privilégios</option>
             <option value="admin">Apenas Administradores</option>
@@ -385,24 +385,24 @@ export function UsersTab() {
         </div>
       </div>
 
-      {/* Users Table Grid with 9pt Typography */}
-      <div className="overflow-x-auto rounded-4 border border-border bg-surface shadow-sm">
-        <table className="w-full text-left text-[9pt]">
+      {/* Users Table Grid */}
+      <div className="overflow-x-auto rounded-3 border border-border bg-surface">
+        <table className="w-full text-left text-xs xl:text-[13px]">
           <thead>
-            <tr className="border-b border-border/70 bg-surface-subtle text-[9pt] font-bold uppercase tracking-wider text-fg-muted">
-              <th className="py-2.5 px-3.5 text-[9pt] font-bold text-fg-muted">Usuário / Responsável</th>
-              <th className="py-2.5 px-3.5 text-[9pt] font-bold text-fg-muted">Perfil de Acesso</th>
-              <th className="py-2.5 px-3.5 text-[9pt] font-bold text-fg-muted text-center">Privilégio</th>
-              <th className="py-2.5 px-3.5 text-[9pt] font-bold text-fg-muted">Último Acesso</th>
-              <th className="py-2.5 px-3.5 text-[9pt] font-bold text-fg-muted">Cadastrado em</th>
-              <th className="py-2.5 px-3.5 text-[9pt] font-bold text-fg-muted text-right">Ações</th>
+            <tr className="border-b border-border bg-brand-50 text-fg-muted font-semibold uppercase tracking-wider text-[11px] xl:text-xs">
+              <th className="py-3 px-4">Usuário / Responsável</th>
+              <th className="py-3 px-4">Perfil de Acesso</th>
+              <th className="py-3 px-4 text-center">Privilégio</th>
+              <th className="py-3 px-4 hidden md:table-cell">Último Acesso</th>
+              <th className="py-3 px-4 hidden xl:table-cell">Cadastrado em</th>
+              <th className="py-3 px-4 text-right">Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/40 text-[9pt]">
+          <tbody className="divide-y divide-border/60">
             {isLoading ? (
               Array.from({ length: 4 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
-                  <td className="py-3 px-3.5">
+                  <td className="py-3 px-4">
                     <div className="flex items-center gap-2.5">
                       <div className="h-8 w-8 rounded-full bg-brand-200/60" />
                       <div className="space-y-1">
@@ -411,19 +411,19 @@ export function UsersTab() {
                       </div>
                     </div>
                   </td>
-                  <td className="py-3 px-3.5">
+                  <td className="py-3 px-4">
                     <div className="h-4 w-28 bg-brand-200/60 rounded-full" />
                   </td>
-                  <td className="py-3 px-3.5 text-center">
+                  <td className="py-3 px-4 text-center">
                     <div className="h-4 w-16 bg-brand-200/60 rounded-full mx-auto" />
                   </td>
-                  <td className="py-3 px-3.5">
+                  <td className="py-3 px-4 hidden md:table-cell">
                     <div className="h-3 w-20 bg-brand-200/60 rounded" />
                   </td>
-                  <td className="py-3 px-3.5">
+                  <td className="py-3 px-4 hidden xl:table-cell">
                     <div className="h-3 w-20 bg-brand-200/60 rounded" />
                   </td>
-                  <td className="py-3 px-3.5 text-right">
+                  <td className="py-3 px-4 text-right">
                     <div className="h-6 w-20 bg-brand-200/60 rounded ml-auto" />
                   </td>
                 </tr>
@@ -439,23 +439,23 @@ export function UsersTab() {
                   .toUpperCase();
 
                 return (
-                  <tr key={u.id} className="hover:bg-brand-50/80 transition-colors text-[9pt] group">
+                  <tr key={u.id} className="hover:bg-brand-50/60 transition-colors group">
                     {/* User */}
-                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                    <td className="py-2.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <div
                           className={cn(
-                            'flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr text-white text-[9pt] font-bold shadow-xs',
+                            'flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr text-white text-xs font-bold shadow-xs',
                             u.avatarColor,
                           )}
                         >
                           {initials || 'U'}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-[9pt] text-fg-primary leading-tight group-hover:text-accent-9 transition-colors">
+                          <p className="font-semibold text-xs xl:text-[13px] text-fg-primary leading-tight group-hover:text-accent-9 transition-colors">
                             {u.name}
                           </p>
-                          <p className="text-[9pt] text-fg-muted font-mono lowercase leading-tight">
+                          <p className="text-[11px] xl:text-xs text-fg-muted font-mono lowercase leading-tight">
                             {u.email}
                           </p>
                         </div>
@@ -463,47 +463,47 @@ export function UsersTab() {
                     </td>
 
                     {/* Profile Badge */}
-                    <td className="py-2.5 px-3.5 whitespace-nowrap">
+                    <td className="py-2.5 px-4 whitespace-nowrap">
                       {getRoleBadge(u.perfilNome, u.isAdmin)}
                     </td>
 
                     {/* Privilege */}
-                    <td className="py-2.5 px-3.5 text-center whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-center whitespace-nowrap">
                       {u.isAdmin ? (
-                        <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[9pt] font-bold text-purple-600 bg-purple-500/10 border border-purple-500/20">
+                        <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold text-purple-600 bg-purple-500/10 border border-purple-500/20">
                           <Lock size={10} />
                           Admin
                         </span>
                       ) : (
-                        <span className="text-[9pt] text-fg-muted font-medium">
+                        <span className="text-[11px] xl:text-xs text-fg-muted font-medium">
                           Operador
                         </span>
                       )}
                     </td>
 
                     {/* Last Access */}
-                    <td className="py-2.5 px-3.5 text-[9pt] text-fg-muted whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-xs text-fg-muted whitespace-nowrap hidden md:table-cell">
                       <div className="flex items-center gap-1.5">
-                        <Clock size={11} className="text-fg-muted" />
+                        <Clock size={12} className="text-fg-muted" />
                         <span>{u.lastAccess}</span>
                       </div>
                     </td>
 
                     {/* Created At */}
-                    <td className="py-2.5 px-3.5 text-[9pt] text-fg-muted whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-xs text-fg-muted whitespace-nowrap hidden xl:table-cell">
                       <div className="flex items-center gap-1.5">
-                        <Calendar size={11} className="text-fg-muted" />
+                        <Calendar size={12} className="text-fg-muted" />
                         <span>{u.createdAt}</span>
                       </div>
                     </td>
 
                     {/* Actions */}
-                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(u)}
-                          className="inline-flex items-center gap-1 rounded-2 border border-purple-500/30 bg-purple-500/10 px-2.5 py-1 text-[9pt] font-bold text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-2 border border-purple-500/30 bg-purple-500/10 px-2.5 h-7 text-xs font-bold text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 transition-colors cursor-pointer"
                           title="Alterar perfil e dados do usuário"
                         >
                           <Edit2 size={11} />
@@ -513,10 +513,10 @@ export function UsersTab() {
                         <button
                           type="button"
                           onClick={() => handleDeleteUser(u)}
-                          className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-2 border border-border text-fg-muted hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-600 transition-colors cursor-pointer"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-2 border border-border text-fg-muted hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-600 transition-colors cursor-pointer"
                           title="Excluir Usuário"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={13} />
                         </button>
                       </div>
                     </td>
@@ -525,7 +525,7 @@ export function UsersTab() {
               })
             ) : (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-[9pt] text-fg-muted">
+                <td colSpan={6} className="py-10 text-center text-xs text-fg-muted">
                   Nenhum usuário encontrado para os filtros selecionados.
                 </td>
               </tr>
@@ -535,7 +535,7 @@ export function UsersTab() {
       </div>
 
       {/* Footer Info */}
-      <div className="flex flex-col sm:flex-row items-center justify-between text-[9pt] text-fg-muted pt-2 border-t border-border/50 gap-2">
+      <div className="flex flex-col sm:flex-row items-center justify-between text-xs text-fg-muted pt-2 border-t border-border/50 gap-2">
         <div className="flex items-center gap-2">
           <span>Exibindo <strong>{filteredUsers.length}</strong> de <strong>{users.length}</strong> usuários</span>
           <span className="inline-block h-1 w-1 rounded-full bg-border" />
@@ -550,14 +550,14 @@ export function UsersTab() {
             {/* Modal Header */}
             <div className="flex items-center justify-between p-4 border-b border-border bg-surface-subtle">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-2.5 bg-purple-500/15 text-purple-600 dark:text-purple-400">
+                <div className="flex h-9 w-9 items-center justify-center rounded-2.5 bg-purple-500/15 text-purple-600 dark:text-purple-400">
                   <ShieldCheck size={18} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-fg-primary">
+                  <h4 className="text-sm font-bold text-fg-primary">
                     Alterar Dados de Perfil do Usuário
                   </h4>
-                  <p className="text-[9pt] text-fg-muted">
+                  <p className="text-xs text-fg-muted">
                     Definição de privilégios e matriz de acesso para <strong>{editingUser.name}</strong>
                   </p>
                 </div>
@@ -565,18 +565,18 @@ export function UsersTab() {
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="p-1.5 rounded-2 text-fg-muted hover:text-fg-primary hover:bg-brand-100 transition-colors"
+                className="p-1.5 rounded-2 text-fg-muted hover:text-fg-primary hover:bg-brand-100 transition-colors cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveEditUser} className="p-4 space-y-4 text-xs">
+            <form onSubmit={handleSaveEditUser} className="p-4 xl:p-5 space-y-4 text-xs xl:text-[13px]">
               {/* User identification info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[9pt] font-bold text-fg-primary mb-1">
+                  <label className="block text-xs xl:text-[13px] font-bold text-fg-primary mb-1">
                     Nome Completo: *
                   </label>
                   <input
@@ -584,12 +584,12 @@ export function UsersTab() {
                     required
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="h-8.5 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
+                    className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[9pt] font-bold text-fg-primary mb-1">
+                  <label className="block text-xs xl:text-[13px] font-bold text-fg-primary mb-1">
                     E-mail de Acesso: *
                   </label>
                   <input
@@ -597,7 +597,7 @@ export function UsersTab() {
                     required
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
-                    className="h-8.5 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9 lowercase"
+                    className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:border-accent-9 lowercase"
                   />
                 </div>
               </div>

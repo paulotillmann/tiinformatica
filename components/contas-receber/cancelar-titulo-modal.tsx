@@ -83,14 +83,14 @@ export function CancelarTituloModal({
 
         {/* Header */}
         <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-rose-500/10">
+          <div className="flex h-10 w-10 items-center justify-center rounded-3 bg-rose-500/10 shrink-0">
             <XCircle size={20} className="text-rose-600" />
           </div>
           <div>
-            <h3 className="font-display text-tgph-4 font-bold text-fg-primary">
-              Cancelar Título
+            <h3 className="font-bold text-base lg:text-lg text-fg-primary">
+              Cancelar Título a Receber
             </h3>
-            <p className="text-xs text-fg-muted">
+            <p className="text-xs lg:text-sm text-fg-muted font-medium">
               {conta.documento} — {conta.clienteNome || 'Sem cliente'}
             </p>
           </div>
@@ -98,8 +98,8 @@ export function CancelarTituloModal({
 
         {/* Warning */}
         <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3 mb-4">
-          <p className="text-xs font-medium text-rose-600">
-            <AlertTriangle size={13} className="inline mr-1" />
+          <p className="text-xs lg:text-sm font-medium text-rose-600">
+            <AlertTriangle size={14} className="inline mr-1 -mt-0.5" />
             Ao cancelar, este título não poderá mais ser liquidado. Esta ação é irreversível.
           </p>
         </div>
@@ -107,26 +107,26 @@ export function CancelarTituloModal({
         {/* Error Alert */}
         {error && (
           <div className="rounded-3 border border-rose-500/40 bg-rose-500/15 p-3 mb-4 animate-in fade-in">
-            <p className="text-xs font-bold text-rose-600">{error}</p>
+            <p className="text-xs lg:text-sm font-bold text-rose-600">{error}</p>
           </div>
         )}
 
         {/* Info */}
-        <div className="space-y-2 mb-4 bg-brand-50/60 p-3 rounded-3 border border-border/60">
-          <div className="flex items-center justify-between text-xs">
+        <div className="space-y-2 mb-4 bg-brand-50/70 p-3.5 rounded-3 border border-border/60">
+          <div className="flex items-center justify-between text-xs lg:text-sm">
             <span className="text-fg-muted">Valor Original:</span>
-            <span className="font-bold text-fg-primary">
+            <span className="font-bold font-mono text-fg-primary">
               {formatCurrency(conta.valorOriginal)}
             </span>
           </div>
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center justify-between text-xs lg:text-sm">
             <span className="text-fg-muted">Saldo Devedor:</span>
-            <span className="font-bold text-rose-600">
+            <span className="font-bold font-mono text-rose-600 text-sm lg:text-base">
               {formatCurrency(conta.saldoDevedor)}
             </span>
           </div>
           {conta.vendaNumero && (
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center justify-between text-xs lg:text-sm">
               <span className="text-fg-muted">Origem:</span>
               <span className="font-semibold text-fg-secondary">
                 Venda #{String(conta.vendaNumero).padStart(4, '0')}
@@ -137,7 +137,7 @@ export function CancelarTituloModal({
 
         {/* Motivo */}
         <div className="space-y-2 mb-5">
-          <label className="text-xs font-semibold text-fg-secondary block">
+          <label className="text-xs lg:text-sm font-semibold text-fg-secondary block">
             Motivo do Cancelamento *
           </label>
           <textarea
@@ -149,7 +149,7 @@ export function CancelarTituloModal({
             }}
             placeholder="Informe o motivo do cancelamento..."
             rows={3}
-            className={`w-full rounded-3 border bg-surface px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted focus:ring-2 transition-colors resize-none ${
+            className={`w-full rounded-3 border bg-surface px-3 py-2 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:ring-2 transition-colors resize-none ${
               error
                 ? 'border-rose-500 focus:ring-rose-500/30'
                 : 'border-border focus:ring-accent-9/30 focus:border-accent-9'
@@ -157,7 +157,7 @@ export function CancelarTituloModal({
           />
 
           {/* Atalhos de motivos */}
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {MOTIVOS_SUGERIDOS.map((sug) => (
               <button
                 key={sug}
@@ -166,7 +166,7 @@ export function CancelarTituloModal({
                   setMotivo(sug);
                   if (error) setError('');
                 }}
-                className="text-[7.5pt] px-2 py-0.5 rounded-full border border-border bg-surface text-fg-muted hover:text-fg-primary hover:border-accent-9 transition-colors cursor-pointer"
+                className="text-[11px] px-2.5 py-1 rounded-full border border-border bg-surface text-fg-muted hover:text-fg-primary hover:border-accent-9 transition-colors cursor-pointer font-medium"
               >
                 {sug}
               </button>
@@ -180,7 +180,7 @@ export function CancelarTituloModal({
             type="button"
             onClick={handleConfirm}
             disabled={isSubmitting}
-            className="gap-2 cursor-pointer flex-1 bg-rose-600 hover:bg-rose-700 text-white"
+            className="h-10 gap-2 cursor-pointer flex-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs lg:text-sm"
           >
             {isSubmitting ? (
               <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
@@ -194,7 +194,7 @@ export function CancelarTituloModal({
             variant="outline"
             onClick={onClose}
             disabled={isSubmitting}
-            className="cursor-pointer flex-1"
+            className="h-10 cursor-pointer flex-1 text-xs lg:text-sm font-semibold"
           >
             Voltar
           </Button>

@@ -53,19 +53,19 @@ export function InactivateClientModal({
           <div className="flex items-center gap-2.5">
             <div
               className={cn(
-                'flex h-9 w-9 items-center justify-center rounded-2.5',
+                'flex h-10 w-10 items-center justify-center rounded-3 shrink-0',
                 isCurrentlyActive
                   ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                   : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
               )}
             >
-              {isCurrentlyActive ? <Ban size={18} /> : <CheckCircle2 size={18} />}
+              {isCurrentlyActive ? <Ban size={20} /> : <CheckCircle2 size={20} />}
             </div>
             <div>
-              <h4 className="text-xs font-bold text-fg-primary">
+              <h4 className="text-base font-bold text-fg-primary">
                 {isCurrentlyActive ? 'Inativar Cadastro de Cliente' : 'Reativar Cadastro de Cliente'}
               </h4>
-              <p className="text-[9pt] text-fg-muted font-mono">
+              <p className="text-xs text-fg-muted font-mono">
                 Cód #{cliente.codigo} • {cliente.tipoPessoa}
               </p>
             </div>
@@ -81,7 +81,7 @@ export function InactivateClientModal({
         </div>
 
         {/* Content & Form */}
-        <form onSubmit={handleConfirm} className="p-4 space-y-3.5 text-xs">
+        <form onSubmit={handleConfirm} className="p-4 space-y-3.5 text-xs lg:text-sm">
           {/* Main Warning Box */}
           <div
             className={cn(
@@ -92,7 +92,7 @@ export function InactivateClientModal({
             )}
           >
             <ShieldAlert size={20} className="shrink-0 mt-0.5" />
-            <div className="space-y-1 text-[9pt] leading-relaxed">
+            <div className="space-y-1 text-xs lg:text-sm leading-relaxed">
               {isCurrentlyActive ? (
                 <>
                   <p className="font-bold text-fg-primary">
@@ -116,17 +116,17 @@ export function InactivateClientModal({
           </div>
 
           {/* Client Details Summary */}
-          <div className="p-2.5 rounded-3 bg-brand-50 border border-border/80 text-[9pt] space-y-1">
+          <div className="p-3 rounded-3 bg-brand-50/70 border border-border/80 text-xs lg:text-sm space-y-1.5">
             <div className="flex justify-between">
               <span className="text-fg-muted">Razão Social:</span>
-              <span className="font-semibold text-fg-primary uppercase truncate max-w-[240px]">
+              <span className="font-bold text-fg-primary uppercase truncate max-w-[240px]">
                 {cliente.nomeRazaoSocial}
               </span>
             </div>
             {cliente.cpfCnpj && (
               <div className="flex justify-between font-mono">
                 <span className="text-fg-muted">Documento:</span>
-                <span className="text-fg-secondary">{cliente.cpfCnpj}</span>
+                <span className="text-fg-secondary font-semibold">{cliente.cpfCnpj}</span>
               </div>
             )}
             {cliente.cidade && (
@@ -141,7 +141,7 @@ export function InactivateClientModal({
 
           {/* Motivo (Opcional) */}
           <div>
-            <label className="block text-[9pt] font-semibold text-fg-primary mb-1">
+            <label className="block text-xs lg:text-sm font-semibold text-fg-primary mb-1.5">
               Motivo ou Justificativa (Opcional):
             </label>
             <input
@@ -149,17 +149,17 @@ export function InactivateClientModal({
               placeholder={isCurrentlyActive ? 'Ex: Empresa encerrou atividades / Inadimplência' : 'Ex: Regularização cadastral'}
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
-              className="h-8.5 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary placeholder:text-fg-muted focus:border-accent-9"
+              className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
             />
           </div>
 
           {/* Action Buttons */}
-          <div className="pt-3 border-t border-border flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-border flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
               disabled={isLoading}
-              className="rounded-3 border border-border bg-surface px-4 py-1.5 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+              className="h-10 rounded-3 border border-border bg-surface px-4 text-xs lg:text-sm font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -167,17 +167,20 @@ export function InactivateClientModal({
               type="submit"
               disabled={isLoading}
               className={cn(
-                'rounded-3 px-4 py-1.5 text-xs font-bold text-white shadow-1 transition-colors cursor-pointer disabled:opacity-50',
+                'h-10 inline-flex items-center gap-2 rounded-3 px-5 text-xs lg:text-sm font-bold text-white shadow-sm transition-all cursor-pointer disabled:opacity-50',
                 isCurrentlyActive
                   ? 'bg-rose-600 hover:bg-rose-700'
                   : 'bg-emerald-600 hover:bg-emerald-700',
               )}
             >
-              {isLoading
-                ? 'Processando...'
-                : isCurrentlyActive
-                ? 'Sim, Inativar Cliente'
-                : 'Confirmar Reativação'}
+              {isLoading ? (
+                <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
+              ) : isCurrentlyActive ? (
+                <Ban size={15} />
+              ) : (
+                <CheckCircle2 size={15} />
+              )}
+              <span>{isCurrentlyActive ? 'Confirmar Inativação' : 'Confirmar Reativação'}</span>
             </button>
           </div>
         </form>

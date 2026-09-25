@@ -90,10 +90,10 @@ const NumericInput = React.memo(function NumericInput({
 
   return (
     <div>
-      <label className="block text-[9pt] font-semibold text-fg-primary mb-1">{label}</label>
+      <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">{label}</label>
       <div className="relative">
         {prefix && (
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-fg-muted font-bold">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs lg:text-[13px] text-fg-muted font-bold">
             {prefix}
           </span>
         )}
@@ -103,14 +103,14 @@ const NumericInput = React.memo(function NumericInput({
           value={value}
           onChange={handleChange}
           className={cn(
-            'h-9 w-full rounded-3 border border-border bg-surface text-xs text-fg-primary font-mono focus:border-accent-9 focus:ring-1 focus:ring-accent-9',
+            'h-10 w-full rounded-3 border border-border bg-surface text-xs lg:text-[13px] text-fg-primary font-mono focus:border-accent-9 focus:ring-1 focus:ring-accent-9',
             prefix ? 'pl-9 pr-3' : 'px-3',
             suffix && 'pr-12',
             bold && 'font-bold',
           )}
         />
         {suffix && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[8.5pt] text-fg-muted font-semibold">
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-fg-muted font-semibold">
             {suffix}
           </span>
         )}
@@ -322,35 +322,42 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 animate-in fade-in duration-200">
+    <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5 animate-in fade-in duration-200">
 
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-4 bg-brand-50 border border-border">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-4 bg-brand-50 border border-border">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-3 bg-accent-9/15 text-accent-9">
             <Package size={22} />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-display text-tgph-4 font-bold text-fg-primary">
+              <h3 className="font-display text-sm sm:text-base font-bold text-fg-primary">
                 {isEditing ? `Editar: ${initialData.descricao}` : 'Cadastrar Novo Produto'}
               </h3>
               {isEditing && (
-                <span className="font-mono text-[9pt] text-fg-muted font-bold">#COD {initialData.codigo}</span>
+                <span className="font-mono text-xs text-fg-muted font-bold">#COD {initialData.codigo}</span>
               )}
             </div>
-            <p className="text-tgph-1 text-fg-muted mt-0.5">
+            <p className="text-xs text-fg-muted mt-0.5">
               Preencha os dados nas abas abaixo. Campos fiscais e tributários são opcionais.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button type="button" onClick={onCancel} disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-4 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isSubmitting}
+            className="h-10 inline-flex items-center gap-1.5 rounded-3 border border-border bg-surface px-4 text-xs lg:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+          >
             <ArrowLeft size={14} /><span>Cancelar / Voltar</span>
           </button>
-          <button type="submit" disabled={isSubmitting}
-            className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-2 px-5 text-xs font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="h-10 relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] px-5 text-xs lg:text-[13px] font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+          >
             <Save size={14} />
             <span>{isSubmitting ? 'Gravando...' : isEditing ? 'Atualizar Produto' : 'Salvar Produto'}</span>
           </button>
@@ -358,14 +365,14 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
       </div>
 
       {errorMessage && (
-        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-2.5 animate-in slide-in-from-top-2">
+        <div className="rounded-3 border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs lg:text-[13px] text-rose-600 dark:text-rose-400 flex items-start gap-2.5 animate-in slide-in-from-top-2">
           <AlertCircle size={16} className="shrink-0 mt-0.5" />
           <div className="space-y-0.5"><span className="font-bold">Atenção:</span><p>{errorMessage}</p></div>
         </div>
       )}
 
       {/* Tab Navigation */}
-      <div className="rounded-5 border border-border/80 bg-surface shadow-1 overflow-hidden">
+      <div className="rounded-4 border border-border bg-surface shadow-xs overflow-hidden">
         <div className="flex overflow-x-auto border-b border-border bg-surface-subtle">
           {TABS.map((tab) => {
             const Icon = tab.icon;
@@ -375,13 +382,13 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  'flex items-center gap-2 px-5 py-3 text-[9pt] font-bold whitespace-nowrap transition-all cursor-pointer border-b-2',
+                  'flex items-center gap-2 px-5 py-3 text-xs lg:text-[13px] font-bold whitespace-nowrap transition-all cursor-pointer border-b-2',
                   activeTab === tab.id
                     ? 'border-accent-9 text-accent-9 bg-surface'
                     : 'border-transparent text-fg-muted hover:text-fg-primary hover:bg-brand-50',
                 )}
               >
-                <Icon size={14} />
+                <Icon size={15} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -389,26 +396,39 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
         </div>
 
         {/* Tab Content */}
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 xl:p-6 space-y-4">
 
           {/* 1. Identificação */}
           {activeTab === 'identificacao' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs lg:text-[13px] animate-in fade-in duration-200">
               <div className="sm:col-span-4">
-                <label className="block text-[9pt] font-bold text-fg-primary mb-1">Descrição do Produto: *</label>
-                <input type="text" required placeholder="Ex: PROCESSADOR INTEL CORE I7 13700K 3.4GHZ 30MB"
-                  value={descricao} onChange={(e) => setDescricao(e.target.value.toUpperCase())}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary uppercase placeholder:normal-case focus:border-accent-9 focus:ring-1 focus:ring-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-bold text-fg-primary mb-1">Descrição do Produto: *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: PROCESSADOR INTEL CORE I7 13700K 3.4GHZ 30MB"
+                  value={descricao}
+                  onChange={(e) => setDescricao(e.target.value.toUpperCase())}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary uppercase placeholder:normal-case focus:border-accent-9 focus:ring-1 focus:ring-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Código de Barras (EAN):</label>
-                <input type="text" placeholder="7899999999999" value={codigoEan} onChange={(e) => setCodigoEan(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Código de Barras (EAN):</label>
+                <input
+                  type="text"
+                  placeholder="7899999999999"
+                  value={codigoEan}
+                  onChange={(e) => setCodigoEan(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-bold text-fg-primary mb-1">Categoria:</label>
-                <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary focus:border-accent-9">
+                <label className="block text-xs lg:text-[13px] font-bold text-fg-primary mb-1">Categoria:</label>
+                <select
+                  value={categoriaId}
+                  onChange={(e) => setCategoriaId(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                >
                   <option value="">Selecione...</option>
                   {categories.filter(c => c.ativo).map((c) => (
                     <option key={c.id} value={c.id}>{c.nome}</option>
@@ -416,26 +436,39 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
                 </select>
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Unidade de Medida:</label>
-                <select value={unidadeMedida} onChange={(e) => setUnidadeMedida(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary focus:border-accent-9">
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Unidade de Medida:</label>
+                <select
+                  value={unidadeMedida}
+                  onChange={(e) => setUnidadeMedida(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                >
                   {UNIDADES_MEDIDA.map((u) => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Qtd por Embalagem:</label>
-                <input type="number" min={1} value={qtdEmbalagem} onChange={(e) => setQtdEmbalagem(Number(e.target.value))}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Qtd por Embalagem:</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={qtdEmbalagem}
+                  onChange={(e) => setQtdEmbalagem(Number(e.target.value))}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               {/* Status Ativo */}
-              <div className="sm:col-span-4 p-3 rounded-3 bg-brand-50 border border-border/80 flex items-start gap-2.5">
-                <input type="checkbox" id="check-produto-ativo" checked={ativo} onChange={(e) => setAtivo(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-emerald-600 focus:ring-emerald-600 cursor-pointer" />
+              <div className="sm:col-span-4 p-3.5 rounded-3 bg-brand-50 border border-border/80 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="check-produto-ativo"
+                  checked={ativo}
+                  onChange={(e) => setAtivo(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-border text-emerald-600 focus:ring-emerald-600 cursor-pointer"
+                />
                 <div>
-                  <label htmlFor="check-produto-ativo" className="text-[9pt] font-bold text-fg-primary cursor-pointer select-none">
+                  <label htmlFor="check-produto-ativo" className="text-xs lg:text-[13px] font-bold text-fg-primary cursor-pointer select-none">
                     Produto Ativo no Sistema
                   </label>
-                  <p className="text-[8.5pt] text-fg-muted mt-0.5">
+                  <p className="text-xs text-fg-muted mt-0.5">
                     Produtos inativos não são exibidos em orçamentos, PDVs ou relatórios de estoque.
                   </p>
                 </div>
@@ -445,46 +478,50 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
 
           {/* 2. Estoque */}
           {activeTab === 'estoque' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs lg:text-[13px] animate-in fade-in duration-200">
               <div>
-                <label className="block text-[9pt] font-bold text-fg-primary mb-1">Estoque Atual:</label>
+                <label className="block text-xs lg:text-[13px] font-bold text-fg-primary mb-1">Estoque Atual:</label>
                 <input
                   type="text"
                   placeholder="0"
                   value={estoqueAtual}
                   onChange={(e) => setEstoqueAtual(maskDecimal(e.target.value, 3))}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono font-bold text-xs text-fg-primary focus:border-accent-9"
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono font-bold text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
                 />
               </div>
               <div>
-                <label className="block text-[9pt] font-bold text-fg-primary mb-1">Estoque Mínimo:</label>
+                <label className="block text-xs lg:text-[13px] font-bold text-fg-primary mb-1">Estoque Mínimo:</label>
                 <input
                   type="text"
                   placeholder="0"
                   value={estoqueMinimo}
                   onChange={(e) => setEstoqueMinimo(maskDecimal(e.target.value, 3))}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9"
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
                 />
-                <span className="text-[8.5pt] text-fg-muted mt-1 block">Quando o estoque atingir este valor, um alerta será exibido.</span>
+                <span className="text-xs text-fg-muted mt-1 block">Quando o estoque atingir este valor, um alerta será exibido.</span>
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Localização Física:</label>
-                <input type="text" placeholder="Ex: RUA A / PRATELEIRA 02" value={localizacao}
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Localização Física:</label>
+                <input
+                  type="text"
+                  placeholder="Ex: RUA A / PRATELEIRA 02"
+                  value={localizacao}
                   onChange={(e) => setLocalizacao(e.target.value.toUpperCase())}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary uppercase placeholder:normal-case focus:border-accent-9" />
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary uppercase placeholder:normal-case focus:border-accent-9"
+                />
               </div>
             </div>
           )}
 
           {/* 3. Preços */}
           {activeTab === 'precos' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs lg:text-[13px] animate-in fade-in duration-200">
               <NumericInput label="Preço de Custo (R$):" value={precoCusto} onChange={handlePrecoCustoChange} prefix="R$" />
               <NumericInput label="Substituição Tributária (%):" value={substituicaoTributaria} onChange={setSubstituicaoTributaria} suffix="%" />
               <NumericInput label="Alíquota Receita (%):" value={receitaAliquota} onChange={setReceitaAliquota} suffix="%" />
               <NumericInput label="Preço de Venda (R$):" value={precoVenda} onChange={handlePrecoVendaChange} prefix="R$" bold />
               <NumericInput label="Margem de Lucro (%):" value={margemLucro} onChange={handleMargemLucroChange} suffix="%" />
-              <div className="sm:col-span-3 p-3 rounded-3 bg-brand-50 border border-border/80 text-[8.5pt] text-fg-muted">
+              <div className="sm:col-span-3 p-3.5 rounded-3 bg-brand-50 border border-border/80 text-xs text-fg-muted">
                 <strong>Cálculo Automático:</strong> Ao digitar o Preço de Venda, a Margem de Lucro é calculada com base no custo. Da mesma forma, ao informar a Margem de Lucro, o Preço de Venda é calculado automaticamente.
               </div>
             </div>
@@ -492,25 +529,36 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
 
           {/* 4. Comercial */}
           {activeTab === 'comercial' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs lg:text-[13px] animate-in fade-in duration-200">
               <NumericInput label="Preço Promocional (R$):" value={precoPromocional} onChange={setPrecoPromocional} prefix="R$" />
               <NumericInput label="Comissão do Vendedor (%):" value={comissao} onChange={setComissao} suffix="%" />
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Marca / Fabricante:</label>
-                <input type="text" placeholder="Ex: INTEL, AMD, KINGSTON" value={marca}
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Marca / Fabricante:</label>
+                <input
+                  type="text"
+                  placeholder="Ex: INTEL, AMD, KINGSTON"
+                  value={marca}
                   onChange={(e) => setMarca(e.target.value.toUpperCase())}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary uppercase placeholder:normal-case focus:border-accent-9" />
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary uppercase placeholder:normal-case focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Modelo / Referência:</label>
-                <input type="text" placeholder="Ex: BX8071513700K" value={unidadeModelo}
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Modelo / Referência:</label>
+                <input
+                  type="text"
+                  placeholder="Ex: BX8071513700K"
+                  value={unidadeModelo}
                   onChange={(e) => setUnidadeModelo(e.target.value.toUpperCase())}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary uppercase placeholder:normal-case focus:border-accent-9" />
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary uppercase placeholder:normal-case focus:border-accent-9"
+                />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Fornecedor Principal:</label>
-                <select value={fornecedorId} onChange={(e) => setFornecedorId(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary focus:border-accent-9">
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Fornecedor Principal:</label>
+                <select
+                  value={fornecedorId}
+                  onChange={(e) => setFornecedorId(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                >
                   <option value="">Nenhum / Não vinculado</option>
                   {fornecedores.filter(f => f.ativo).map((f) => (
                     <option key={f.id} value={f.id}>{f.nomeRazaoSocial}{f.nomeFantasia ? ` (${f.nomeFantasia})` : ''}</option>
@@ -522,46 +570,78 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
 
           {/* 5. Fiscal */}
           {activeTab === 'fiscal' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs lg:text-[13px] animate-in fade-in duration-200">
               <div>
-                <label className="block text-[9pt] font-bold text-fg-primary mb-1">NCM:</label>
-                <input type="text" placeholder="0000.00.00" value={ncm} onChange={(e) => setNcm(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-bold text-fg-primary mb-1">NCM:</label>
+                <input
+                  type="text"
+                  placeholder="0000.00.00"
+                  value={ncm}
+                  onChange={(e) => setNcm(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">CEST:</label>
-                <input type="text" placeholder="00.000.00" value={cest} onChange={(e) => setCest(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">CEST:</label>
+                <input
+                  type="text"
+                  placeholder="00.000.00"
+                  value={cest}
+                  onChange={(e) => setCest(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">CSOSN:</label>
-                <input type="text" placeholder="Ex: 102" value={csosn} onChange={(e) => setCsosn(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">CSOSN:</label>
+                <input
+                  type="text"
+                  placeholder="Ex: 102"
+                  value={csosn}
+                  onChange={(e) => setCsosn(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">CFOP Padrão:</label>
-                <input type="text" placeholder="Ex: 5102" value={cfop} onChange={(e) => setCfop(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">CFOP Padrão:</label>
+                <input
+                  type="text"
+                  placeholder="Ex: 5102"
+                  value={cfop}
+                  onChange={(e) => setCfop(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">CST PIS/COFINS:</label>
-                <input type="text" placeholder="Ex: 01" value={cstPisCofins} onChange={(e) => setCstPisCofins(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs text-fg-primary focus:border-accent-9" />
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">CST PIS/COFINS:</label>
+                <input
+                  type="text"
+                  placeholder="Ex: 01"
+                  value={cstPisCofins}
+                  onChange={(e) => setCstPisCofins(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 font-mono text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
               <div>
-                <label className="block text-[9pt] font-bold text-fg-primary mb-1">Origem do Produto:</label>
-                <select value={origem} onChange={(e) => setOrigem(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-2.5 text-xs text-fg-primary focus:border-accent-9">
+                <label className="block text-xs lg:text-[13px] font-bold text-fg-primary mb-1">Origem do Produto:</label>
+                <select
+                  value={origem}
+                  onChange={(e) => setOrigem(e.target.value)}
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                >
                   {ORIGENS_PRODUTO.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[9pt] font-semibold text-fg-primary mb-1">Classificação Fiscal:</label>
-                <input type="text" placeholder="Classificação fiscal ou enquadramento IPI" value={classificacaoFiscal}
+                <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Classificação Fiscal:</label>
+                <input
+                  type="text"
+                  placeholder="Classificação fiscal ou enquadramento IPI"
+                  value={classificacaoFiscal}
                   onChange={(e) => setClassificacaoFiscal(e.target.value)}
-                  className="h-9 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9" />
+                  className="h-10 w-full rounded-3 border border-border bg-surface px-3 text-xs lg:text-[13px] text-fg-primary focus:border-accent-9"
+                />
               </div>
-              <div className="sm:col-span-4 p-3 rounded-3 bg-amber-500/10 border border-amber-500/20 text-[8.5pt] text-amber-700 dark:text-amber-300">
+              <div className="sm:col-span-4 p-3.5 rounded-3 bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300">
                 <strong>Nota fiscal:</strong> Os campos NCM, CSOSN, CFOP e Origem são obrigatórios para emissão de NF-e. O CEST é obrigatório quando o produto está sujeito a ICMS-ST.
               </div>
             </div>
@@ -569,12 +649,12 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
 
           {/* 6. ICMS / Impostos */}
           {activeTab === 'impostos' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs lg:text-[13px] animate-in fade-in duration-200">
               <NumericInput label="ICMS Estadual (%):" value={icmsEstadual} onChange={setIcmsEstadual} suffix="%" />
               <NumericInput label="ICMS Outros UFs (%):" value={icmsOutrosUf} onChange={setIcmsOutrosUf} suffix="%" />
               <NumericInput label="IPI (%):" value={valorIpi} onChange={setValorIpi} suffix="%" />
               <NumericInput label="COFINS (%):" value={valorCofins} onChange={setValorCofins} suffix="%" />
-              <div className="sm:col-span-4 p-3 rounded-3 bg-amber-500/10 border border-amber-500/20 text-[8.5pt] text-amber-700 dark:text-amber-300">
+              <div className="sm:col-span-4 p-3.5 rounded-3 bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300">
                 <strong>Atenção:</strong> As alíquotas de ICMS, IPI e COFINS são utilizadas para cálculo automático na emissão de NF-e. Consulte a legislação vigente do seu estado.
               </div>
             </div>
@@ -584,12 +664,19 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
 
       {/* Bottom Actions */}
       <div className="flex items-center justify-end gap-2.5 pt-2">
-        <button type="button" onClick={onCancel} disabled={isSubmitting}
-          className="rounded-3 border border-border bg-surface px-5 py-2 text-xs font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={isSubmitting}
+          className="h-10 rounded-3 border border-border bg-surface px-5 text-xs lg:text-[13px] font-semibold text-fg-secondary hover:bg-brand-100 transition-colors cursor-pointer"
+        >
           Cancelar / Voltar à Lista
         </button>
-        <button type="submit" disabled={isSubmitting}
-          className="relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] py-2 px-6 text-xs font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50">
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="h-10 relative group inline-flex items-center gap-1.5 rounded-3 bg-gradient-to-r from-[#0a0f1d] via-[#111827] to-[#0a0f1d] px-6 text-xs lg:text-[13px] font-bold text-white border border-slate-800 shadow-md shadow-slate-950/20 hover:border-sky-500/50 hover:shadow-[0_0_20px_rgba(0,229,255,0.2)] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+        >
           <Save size={14} />
           <span>{isSubmitting ? 'Salvando...' : isEditing ? 'Gravar Alterações' : 'Salvar Produto'}</span>
         </button>
