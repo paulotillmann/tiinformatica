@@ -53,7 +53,11 @@ const ATALHOS_PARCELAMENTO = [
 
 const CATEGORIAS_PAGAR = [
   'Fornecedor / Peças',
-  'Despesa Fixa',
+  'Aluguel',
+  'Combustível',
+  'Energia',
+  'Internet',
+  'Comissão',
   'Impostos & Tributos',
   'Serviços Terceirizados',
   'Folha / Pessoal',

@@ -5,7 +5,6 @@ import { LandingHeader } from './landing-header';
 import { LandingHeroHub } from './landing-hero-hub';
 import { LandingBenefits } from './landing-benefits';
 import { LandingProducts } from './landing-products';
-import { LandingSupport } from './landing-support';
 import { LandingEquipmentSlider } from './landing-equipment-slider';
 import { LandingAbout } from './landing-about';
 import { LandingContact } from './landing-contact';
@@ -33,16 +32,13 @@ export function LandingPage() {
         {/* 02. Produtos e Equipamentos Corporativos */}
         <LandingProducts whatsappUrl={WHATSAPP_URL} />
 
-        {/* 03. Suporte Corporativo Especializado */}
-        <LandingSupport whatsappUrl={WHATSAPP_URL} />
-
-        {/* 04. Locação e Venda com Slider Dinâmico de Equipamentos */}
+        {/* 03. Locação e Venda com Slider Dinâmico de Equipamentos */}
         <LandingEquipmentSlider whatsappUrl={WHATSAPP_URL} />
 
-        {/* 05. Quem Somos e Trajetória */}
+        {/* 04. Quem Somos e Trajetória */}
         <LandingAbout />
 
-        {/* 06. Contato Direto & Conversão */}
+        {/* 05. Contato Direto & Conversão */}
         <LandingContact whatsappUrl={WHATSAPP_URL} />
       </main>
 

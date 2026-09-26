@@ -55,8 +55,7 @@ export const contasPagar = pgTable('contas_pagar', {
   valorPago: numeric('valor_pago', { precision: 15, scale: 2 }).default('0'),
   saldoDevedor: numeric('saldo_devedor', { precision: 15, scale: 2 }).notNull().default('0'),
 
-  // Classificação & Centro de Custos
-  categoria: text('categoria').default('Fornecedor'), // 'Fornecedor', 'Despesa Fixa', 'Impostos / Tributos', 'Serviços Terceirizados', 'Folha / Pessoal', 'Outros'
+  categoria: text('categoria').default('Fornecedor / Peças'), // 'Fornecedor / Peças', 'Aluguel', 'Combustível', 'Energia', 'Internet', 'Comissão', 'Impostos & Tributos', 'Serviços Terceirizados', 'Folha / Pessoal', 'Outros'
   centroCusto: text('centro_custo').default('Geral'), // 'Geral', 'Loja / Vendas', 'Oficina / Assistência', 'Administrativo', 'TI / Infra'
 
   // Dados da NF de Compra (quando categoria = Fornecedor / Peças)

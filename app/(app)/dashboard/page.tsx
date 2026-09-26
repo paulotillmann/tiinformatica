@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DashboardHeader } from '@/components/dashboard/dashboard-header';
 import { KpiCard } from '@/components/dashboard/kpi-card';
+import { RevenueKpiCard } from '@/components/dashboard/revenue-kpi-card';
 import { SalesRevenueChart } from '@/components/dashboard/sales-revenue-chart';
 import { CategoryDistributionChart } from '@/components/dashboard/category-distribution-chart';
 import { FinancialFlowChart } from '@/components/dashboard/financial-flow-chart';
@@ -103,21 +104,18 @@ export default function DashboardPage() {
         onToggleHideValues={toggleHideValues}
       />
 
-      {/* 2. KPI Cards Grid (4 Core Business Metrics) */}
+      {/* 2. KPI Cards Grid (4 Core Business Metrics - Altura 100% alinhada e idêntica) */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Faturamento Bruto */}
-        <KpiCard
-          title="Faturamento Bruto"
-          value={brl(kpis?.revenue.value ?? 0, false)}
+        {/* Faturamento Bruto & Líquido (Vendido - Custo) */}
+        <RevenueKpiCard
+          grossValue={kpis?.revenue.grossValue ?? kpis?.revenue.value ?? 0}
+          netValue={kpis?.revenue.netValue ?? 0}
+          costValue={kpis?.revenue.costValue ?? 0}
+          marginPercent={kpis?.revenue.marginPercent ?? 0}
+          trend={kpis?.revenue.trend ?? 0}
+          grossSparkline={kpis?.revenue.sparkline}
+          netSparkline={kpis?.revenue.netSparkline}
           masked={hideValues}
-          icon={DollarSign}
-          variant="accent"
-          trend={{
-            value: Math.abs(kpis?.revenue.trend ?? 0),
-            direction: (kpis?.revenue.trend ?? 0) >= 0 ? 'up' : 'down',
-            label: 'vs período anterior',
-          }}
-          sparkline={kpis?.revenue.sparkline}
         />
 
         {/* Total de Vendas */}

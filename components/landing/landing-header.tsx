@@ -14,11 +14,10 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
 
   const navLinks = [
     { label: 'Home', href: '#home' },
-    { label: 'Diferenciais', href: '#beneficios' },
-    { label: 'Soluções', href: '#solucoes' },
-    { label: 'Suporte', href: '#suporte' },
+    { label: 'Produtos', href: '#produtos' },
+    { label: 'Serviços', href: '#servicos' },
+    { label: 'Segurança', href: '#seguranca' },
     { label: 'Quem Somos', href: '#quem-somos' },
-    { label: 'Contato', href: '#contato' },
   ];
 
   return (
@@ -59,12 +58,10 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
           ))}
         </nav>
 
-        {/* Right CTA Area: WhatsApp */}
+        {/* Right CTA Area: Rola para seção de contato */}
         <div className="hidden sm:flex items-center gap-4">
           <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            href="#contato"
             className="inline-flex items-center justify-center px-6 py-2 text-sm font-tight font-medium text-white bg-transparent border border-white/40 hover:border-white hover:bg-white/5 rounded-full transition-all duration-200"
           >
             Fale Conosco
@@ -98,12 +95,11 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
           ))}
           <div className="pt-3 border-t border-white/10 flex flex-col gap-2">
             <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#contato"
+              onClick={() => setMobileMenuOpen(false)}
               className="w-full text-center py-2.5 text-sm font-tight font-semibold text-white bg-gradient-to-r from-cyan-500 to-blue-600 rounded-lg"
             >
-              Fale no WhatsApp
+              Fale Conosco
             </a>
           </div>
         </div>

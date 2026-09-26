@@ -90,8 +90,13 @@ export interface DashboardDataResult {
   kpis: {
     revenue: {
       value: number;
+      grossValue: number;
+      netValue: number;
+      costValue: number;
+      marginPercent: number;
       trend: number;
       sparkline: number[];
+      netSparkline: number[];
     };
     orders: {
       value: number;
@@ -501,15 +506,37 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
     ]);
 
     // ── 3. Cálculos de KPIs de Faturamento e Vendas ─────────────────────────────
-    const currentRevenue = currentSales.reduce((acc, v) => acc + parseFloat(v.valorTotal || '0'), 0);
+    // Faturamento Bruto: Total de vendas faturadas no período
+    const currentGrossRevenue = currentSales.reduce((acc, v) => acc + parseFloat(v.valorTotal || '0'), 0);
+    const currentRevenue = currentGrossRevenue;
     const currentOrdersCount = currentSales.length;
-    const avgTicket = currentOrdersCount > 0 ? Math.round(currentRevenue / currentOrdersCount) : 0;
+    const avgTicket = currentOrdersCount > 0 ? Math.round(currentGrossRevenue / currentOrdersCount) : 0;
 
-    const prevRevenue = prevSales.reduce((acc, v) => acc + parseFloat(v.valorTotal || '0'), 0);
+    // Custo Total dos Produtos Vendidos (CMV = quantidade * precoCusto)
+    let currentTotalCost = 0;
+    const saleCostMap = new Map<string, number>();
+
+    allVendaItensWithProducts.forEach((item) => {
+      const qty = parseFloat(item.quantidade || '1');
+      const unitCost = parseFloat(item.precoCusto || '0');
+      const itemCost = qty * unitCost;
+      currentTotalCost += itemCost;
+
+      const currVendaCost = saleCostMap.get(item.vendaId) || 0;
+      saleCostMap.set(item.vendaId, currVendaCost + itemCost);
+    });
+
+    // Faturamento Líquido = Valor Vendido - Valor de Custo do Produto
+    const currentNetRevenue = Math.max(0, currentGrossRevenue - currentTotalCost);
+    const marginPercent = currentGrossRevenue > 0
+      ? parseFloat(((currentNetRevenue / currentGrossRevenue) * 100).toFixed(1))
+      : 0;
+
+    const prevGrossRevenue = prevSales.reduce((acc, v) => acc + parseFloat(v.valorTotal || '0'), 0);
     const prevOrdersCount = prevSales.length;
 
     const revenueTrend =
-      prevRevenue > 0 ? parseFloat((((currentRevenue - prevRevenue) / prevRevenue) * 100).toFixed(1)) : 0;
+      prevGrossRevenue > 0 ? parseFloat((((currentGrossRevenue - prevGrossRevenue) / prevGrossRevenue) * 100).toFixed(1)) : 0;
     const ordersTrend =
       prevOrdersCount > 0
         ? parseFloat((((currentOrdersCount - prevOrdersCount) / prevOrdersCount) * 100).toFixed(1))
@@ -541,7 +568,7 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
     );
 
     // ── 5. Gráfico de Evolução de Vendas (Apenas dias com valores) ─────────────
-    const salesPointsMap = new Map<string, { date: string; timestamp: number; revenue: number; orders: number }>();
+    const salesPointsMap = new Map<string, { date: string; timestamp: number; revenue: number; netRevenue: number; orders: number }>();
 
     if (params.preset === 'today') {
       currentSales.forEach((v) => {
@@ -551,9 +578,14 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
           date: timeKey,
           timestamp: d.getTime(),
           revenue: 0,
+          netRevenue: 0,
           orders: 0,
         };
-        curr.revenue += parseFloat(v.valorTotal || '0');
+        const saleGross = parseFloat(v.valorTotal || '0');
+        const saleCost = saleCostMap.get(v.id) || 0;
+        const saleNet = Math.max(0, saleGross - saleCost);
+        curr.revenue += saleGross;
+        curr.netRevenue += saleNet;
         curr.orders += 1;
         salesPointsMap.set(timeKey, curr);
       });
@@ -566,9 +598,14 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
           date: key,
           timestamp: new Date(d.getFullYear(), d.getMonth(), 1).getTime(),
           revenue: 0,
+          netRevenue: 0,
           orders: 0,
         };
-        curr.revenue += parseFloat(v.valorTotal || '0');
+        const saleGross = parseFloat(v.valorTotal || '0');
+        const saleCost = saleCostMap.get(v.id) || 0;
+        const saleNet = Math.max(0, saleGross - saleCost);
+        curr.revenue += saleGross;
+        curr.netRevenue += saleNet;
         curr.orders += 1;
         salesPointsMap.set(key, curr);
       });
@@ -581,9 +618,14 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
           date: dayKey,
           timestamp: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(),
           revenue: 0,
+          netRevenue: 0,
           orders: 0,
         };
-        curr.revenue += parseFloat(v.valorTotal || '0');
+        const saleGross = parseFloat(v.valorTotal || '0');
+        const saleCost = saleCostMap.get(v.id) || 0;
+        const saleNet = Math.max(0, saleGross - saleCost);
+        curr.revenue += saleGross;
+        curr.netRevenue += saleNet;
         curr.orders += 1;
         salesPointsMap.set(dayKey, curr);
       });
@@ -603,16 +645,23 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
     const revenueSparkline =
       salesPoints.length >= 4
         ? salesPoints.map((p) => p.revenue)
-        : currentRevenue > 0
-        ? [Math.round(currentRevenue * 0.25), Math.round(currentRevenue * 0.6), Math.round(currentRevenue)]
-        : [0, 0, 0, 0];
+        : currentGrossRevenue > 0
+          ? [Math.round(currentGrossRevenue * 0.25), Math.round(currentGrossRevenue * 0.6), Math.round(currentGrossRevenue)]
+          : [0, 0, 0, 0];
+
+    const netRevenueSparkline =
+      salesPoints.length >= 4
+        ? Array.from(salesPointsMap.values()).sort((a, b) => a.timestamp - b.timestamp).map((p) => Math.round(p.netRevenue))
+        : currentNetRevenue > 0
+          ? [Math.round(currentNetRevenue * 0.25), Math.round(currentNetRevenue * 0.6), Math.round(currentNetRevenue)]
+          : [0, 0, 0, 0];
 
     const ordersSparkline =
       salesPoints.length >= 4
         ? salesPoints.map((p) => p.orders)
         : currentOrdersCount > 0
-        ? [1, Math.max(Math.floor(currentOrdersCount / 2), 1), currentOrdersCount]
-        : [0, 0, 0];
+          ? [1, Math.max(Math.floor(currentOrdersCount / 2), 1), currentOrdersCount]
+          : [0, 0, 0];
 
     // Maior dia de vendas
     let topDayRevenue = 0;
@@ -974,9 +1023,14 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       periodBadge,
       kpis: {
         revenue: {
-          value: Math.round(currentRevenue),
+          value: Math.round(currentGrossRevenue),
+          grossValue: Math.round(currentGrossRevenue),
+          netValue: Math.round(currentNetRevenue),
+          costValue: Math.round(currentTotalCost),
+          marginPercent,
           trend: revenueTrend,
           sparkline: revenueSparkline,
+          netSparkline: netRevenueSparkline,
         },
         orders: {
           value: currentOrdersCount,
@@ -999,7 +1053,7 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       },
       salesEvolution: {
         points: salesPoints,
-        totalRevenue: Math.round(currentRevenue),
+        totalRevenue: Math.round(currentGrossRevenue),
         totalOrders: currentOrdersCount,
         avgTicket,
         topDayRevenue: Math.round(topDayRevenue),
@@ -1029,7 +1083,16 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       periodLabel,
       periodBadge,
       kpis: {
-        revenue: { value: 0, trend: 0, sparkline: [0, 0, 0, 0] },
+        revenue: {
+          value: 0,
+          grossValue: 0,
+          netValue: 0,
+          costValue: 0,
+          marginPercent: 0,
+          trend: 0,
+          sparkline: [0, 0, 0, 0],
+          netSparkline: [0, 0, 0, 0],
+        },
         orders: { value: 0, trend: 0, avgTicket: 0, sparkline: [0, 0, 0, 0] },
         receivable: { value: 0, trend: 0, next7Days: 0, sparkline: [0, 0, 0, 0] },
         payable: { value: 0, trend: 0, next7Days: 0, sparkline: [0, 0, 0, 0] },

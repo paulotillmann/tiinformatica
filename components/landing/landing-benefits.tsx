@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Cpu, Layers, ShieldCheck, RefreshCw, Headphones, CheckCircle2 } from 'lucide-react';
+import { Cpu, ShoppingCart, ShieldCheck, RefreshCw, Headphones, CheckCircle2 } from 'lucide-react';
 
 export function LandingBenefits() {
   const benefits = [
@@ -14,41 +14,41 @@ export function LandingBenefits() {
         'Equipamentos de última geração projetados para suportar fluxos de trabalho exigentes, garantindo alta velocidade, confiabilidade e máxima eficiência operacional para sua equipe.',
     },
     {
-      icon: Layers,
+      icon: ShoppingCart,
       number: '02',
-      title: 'Soluções Completas',
-      highlight: 'Equipamentos, insumos e suporte',
+      title: 'Venda de Equipamentos',
+      highlight: 'Pagamento facilitado e negociação sob medida',
       description:
-        'Da infraestrutura física aos consumíveis de impressão, servidores e conectividade, centralize todas as necessidades de TI da sua empresa com um parceiro único e qualificado.',
+        'Tudo o que você precisa em um só lugar: computadores, notebooks, impressoras, roteadores e servidores das melhores marcas, com condições de pagamento flexíveis e preços que cabem no seu bolso.',
     },
     {
       icon: ShieldCheck,
       number: '03',
-      title: 'Parceria Oficial Dell',
-      highlight: 'Confiabilidade e inovação',
+      title: 'Backup em Nuvem e Segurança',
+      highlight: 'Tecnologia Acronis, antivírus e proteção de servidores',
       description:
-        'Acesso direto ao catálogo de hardware corporativo Dell com procedência de fábrica, garantias estendidas e suporte técnico homologado pelas diretrizes do fabricante.',
+        'Proteja os arquivos e o sistema da sua empresa contra vírus, perdas acidentais e ataques virtuais. Cópias automáticas e seguras na nuvem com a tecnologia líder Acronis, antivírus integrado e proteção completa para seus computadores e servidores.',
     },
     {
       icon: RefreshCw,
       number: '04',
-      title: 'Locação Corporativa',
-      highlight: 'Atualização constante sem imobilização',
+      title: 'Locação de Equipamentos',
+      highlight: 'Máquinas modernas sem gastar com compra',
       description:
-        'Transforme CAPEX em OPEX dedutível, mantenha o parque computacional sempre atualizado e com suporte total incluso, sem despesas imprevistas com substituição e reparos.',
+        'Em vez de gastar muito dinheiro comprando computadores que logo ficam lentos, alugue máquinas modernas com manutenção e suporte total inclusos, sem sustos ou despesas extras no fim do mês.',
     },
     {
       icon: Headphones,
       number: '05',
-      title: 'Suporte Avançado',
-      highlight: 'Sob medida para sua empresa',
+      title: 'Suporte Completo em TI',
+      highlight: 'Atendimento rápido, eficiente e descomplicado',
       description:
-        'Equipe técnica qualificada pronta para diagnósticos preventivos, suporte remoto e presencial com SLA ágil, mantendo seus computadores, impressoras e redes 100% operantes.',
+        'Cuidamos de tudo para a sua empresa não parar: suporte ágil e descomplicado para computadores, servidores, redes de internet e proteção com firewall. Resolvemos qualquer problema de forma rápida e eficiente para sua equipe focar no que realmente importa.',
     },
   ];
 
   return (
-    <section id="beneficios" className="relative py-24 bg-[#040814] overflow-hidden">
+    <section id="servicos" className="relative py-24 bg-[#040814] overflow-hidden">
       {/* Luz ambiente de fundo */}
       <div className="absolute top-1/2 left-0 w-96 h-96 bg-cyan-600/10 rounded-full blur-[140px] pointer-events-none" />
       <div className="absolute bottom-0 right-0 w-96 h-96 bg-blue-600/10 rounded-full blur-[140px] pointer-events-none" />

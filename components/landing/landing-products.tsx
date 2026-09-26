@@ -74,10 +74,26 @@ export function LandingProducts({ whatsappUrl }: LandingProductsProps) {
       ],
       tag: 'Conectividade Total',
     },
+    {
+      category: 'Backup em Nuvem e Antivírus',
+      title: 'Acronis Cyber Protect Cloud',
+      image: '/img/produtos/acronis-cyber-protect.jpg',
+      alt: 'Acronis Cyber Protect Cloud - Backup em Nuvem e Antivírus Corporativo',
+      badgeGradient: 'from-blue-600 to-indigo-700',
+      description:
+        'Proteja todos os arquivos, computadores e servidores da sua empresa contra vírus, invasões e perdas acidentais. Com o Acronis, seus dados ficam salvos na nuvem de forma automática e seus equipamentos contam com proteção completa e em tempo real contra qualquer ameaça.',
+      features: [
+        'Cópia de segurança automática: seus arquivos salvos e protegidos na nuvem',
+        'Antivírus moderno que bloqueia vírus, golpes e sequestro de dados (Ransomware)',
+        'Recuperação rápida de arquivos em caso de falhas no computador ou exclusões acidentais',
+        'Tranquilidade total para sua empresa trabalhar sem medo de perder informações',
+      ],
+      tag: 'Parceiro Homologado Acronis',
+    },
   ];
 
   return (
-    <section id="solucoes" className="relative py-24 bg-[#030712] overflow-hidden">
+    <section id="produtos" className="relative py-24 bg-[#030712] overflow-hidden">
       {/* Luz ambiente */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-radial from-cyan-600/15 via-blue-700/10 to-transparent blur-[160px] pointer-events-none" />
 
@@ -104,7 +120,8 @@ export function LandingProducts({ whatsappUrl }: LandingProductsProps) {
           {solutions.map((item, index) => (
             <div
               key={item.title}
-              className="group relative rounded-[2rem] sm:rounded-[2.5rem] bg-white text-slate-900 p-6 sm:p-10 lg:p-12 shadow-[0_10px_40px_rgba(0,0,0,0.5),0_0_25px_rgba(0,240,255,0.18)] hover:shadow-[0_15px_50px_rgba(0,240,255,0.3)] border border-cyan-400/30 transition-all duration-300"
+              id={item.title.includes('Acronis') ? 'seguranca' : undefined}
+              className="group relative rounded-[2rem] sm:rounded-[2.5rem] bg-white text-slate-900 p-6 sm:p-10 lg:p-12 shadow-[0_10px_40px_rgba(0,0,0,0.5),0_0_25px_rgba(0,240,255,0.18)] hover:shadow-[0_15px_50px_rgba(0,240,255,0.3)] border border-cyan-400/30 transition-all duration-300 scroll-mt-28"
             >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
                 {/* Coluna de Conteúdo Textual (Lado Esquerdo) */}

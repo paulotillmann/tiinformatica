@@ -47,24 +47,24 @@ export function KpiCard({
 
   const points = hasSparkline
     ? sparkline!
-        .map((val, idx) => {
-          const x = (idx / (sparkline!.length - 1)) * width;
-          const y = height - ((val - min) / range) * (height - 6) - 3;
-          return `${x},${y}`;
-        })
-        .join(' ')
+      .map((val, idx) => {
+        const x = (idx / (sparkline!.length - 1)) * width;
+        const y = height - ((val - min) / range) * (height - 6) - 3;
+        return `${x},${y}`;
+      })
+      .join(' ')
     : '';
 
   const strokeColor =
     variant === 'accent'
       ? '#00e5ff'
       : variant === 'success'
-      ? '#10b981'
-      : variant === 'warning'
-      ? '#f59e0b'
-      : variant === 'info'
-      ? '#3b82f6'
-      : 'var(--color-accent-9)';
+        ? '#10b981'
+        : variant === 'warning'
+          ? '#f59e0b'
+          : variant === 'info'
+            ? '#3b82f6'
+            : 'var(--color-accent-9)';
 
   const isAccent = variant === 'accent';
 

@@ -2,11 +2,10 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { ArrowRight, MessageCircle, ShieldCheck, Award, Cpu } from 'lucide-react';
 import LightRays from './LightRays';
 
 interface LandingHeroHubProps {
-  whatsappUrl: string;
+  whatsappUrl?: string;
 }
 
 interface HubPoint {
@@ -19,7 +18,7 @@ interface HubPoint {
   endPoint: { x: number; y: number };
 }
 
-export function LandingHeroHub({ whatsappUrl }: LandingHeroHubProps) {
+export function LandingHeroHub({ whatsappUrl: _whatsappUrl }: LandingHeroHubProps = {}) {
   // Os 5 nós organizados em sentido horário com trajetórias do centro até o quadro
   const hubPoints: HubPoint[] = [
     {
@@ -146,8 +145,8 @@ export function LandingHeroHub({ whatsappUrl }: LandingHeroHubProps) {
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full z-10">
         {/* Top Chip / Badge */}
         <div className="flex justify-center mb-6">
-          <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-[#07132a]/80 border border-cyan-500/30 text-cyan-300 text-xs font-mono tracking-wider shadow-[0_0_15px_rgba(0,240,255,0.15)]">
-            <span>TI INFORMÁTICA • PARCEIRO OFICIAL DELL</span>
+          <div className="inline-flex items-center px-7 py-2.5 rounded-full bg-[#07132a]/85 border border-cyan-500/35 text-cyan-300 text-sm sm:text-base font-mono font-medium tracking-widest shadow-[0_0_20px_rgba(0,240,255,0.2)]">
+            <span>TI INFORMÁTICA</span>
           </div>
         </div>
 
@@ -395,82 +394,6 @@ export function LandingHeroHub({ whatsappUrl }: LandingHeroHubProps) {
               </div>
             );
           })}
-        </div>
-
-        {/* Tipografia de Impacto: Inter Tight + Instrument Serif Italic */}
-        <div className="max-w-4xl mx-auto text-center mt-2 sm:mt-6">
-          <h1 className="font-tight font-extrabold text-3xl sm:text-5xl lg:text-6xl text-white tracking-tight leading-[1.12]">
-            Infraestrutura de alto desempenho com{' '}
-            <span className="font-serif italic font-normal text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-200">
-              soluções completas para transformar seu negócio.
-            </span>
-          </h1>
-
-          <p className="mt-5 text-base sm:text-lg lg:text-xl text-slate-300 font-sans max-w-2xl mx-auto leading-relaxed">
-            Venda e locação de computadores, servidores, impressoras e acessórios, com suporte
-            especializado e parceria oficial Dell para potencializar sua empresa.
-          </p>
-
-          {/* Botões de Ação */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 text-sm sm:text-base font-tight font-bold uppercase tracking-wider text-white bg-gradient-to-r from-cyan-500 via-blue-600 to-blue-700 hover:from-cyan-400 hover:to-blue-600 rounded-xl shadow-[0_0_35px_rgba(0,240,255,0.35)] hover:shadow-[0_0_45px_rgba(0,240,255,0.55)] transition-all transform hover:-translate-y-0.5"
-            >
-              <MessageCircle className="w-5 h-5 text-white" />
-              <span>Fale Conosco no WhatsApp</span>
-            </a>
-
-            <a
-              href="#solucoes"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 text-sm sm:text-base font-tight font-medium text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 hover:border-cyan-500/40 transition-all"
-            >
-              <span>Conhecer Soluções</span>
-              <ArrowRight className="w-4 h-4 text-cyan-400" />
-            </a>
-          </div>
-
-          {/* Métricas / Social Proof */}
-          <div className="mt-14 pt-8 border-t border-cyan-500/15 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            <div className="flex flex-col">
-              <span className="font-tight font-extrabold text-2xl sm:text-3xl text-cyan-400">
-                +5.000
-              </span>
-              <span className="text-xs sm:text-sm font-sans text-slate-400 mt-1">
-                Clientes Atendidos
-              </span>
-            </div>
-
-            <div className="flex flex-col">
-              <span className="font-tight font-extrabold text-2xl sm:text-3xl text-white">
-                +15 Anos
-              </span>
-              <span className="text-xs sm:text-sm font-sans text-slate-400 mt-1">
-                Tradição de Mercado
-              </span>
-            </div>
-
-            <div className="flex flex-col">
-              <span className="font-tight font-extrabold text-2xl sm:text-3xl text-cyan-400 flex items-center justify-center gap-1">
-                <Award className="w-5 h-5 inline text-cyan-400" />
-                Oficial Dell
-              </span>
-              <span className="text-xs sm:text-sm font-sans text-slate-400 mt-1">
-                Parceiro Homologado
-              </span>
-            </div>
-
-            <div className="flex flex-col">
-              <span className="font-tight font-extrabold text-2xl sm:text-3xl text-white">
-                100%
-              </span>
-              <span className="text-xs sm:text-sm font-sans text-slate-400 mt-1">
-                Foco em Produtividade
-              </span>
-            </div>
-          </div>
         </div>
       </div>
     </section>
