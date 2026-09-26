@@ -70,9 +70,6 @@ export const produtos = pgTable('produtos', {
   // Fornecedor
   fornecedorId: uuid('fornecedor_id'),
 
-  // ID externo no Base ERP (sincronização lazy na primeira emissão de NF-e)
-  baseProductId: text('base_product_id'),
-
   // Status e controle
   ativo: boolean('ativo').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

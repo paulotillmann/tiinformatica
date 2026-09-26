@@ -71,6 +71,13 @@
       "when": 1790268906808,
       "tag": "0009_itens-conta-pagar",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1790443767144,
+      "tag": "0010_remove_nfe",
+      "breakpoints": true
     }
   ]
 }

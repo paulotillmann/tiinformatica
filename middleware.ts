@@ -2,21 +2,11 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 
 // Rotas públicas — o restante exige sessão Better-Auth.
-//
-// C-1: `/api/webhooks` entra aqui porque o Base ERP chama o webhook fiscal
-// (`/api/webhooks/base-erp`) como servidor, sem cookie de sessão nenhum. O
-// matcher abaixo casa esse path (ele não tem ponto), então sem esta entrada o
-// POST do Base ERP era redirecionado para /login e o handler nunca rodava —
-// nenhuma nota saía de NFE_REQUESTED. O prefixo é o mínimo possível de
-// propósito: liberar `/api` inteiro abriria rotas que precisam continuar
-// protegidas. A autenticação do webhook NÃO é a sessão: é o header
-// `asaas-access-token`, validado dentro do próprio handler da rota.
 const PUBLIC_PATHS = [
   '/login',
   '/registro',
   '/mobile',
   '/api/auth',
-  '/api/webhooks',
 ];
 
 export async function middleware(req: NextRequest) {

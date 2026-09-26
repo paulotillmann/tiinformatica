@@ -23,40 +23,4 @@
   },
   // Segredos (SUPABASE_URL, SUPABASE_ANON_KEY, DATABASE_URL, BETTER_AUTH_SECRET, etc.)
   // devem ser definidos com: `wrangler secret put NOME`
-
-  // Ambiente de HOMOLOGAÇÃO — Worker separado (`tiinformatica-homolog`),
-  // usado para validar a emissão de NF-e contra o sandbox do Base ERP sem
-  // tocar em tiinformatica.net.
-  //
-  // Bindings e vars NÃO são herdados do nível de cima pelos ambientes do
-  // Wrangler, então são redeclarados aqui de propósito. Redeclarar algo que
-  // seria herdado é inofensivo; omitir algo que não é quebra o deploy.
-  //
-  // O Hyperdrive aponta para o MESMO banco: hoje só existe um. Por isso os
-  // 12 cenários de homologação rodam com registros dedicados de teste — um
-  // cliente real sincronizado contra o sandbox guardaria para sempre um
-  // `base_customer_id` que só existe lá, e nunca mais seria re-sincronizado
-  // (ver `sincronizarCliente`, que retorna cedo quando o id já está gravado).
-  "env": {
-    "homolog": {
-      "name": "tiinformatica-homolog",
-      "workers_dev": true,
-      "vars": {
-        "APP_NAME": "TIinformatica (homologação)"
-      },
-      "assets": {
-        "binding": "ASSETS",
-        "directory": ".open-next/assets"
-      },
-      "observability": {
-        "enabled": true
-      },
-      "hyperdrive": [
-        {
-          "binding": "HYPERDRIVE",
-          "id": "784c2821e5ad45928fe73c249a4419c1"
-        }
-      ]
-    }
-  }
 }

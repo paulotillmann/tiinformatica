@@ -56,9 +56,6 @@ export const vendas = pgTable('vendas', {
   dataFaturamento: timestamp('data_faturamento', { withTimezone: true }),
   dataCancelamento: timestamp('data_cancelamento', { withTimezone: true }),
 
-  // Pedido de venda correspondente no Base ERP (criado ao emitir NF-e)
-  baseSalesOrderId: text('base_sales_order_id'),
-
   // Pagamento
   formaPagamentoId: uuid('forma_pagamento_id')
     .references(() => formasPagamento.id, { onDelete: 'set null' }),

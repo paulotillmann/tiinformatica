@@ -54,9 +54,7 @@ supabase/.branches/
 .superpowers/
 
 # Certificados digitais (A1) e chaves privadas — NUNCA versionar.
-# O certificado assina NF-e em nome da empresa: se vazar, terceiros podem
-# emitir nota fiscal como se fossem nós. Vive fora do Git, e em producao
-# so dentro do Base ERP / cofre de segredos.
+# Se vazarem, terceiros podem assinar documentos em nome da empresa.
 certificadoA1/
 *.pfx
 *.p12
