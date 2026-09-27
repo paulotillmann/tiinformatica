@@ -10,16 +10,18 @@ import {
   ArrowLeft,
   Sparkles,
   Lock,
+  Receipt,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import { PageHeader } from '@/components/layout/page-header';
 import { UsersTab } from '@/components/settings/users-tab';
 import { ProfilesTab } from '@/components/settings/profiles-tab';
 import { LogsTab } from '@/components/settings/logs-tab';
+import { FiscalTab } from '@/components/settings/fiscal-tab';
 
 import { usePermissions } from '@/components/providers/permissions-provider';
 
-export type SettingsTabId = 'users' | 'profiles' | 'logs';
+export type SettingsTabId = 'users' | 'profiles' | 'logs' | 'fiscal';
 
 export default function SettingsPage() {
   const { canAccessRoute, isAdmin } = usePermissions();
@@ -27,6 +29,7 @@ export default function SettingsPage() {
   const canAccessUsers = isAdmin || canAccessRoute('/admin/usuarios');
   const canAccessProfiles = isAdmin || canAccessRoute('/admin/perfis');
   const canAccessLogs = isAdmin || canAccessRoute('/admin/logs');
+  const canAccessFiscal = isAdmin || canAccessRoute('/admin/fiscal');
 
   const ALL_TABS = [
     {
@@ -51,6 +54,13 @@ export default function SettingsPage() {
       icon: Activity,
       allowed: canAccessLogs,
     },
+    {
+      id: 'fiscal' as const,
+      label: 'Configurações Fiscais',
+      description: 'Emitente, NF-e e integração Notaas',
+      icon: Receipt,
+      allowed: canAccessFiscal,
+    },
   ];
 
   const TABS = ALL_TABS.filter((t) => t.allowed);
@@ -59,6 +69,7 @@ export default function SettingsPage() {
     if (canAccessUsers) return 'users';
     if (canAccessProfiles) return 'profiles';
     if (canAccessLogs) return 'logs';
+    if (canAccessFiscal) return 'fiscal';
     return 'users';
   });
 
@@ -131,6 +142,7 @@ export default function SettingsPage() {
         {activeTab === 'users' && <UsersTab />}
         {activeTab === 'profiles' && <ProfilesTab />}
         {activeTab === 'logs' && <LogsTab />}
+        {activeTab === 'fiscal' && <FiscalTab />}
       </div>
 
     </div>

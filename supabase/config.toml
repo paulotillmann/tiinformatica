@@ -11,3 +11,31 @@ verify_jwt = false
 # JWT, e quem autentica é o header x-webhook-secret dentro da função.
 [functions.lembrete-agenda]
 verify_jwt = false
+
+# ── Módulo fiscal (NF-e via Notaas) ─────────────────────────────────────────
+# O app autentica com Better-Auth, não com Supabase Auth: não existe JWT do
+# Supabase para validar. As funções abaixo são chamadas só pelo servidor Next,
+# que já checou sessão e perfil, e conferem o header x-fiscal-secret
+# (secret FISCAL_EDGE_SECRET) dentro da própria função.
+[functions.nfe-testar-configuracao]
+verify_jwt = false
+
+[functions.nfe-emitir]
+verify_jwt = false
+
+[functions.nfe-status]
+verify_jwt = false
+
+[functions.nfe-cancelar]
+verify_jwt = false
+
+[functions.nfe-danfe]
+verify_jwt = false
+
+[functions.nfe-xml]
+verify_jwt = false
+
+# Público: quem chama é a Notaas. Autentica pelo HMAC do header
+# X-Notaas-Signature (secret NOTAAS_WEBHOOK_SECRET) e recusa tudo sem ele.
+[functions.nfe-webhook]
+verify_jwt = false

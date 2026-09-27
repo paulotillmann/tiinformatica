@@ -52,6 +52,7 @@ export async function getUserPermissions(userId: string): Promise<UserPermission
     routes.push('/admin/usuarios');
     routes.push('/admin/perfis');
     routes.push('/admin/logs');
+    routes.push('/admin/fiscal');
 
     return {
       isAdmin: true,
@@ -91,7 +92,11 @@ export async function getUserPermissions(userId: string): Promise<UserPermission
 
   // Se tiver permissão para qualquer tela de admin, adiciona /configuracoes
   const hasAdminScreen = allowedRoutes.some(
-    (r) => r.includes('/admin/usuarios') || r.includes('/admin/perfis') || r.includes('/admin/logs')
+    (r) =>
+      r.includes('/admin/usuarios') ||
+      r.includes('/admin/perfis') ||
+      r.includes('/admin/logs') ||
+      r.includes('/admin/fiscal')
   );
   if (hasAdminScreen) {
     allowedRoutes.push('/configuracoes');

@@ -71,7 +71,8 @@ export function PermissionsProvider({ children }: { children: React.ReactNode })
           allowedRoutes.includes('/configuracoes') ||
           allowedRoutes.includes('/admin/usuarios') ||
           allowedRoutes.includes('/admin/perfis') ||
-          allowedRoutes.includes('/admin/logs')
+          allowedRoutes.includes('/admin/logs') ||
+          allowedRoutes.includes('/admin/fiscal')
         );
       }
 

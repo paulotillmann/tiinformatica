@@ -40,6 +40,7 @@ const TABLE_LABELS: Record<string, string> = {
   contas_pagar: 'Financeiro / Pagar',
   fornecedores: 'Fornecedores',
   representantes: 'Representantes',
+  fiscal_configuracoes: 'Configurações Fiscais',
 };
 
 export function LogsTab() {

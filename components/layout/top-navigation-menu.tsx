@@ -225,7 +225,7 @@ export function TopNavigationMenu() {
   const showFinanceiro = showContasReceber || showContasPagar;
 
   const showCrm = canAccessRoute('/crm') || isAdmin;
-  const showConfig = isAdmin || canAccessRoute('/configuracoes') || canAccessRoute('/admin/usuarios') || canAccessRoute('/admin/perfis') || canAccessRoute('/admin/logs');
+  const showConfig = isAdmin || canAccessRoute('/configuracoes') || canAccessRoute('/admin/usuarios') || canAccessRoute('/admin/perfis') || canAccessRoute('/admin/logs') || canAccessRoute('/admin/fiscal');
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-surface/95 backdrop-blur-md transition-colors">
