@@ -62,9 +62,14 @@ function falha(contexto: string, err: unknown, mensagem: string): { success: fal
   return { success: false, error: mensagem };
 }
 
+// Valores aceitos pela constraint `audit_logs_acao_check` de produção (criada
+// fora das migrations). Qualquer outro valor faz o INSERT falhar e derruba a
+// transação inteira — eventos específicos vão em `dados_novos.evento`.
+type AcaoAuditoria = 'INSERT' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGOFF';
+
 function registroAuditoria(
   ator: Ator,
-  acao: string,
+  acao: AcaoAuditoria,
   registroId: string,
   dadosAntigos: unknown,
   dadosNovos: unknown,
@@ -320,10 +325,10 @@ export async function testarConfiguracaoFiscalAction(): Promise<AcaoFiscalResult
       await tx.insert(auditLogs).values(
         registroAuditoria(
           ator,
-          'TESTE_CONFIGURACAO',
+          'UPDATE',
           cfg.id,
           { ultimo_teste_em: cfg.ultimoTesteEm },
-          { ultimo_teste_em: agora, resultado },
+          { evento: 'TESTE_CONFIGURACAO', ultimo_teste_em: agora, resultado },
         ),
       );
       return linhas;
