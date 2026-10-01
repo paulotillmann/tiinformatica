@@ -1,0 +1,35 @@
+// SÓ PARA TESTE LOCAL — nunca publicado (pasta com "_" não é função no
+// Supabase). Sobe os MESMOS handlers e a MESMA fiação de Secrets dos index.ts
+// das funções fiscais numa porta local, roteando pelo nome da função como a
+// plataforma faz (/nfe-emitir, /nfe-status, /nfe-webhook, /nfe-conciliar).
+//
+// Deve rodar com --allow-net=127.0.0.1,localhost: o Deno recusa qualquer
+// outro host antes de abrir conexão.
+
+import { criaHandlerEmitir } from '../nfe-emitir/handler.ts';
+import { depsDoAmbiente } from '../nfe-emitir/ambiente.ts';
+import { criaHandlerStatus } from '../nfe-status/handler.ts';
+import { criaHandlerWebhook } from '../nfe-webhook/handler.ts';
+import { criaHandlerConciliar } from '../nfe-conciliar/handler.ts';
+import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { NOTAAS_WEBHOOK_SECRET } from '../_shared/fiscal.ts';
+import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
+
+const porta = Number(Deno.env.get('PORTA_TESTE'));
+if (!Number.isInteger(porta) || porta <= 0) throw new Error('PORTA_TESTE ausente');
+
+const statusNotaas = notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS);
+const rotas: Record<string, (req: Request) => Promise<Response>> = {
+  '/nfe-emitir': criaHandlerEmitir(depsDoAmbiente()),
+  '/nfe-status': criaHandlerStatus({ sql: sqlDoAmbiente(), notaas: statusNotaas }),
+  '/nfe-webhook': criaHandlerWebhook({ sql: sqlDoAmbiente(), segredo: NOTAAS_WEBHOOK_SECRET }),
+  '/nfe-conciliar': criaHandlerConciliar({ sql: sqlDoAmbiente(), notaas: statusNotaas }),
+};
+
+Deno.serve(
+  { port: porta, hostname: '127.0.0.1', onListen: () => console.log('SERVIDOR_TESTE_PRONTO') },
+  (req) => {
+    const rota = rotas[new URL(req.url).pathname];
+    return rota ? rota(req) : new Response('rota de teste inexistente', { status: 404 });
+  },
+);

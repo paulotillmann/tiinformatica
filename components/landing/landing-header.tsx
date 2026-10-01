@@ -46,12 +46,12 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
         </Link>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+        <nav className="hidden lg:flex items-center gap-1 xl:gap-3">
           {navLinks.map((link) => (
             <a
               key={link.label}
               href={link.href}
-              className="px-3.5 py-1.5 text-sm font-tight text-slate-300 hover:text-cyan-300 hover:bg-cyan-500/10 rounded-full transition-all duration-200"
+              className="px-4 py-2 text-[14pt] font-tight font-medium text-slate-200 hover:text-cyan-300 hover:bg-cyan-500/10 rounded-full transition-all duration-200"
             >
               {link.label}
             </a>
@@ -62,7 +62,7 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
         <div className="hidden sm:flex items-center gap-4">
           <a
             href="#contato"
-            className="inline-flex items-center justify-center px-6 py-2 text-sm font-tight font-medium text-white bg-transparent border border-white/40 hover:border-white hover:bg-white/5 rounded-full transition-all duration-200"
+            className="inline-flex items-center justify-center px-6 py-2.5 text-[14pt] font-tight font-semibold text-white bg-transparent border border-white/40 hover:border-white hover:bg-white/10 rounded-full transition-all duration-200"
           >
             Fale Conosco
           </a>
@@ -88,7 +88,7 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
               key={link.label}
               href={link.href}
               onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-tight text-slate-200 hover:text-cyan-300 py-1.5"
+              className="text-[14pt] font-tight font-medium text-slate-200 hover:text-cyan-300 py-2"
             >
               {link.label}
             </a>
@@ -97,7 +97,7 @@ export function LandingHeader({ whatsappUrl }: LandingHeaderProps) {
             <a
               href="#contato"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center py-2.5 text-sm font-tight font-semibold text-white bg-gradient-to-r from-cyan-500 to-blue-600 rounded-lg"
+              className="w-full text-center py-3 text-[14pt] font-tight font-semibold text-white bg-gradient-to-r from-cyan-500 to-blue-600 rounded-lg shadow-lg"
             >
               Fale Conosco
             </a>

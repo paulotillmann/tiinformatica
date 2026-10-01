@@ -1,0 +1,309 @@
+'use client';
+
+// Detalhe da NF-e de uma venda: tentativa atual, dados da autorização, ações
+// e histórico. As ações aparecem SÓ quando o servidor marca como disponíveis
+// (acoes.*.permitido, calculado pelas mesmas regras que as actions usam para
+// recusar); a action confere tudo de novo ao executar.
+//
+// Sem DANFE, XML ou cancelamento nesta etapa.
+
+import * as React from 'react';
+import { AlertTriangle, CheckCircle2, Copy, FileText, HelpCircle, Loader2, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { toast } from '@/lib/toast';
+import { consultarStatusNfe, detalharNfe } from '@/app/actions/nfe';
+import type { DetalheNfeVenda, EventoNfe, TentativaNfeVisao } from '@/lib/fiscal/nfe-painel';
+import { Alerta, Carregando, Dialogo } from './dialogo';
+import { ConciliacaoDialogo } from './conciliacao-dialogo';
+import { ReenvioDialogo } from './reenvio-dialogo';
+import { STATUS_ROTULO, SeloEnvioIncerto, SeloSituacao } from './situacao';
+import { chaveEmBlocos, dataHora, moeda, numeroSerie, numeroVenda } from './formato';
+
+const EVENTOS: Record<EventoNfe, string> = {
+  NFE_EMISSAO_INICIADA: 'Emissão iniciada',
+  NFE_NOVA_TENTATIVA: 'Nova tentativa criada',
+  NFE_ENVIO_ACEITO: 'Envio aceito pela Notaas',
+  NFE_ALERTA_AMBIENTE_PRODUCAO: 'Envio aceito — alerta de ambiente',
+  NFE_STATUS_ATUALIZADO: 'Status atualizado',
+  NFE_DADOS_FISCAIS_COMPLEMENTADOS: 'Dados fiscais complementados',
+  NFE_ERRO: 'Erro',
+  NFE_ENVIO_INCERTO: 'Envio sem confirmação',
+  NFE_CONCILIACAO_NECESSARIA: 'Conciliação necessária',
+  NFE_CONCILIACAO_RESOLVIDA: 'Conciliação resolvida',
+  NFE_WEBHOOK_REJEITADO: 'Aviso da Notaas rejeitado (dados conflitantes)',
+  NFE_CONFIGURACAO_VALIDADA: 'Configuração fiscal validada',
+};
+
+const ACOES_ROTULO = { consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e' } as const;
+
+interface Props {
+  /** Montado com key={vendaId}: trocar de venda recria o painel. */
+  vendaId: string;
+  onFechar: () => void;
+  /** Algo mudou no servidor: atualizar a lista. */
+  onAlterado: () => void;
+}
+
+export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
+  const [detalhe, setDetalhe] = React.useState<DetalheNfeVenda | null>(null);
+  const [erro, setErro] = React.useState<string | null>(null);
+  const [consultando, setConsultando] = React.useState(false);
+  const [conciliando, setConciliando] = React.useState(false);
+  const [reenviando, setReenviando] = React.useState(false);
+
+  const carregar = React.useCallback(async (id: string) => {
+    setErro(null);
+    try {
+      const r = await detalharNfe(id);
+      if (r.success) setDetalhe(r.data);
+      else setErro(r.error);
+    } catch {
+      setErro('Não foi possível carregar o detalhe agora.');
+    }
+  }, []);
+
+  React.useEffect(() => {
+    let vivo = true;
+    detalharNfe(vendaId)
+      .then((r) => { if (vivo) { if (r.success) setDetalhe(r.data); else setErro(r.error); } })
+      .catch(() => { if (vivo) setErro('Não foi possível carregar o detalhe agora.'); });
+    return () => { vivo = false; };
+  }, [vendaId]);
+
+  const atual = detalhe?.tentativas[0] ?? null;
+  const rotuloVenda = detalhe ? numeroVenda(detalhe.venda.numero) : '';
+
+  const depoisDeMudar = async (mensagem?: string) => {
+    if (mensagem) toast.success(mensagem);
+    await carregar(vendaId);
+    onAlterado();
+  };
+
+  const consultar = async () => {
+    if (!atual || consultando) return;
+    setConsultando(true);
+    try {
+      const r = await consultarStatusNfe(atual.id);
+      if (r.success) {
+        const aviso = r.data.avisos[0]?.mensagem;
+        if (aviso) toast.info(aviso); else toast.success(r.data.alterado ? 'Status atualizado.' : 'Status conferido; sem mudança.');
+        await depoisDeMudar();
+      } else {
+        toast.error(r.error);
+      }
+    } catch {
+      toast.error('Não foi possível consultar o status agora. Tente novamente em instantes.');
+    } finally {
+      setConsultando(false);
+    }
+  };
+
+  const copiarChave = async (chave: string) => {
+    try {
+      await navigator.clipboard.writeText(chave);
+      toast.success('Chave de acesso copiada.');
+    } catch {
+      toast.error('Não foi possível copiar. Selecione a chave e copie manualmente.');
+    }
+  };
+
+  const indisponiveis = atual
+    ? (Object.keys(ACOES_ROTULO) as Array<keyof typeof ACOES_ROTULO>).filter((k) => !atual.acoes[k].permitido)
+    : [];
+
+  return (
+    <Dialogo
+      aberto
+      onFechar={onFechar}
+      forma="lateral"
+      largura="lg"
+      icone={<FileText size={20} className="text-accent-9" aria-hidden="true" />}
+      titulo={detalhe ? `NF-e — ${rotuloVenda}` : 'NF-e'}
+      descricao={detalhe ? `${detalhe.venda.clienteNome ?? 'Cliente não informado'} · ${detalhe.venda.clienteDocumento ?? '—'} · ${moeda(detalhe.venda.valorTotal)}` : 'Carregando…'}
+    >
+      {erro && <Alerta tom="perigo" titulo={erro} />}
+      {!detalhe && !erro && <p role="status" className="py-8 text-center text-sm text-fg-muted">Carregando detalhe…</p>}
+
+      {detalhe && atual && (
+        <div className="space-y-5">
+          {/* Situação atual */}
+          <section aria-labelledby="nfe-situacao" className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 id="nfe-situacao" className="text-sm font-bold text-fg-primary">Tentativa {atual.tentativa}</h3>
+              <SeloSituacao situacao={atual.situacao} />
+              {atual.envioIncerto && <SeloEnvioIncerto />}
+            </div>
+            <AlertasDaSituacao t={atual} />
+          </section>
+
+          {/* Ações disponíveis (decididas pelo servidor) */}
+          <section aria-label="Ações" className="flex flex-wrap gap-2">
+            {atual.acoes.consultarStatus.permitido && (
+              <Button variant="outline" size="sm" onClick={consultar} disabled={consultando} aria-busy={consultando} className="gap-1.5" data-acao="consultar-status">
+                {consultando ? <Carregando rotulo="Consultando" /> : <RefreshCw size={14} aria-hidden="true" />}
+                Consultar status
+              </Button>
+            )}
+            {atual.acoes.conciliar.permitido && (
+              <Button size="sm" onClick={() => setConciliando(true)} className="gap-1.5" data-acao="conciliar">
+                <ShieldAlert size={14} aria-hidden="true" />
+                Conciliar NF-e
+              </Button>
+            )}
+            {atual.acoes.reenviar.permitido && (
+              <Button size="sm" onClick={() => setReenviando(true)} className="gap-1.5" data-acao="reenviar">
+                <RotateCcw size={14} aria-hidden="true" />
+                Reenviar NF-e
+              </Button>
+            )}
+          </section>
+          {indisponiveis.length > 0 && (
+            <details className="text-xs text-fg-muted">
+              <summary className="cursor-pointer select-none">Por que algumas ações não aparecem?</summary>
+              <ul className="mt-1 space-y-0.5 pl-4">
+                {indisponiveis.map((k) => <li key={k}><span className="font-semibold">{ACOES_ROTULO[k]}:</span> {atual.acoes[k].motivo}</li>)}
+              </ul>
+            </details>
+          )}
+
+          {/* Dados da NF-e */}
+          <DadosFiscais t={atual} onCopiar={copiarChave} />
+
+          {/* Histórico de tentativas */}
+          <section aria-labelledby="nfe-tentativas">
+            <h3 id="nfe-tentativas" className="mb-2 text-sm font-bold text-fg-primary">Tentativas ({detalhe.tentativas.length})</h3>
+            <ol className="space-y-2" data-historico="tentativas">
+              {detalhe.tentativas.map((t) => (
+                <li key={t.id} className="rounded-4 border border-border/70 p-3 text-xs" data-tentativa={t.tentativa}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-fg-primary">Tentativa {t.tentativa}</span>
+                    <SeloSituacao situacao={t.situacao} />
+                    {t.envioIncerto && <SeloEnvioIncerto />}
+                    <span className="text-fg-muted">· {STATUS_ROTULO[t.status]} · {dataHora(t.criadoEm)}</span>
+                  </div>
+                  <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-0.5 text-fg-secondary sm:grid-cols-2">
+                    {t.motivo && <div className="sm:col-span-2"><dt className="inline text-fg-muted">Retorno: </dt><dd className="inline">{t.motivo}</dd></div>}
+                    <div><dt className="inline text-fg-muted">NF-e / série: </dt><dd className="inline font-mono">{numeroSerie(t.numero, t.serie)}</dd></div>
+                    <div><dt className="inline text-fg-muted">Identificador Notaas: </dt><dd className="inline font-mono">{t.invoiceIdMascarado ?? '—'}</dd></div>
+                    {t.protocolo && <div><dt className="inline text-fg-muted">Protocolo: </dt><dd className="inline font-mono">{t.protocolo}</dd></div>}
+                    {t.chaveAcesso && <div className="sm:col-span-2"><dt className="inline text-fg-muted">Chave: </dt><dd className="inline break-all font-mono">{chaveEmBlocos(t.chaveAcesso)}</dd></div>}
+                  </dl>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {/* Eventos */}
+          {detalhe.eventos.length > 0 && (
+            <section aria-labelledby="nfe-eventos">
+              <h3 id="nfe-eventos" className="mb-2 text-sm font-bold text-fg-primary">Eventos</h3>
+              <ol className="space-y-2 border-l border-border pl-4" data-historico="eventos">
+                {detalhe.eventos.map((e, i) => (
+                  <li key={`${e.data}-${i}`} className="relative text-xs">
+                    <span aria-hidden="true" className="absolute -left-[1.3rem] top-1 h-2 w-2 rounded-full bg-border" />
+                    <p className="font-semibold text-fg-primary">{EVENTOS[e.evento]}{e.tentativa ? ` · tentativa ${e.tentativa}` : ''}</p>
+                    <p className="text-fg-muted">{dataHora(e.data)}{e.autor ? ` · ${e.autor}` : ''}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
+      )}
+
+      {detalhe && atual && conciliando && (
+        <ConciliacaoDialogo
+          aberto={conciliando}
+          onFechar={() => setConciliando(false)}
+          tentativa={atual}
+          rotuloVenda={rotuloVenda}
+          onConcluida={(msg) => { setConciliando(false); void depoisDeMudar(msg); }}
+        />
+      )}
+      {detalhe && atual && reenviando && (
+        <ReenvioDialogo
+          aberto={reenviando}
+          onFechar={() => setReenviando(false)}
+          vendaId={detalhe.venda.id}
+          rotuloVenda={rotuloVenda}
+          anterior={atual}
+          onConcluido={(msg) => { setReenviando(false); void depoisDeMudar(msg); }}
+        />
+      )}
+    </Dialogo>
+  );
+}
+
+function AlertasDaSituacao({ t }: { t: TentativaNfeVisao }) {
+  if (t.envioIncerto) {
+    return (
+      <Alerta tom="atencao" titulo="Não foi possível confirmar o resultado do envio." icone={<HelpCircle size={15} aria-hidden="true" />}>
+        Para evitar emissão duplicada, o sistema bloqueou um novo envio até que a situação seja conciliada.
+      </Alerta>
+    );
+  }
+  switch (t.situacao) {
+    case 'EM_PROCESSAMENTO_OU_CONCILIACAO':
+      return (
+        <Alerta tom="info" titulo="Envio em processamento" icone={<Loader2 size={15} aria-hidden="true" />}>
+          O envio desta tentativa está em andamento. Nada deve ser reenviado; consulte a situação em alguns minutos.
+        </Alerta>
+      );
+    case 'CONCILIACAO_NECESSARIA':
+      return (
+        <Alerta tom="atencao" titulo="Conciliação necessária" icone={<AlertTriangle size={15} aria-hidden="true" />}>
+          O envio foi interrompido sem confirmação da Notaas. Para evitar emissão duplicada, nada será reenviado até que a situação seja conciliada.
+        </Alerta>
+      );
+    case 'ERRO_CONFIRMADO':
+      return (
+        <Alerta tom="perigo" titulo="A tentativa terminou em erro." icone={<XCircle size={15} aria-hidden="true" />}>
+          {t.motivo ?? 'Sem detalhe do erro.'}
+        </Alerta>
+      );
+    case 'AUTORIZADA':
+      return <Alerta tom="sucesso" titulo="NF-e autorizada pela SEFAZ (homologação, sem valor fiscal)." icone={<CheckCircle2 size={15} aria-hidden="true" />} />;
+    default:
+      return null;
+  }
+}
+
+function DadosFiscais({ t, onCopiar }: { t: TentativaNfeVisao; onCopiar: (chave: string) => void }) {
+  if (t.situacao !== 'AUTORIZADA' && t.situacao !== 'CANCELADA') return null;
+  const semNumero = t.numero === null || t.serie === null;
+  return (
+    <section aria-labelledby="nfe-dados" className="rounded-4 border border-border/70 bg-brand-50/60 p-4" data-dados="autorizacao">
+      <h3 id="nfe-dados" className="mb-2 text-sm font-bold text-fg-primary">Dados da NF-e</h3>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+        <div><dt className="text-fg-muted">Número</dt><dd className="font-mono font-semibold text-fg-primary">{t.numero ?? '—'}</dd></div>
+        <div><dt className="text-fg-muted">Série</dt><dd className="font-mono font-semibold text-fg-primary">{t.serie ?? '—'}</dd></div>
+        <div className="sm:col-span-2">
+          <dt className="text-fg-muted">Chave de acesso</dt>
+          <dd className="flex items-start gap-2">
+            <span className="break-all font-mono font-semibold text-fg-primary" data-chave>{chaveEmBlocos(t.chaveAcesso)}</span>
+            {t.chaveAcesso && (
+              <button
+                type="button"
+                onClick={() => onCopiar(t.chaveAcesso!)}
+                aria-label="Copiar chave de acesso"
+                className="shrink-0 rounded-2 p-1 text-fg-muted transition-colors hover:bg-brand-100 hover:text-fg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-9/40"
+              >
+                <Copy size={14} aria-hidden="true" />
+              </button>
+            )}
+          </dd>
+        </div>
+        <div><dt className="text-fg-muted">Protocolo</dt><dd className="font-mono text-fg-primary">{t.protocolo ?? '—'}</dd></div>
+        <div><dt className="text-fg-muted">Data de emissão</dt><dd className="text-fg-primary">{dataHora(t.emitidaEm)}</dd></div>
+        <div><dt className="text-fg-muted">cStat</dt><dd className="font-mono text-fg-primary">{t.codigoStatus ?? '—'}</dd></div>
+        <div><dt className="text-fg-muted">Valor</dt><dd className="font-mono text-fg-primary">{moeda(t.valorTotal)}</dd></div>
+        {t.motivo && <div className="sm:col-span-2"><dt className="text-fg-muted">xMotivo</dt><dd className="text-fg-primary">{t.motivo}</dd></div>}
+      </dl>
+      {semNumero && (
+        <p className="mt-2 text-xs text-fg-muted" data-aviso="sem-numero">
+          Número e série ainda não informados pela Notaas (o aviso de autorização não traz esses dados). Use &quot;Consultar status&quot; para completar.
+        </p>
+      )}
+    </section>
+  );
+}

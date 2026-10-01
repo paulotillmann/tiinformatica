@@ -1,16 +1,12 @@
 // Edge Function: nfe-status
 //
-// Estrutura criada na Parte 1 da integração NF-e (Notaas). Destino final:
-// GET /nfe/invoices/{id}/status — polling do status da nota.
-//
-// Por enquanto só autentica a chamada interna (header x-fiscal-secret, enviado
-// pelo servidor Next) e responde 501 — nenhuma requisição sai para a Notaas.
+// Recebe { documentoId } do servidor Next (header x-fiscal-secret), consulta
+// GET /nfe/invoices/{invoiceId}/status com o invoiceId GRAVADO e aplica o
+// resultado de forma monotônica. Sem invoiceId, não chama a Notaas. Lógica em
+// handler.ts; regra de estado em _shared/nfe-estado.ts.
 
-import { exigeChamadaInterna, naoImplementado } from '../_shared/fiscal.ts';
+import { criaHandlerStatus } from './handler.ts';
+import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
 
-Deno.serve((req) => {
-  const barrada = exigeChamadaInterna(req);
-  if (barrada) return barrada;
-
-  return naoImplementado('nfe-status');
-});
+Deno.serve(criaHandlerStatus({ sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS) }));

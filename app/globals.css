@@ -320,3 +320,17 @@ button {
   animation: fadeIn 0.25s ease-out forwards;
 }
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   Carrossel Horizontal de Marcas (Sem Barra de Rolagem Visível)
+   ───────────────────────────────────────────────────────────────────────────── */
+.marcas-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.marcas-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+

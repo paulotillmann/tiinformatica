@@ -100,24 +100,6 @@ export function LandingAbout() {
                 </span>
               </div>
             </div>
-
-            {/* Logomarcas das Empresas Homologadas (Conforme Anexo do Usuário) */}
-            <div className="mt-8 pt-6 border-t border-white/10">
-              <span className="text-xs font-mono uppercase tracking-widest text-slate-400 block mb-4">
-                Marcas líderes e parceiras que integramos:
-              </span>
-              <div className="relative w-full rounded-2xl overflow-hidden border border-cyan-500/20 shadow-[0_10px_35px_rgba(0,0,0,0.6),0_0_20px_rgba(0,240,255,0.12)] bg-[#040916] group">
-                <Image
-                  src="/img/marcas-parceiras-atualizada.png"
-                  alt="Marcas líderes e parceiras que integramos: Dell, Lenovo, HP, Intelbras, Microsoft, Kyocera, Brother, Hikvision, Epson, Logitech, JBL, Samsung, Acronis, Fortinet, HPE Aruba, Ubiquiti"
-                  width={1024}
-                  height={412}
-                  className="w-full h-auto object-cover rounded-2xl group-hover:scale-[1.01] transition-transform duration-500"
-                  priority
-                  unoptimized
-                />
-              </div>
-            </div>
           </div>
         </div>
       </div>

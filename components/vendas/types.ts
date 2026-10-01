@@ -1,4 +1,4 @@
-import type { Venda, VendaItem } from '@/db/schema/vendas';
+import type { Venda, VendaItem, VendaParcela } from '@/db/schema/vendas';
 import type { FormaPagamento } from '@/db/schema/formas-pagamento';
 
 export type TipoVenda = 'ORCAMENTO' | 'PRE_VENDA' | 'VENDA';
@@ -26,6 +26,8 @@ export interface VendaRow extends Venda {
   formaPagamentoNome?: string | null;
   itensCount?: number;
 }
+
+export type VendaParcelaData = VendaParcela;
 
 export interface VendaComItens extends Venda {
   itens: (VendaItem & { produtoCodigo?: number | null })[];
@@ -71,6 +73,7 @@ export interface VendaFormData {
   dataValidade?: string;
   formaPagamentoId?: string;
   condicaoPagamento?: string;
+  parcelas?: VendaParcelaData[];
   descontoPercentual?: string | number;
   descontoValor?: string | number;
   acrescimo?: string | number;

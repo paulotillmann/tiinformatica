@@ -1,4 +1,5 @@
 import type { VendaComItens } from '@/components/vendas/types';
+import { parseCondicaoPagamento } from '@/lib/utils/masks-and-validators';
 
 /**
  * Gera um comprovante/recibo impresso da venda / pré-venda em uma nova aba do navegador
@@ -112,6 +113,92 @@ export function generateVendaPdf(venda: VendaComItens) {
         <td style="text-align: right; padding: 4px 6px; border: 1px solid #000; font-weight: 700;">${vTotal}</td>
       </tr>`;
     })
+    .join('');
+
+  // Cálculo de Parcelas
+  let baseDate = new Date();
+  if (venda.dataEmissao) {
+    const rawData = venda.dataEmissao as unknown;
+    if (rawData instanceof Date) {
+      baseDate = new Date(rawData.getTime());
+    } else if (typeof rawData === 'string') {
+      if (rawData.includes('T')) {
+        baseDate = new Date(rawData);
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(rawData)) {
+        const [y, m, d] = rawData.split('-').map(Number);
+        baseDate = new Date(y, m - 1, d);
+      } else {
+        const d = new Date(rawData);
+        if (!isNaN(d.getTime())) baseDate = d;
+      }
+    }
+  }
+
+  const customParcelas = (venda.parcelas as unknown as Array<{ parcela?: number; dataVencimento?: string; valor?: number | string }>) || null;
+  const parcelasCalculadas: { numero: number; totalParcelas: number; vencimentoStr: string; valor: number }[] = [];
+
+  if (Array.isArray(customParcelas) && customParcelas.length > 0) {
+    const totalParcelas = customParcelas.length;
+    customParcelas.forEach((cp, idx) => {
+      const pNum = cp.parcela || idx + 1;
+      let vencimentoStr = '—';
+      if (cp.dataVencimento) {
+        const rawVenc = cp.dataVencimento;
+        if (typeof rawVenc === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawVenc)) {
+          const [y, m, d] = rawVenc.split('-').map(Number);
+          vencimentoStr = new Date(y, m - 1, d).toLocaleDateString('pt-BR');
+        } else {
+          const d = new Date(rawVenc);
+          if (!isNaN(d.getTime())) vencimentoStr = d.toLocaleDateString('pt-BR');
+        }
+      }
+      parcelasCalculadas.push({
+        numero: pNum,
+        totalParcelas,
+        vencimentoStr,
+        valor: parseFloat(String(cp.valor || '0')),
+      });
+    });
+  } else {
+    const diasParsed = parseCondicaoPagamento(venda.condicaoPagamento);
+
+    if (diasParsed && diasParsed.length > 0) {
+      const totalParcelas = diasParsed.length;
+      const valorParcela = total > 0 ? parseFloat((total / totalParcelas).toFixed(2)) : 0;
+      const valorUltimaParcela = total > 0 ? parseFloat((total - (valorParcela * (totalParcelas - 1))).toFixed(2)) : 0;
+
+      diasParsed.forEach((dias, idx) => {
+        const pNum = idx + 1;
+        const dtVenc = new Date(baseDate.getTime());
+        dtVenc.setDate(dtVenc.getDate() + dias);
+        const vencimentoStr = dtVenc.toLocaleDateString('pt-BR');
+        const val = (pNum === totalParcelas && totalParcelas > 1) ? valorUltimaParcela : valorParcela;
+
+        parcelasCalculadas.push({
+          numero: pNum,
+          totalParcelas,
+          vencimentoStr,
+          valor: val,
+        });
+      });
+    } else {
+      // Parcela única
+      parcelasCalculadas.push({
+        numero: 1,
+        totalParcelas: 1,
+        vencimentoStr: baseDate.toLocaleDateString('pt-BR'),
+        valor: total,
+      });
+    }
+  }
+
+  const parcelasRows = parcelasCalculadas
+    .map(
+      (p) => `
+      <div class="parcela-item">
+        <strong>Parcela ${p.numero}/${p.totalParcelas}</strong> — Vencimento: ${p.vencimentoStr} — Valor: ${formatCurrency(p.valor)}
+      </div>`
+    )
     .join('');
 
   const html = `
@@ -391,6 +478,24 @@ export function generateVendaPdf(venda: VendaComItens) {
           font-weight: 600;
           color: #111;
         }
+        .parcelas-section {
+          margin-top: 6px;
+          padding-top: 5px;
+          border-top: 1px dashed #bbb;
+        }
+        .parcelas-title {
+          font-weight: 800;
+          font-size: 9.5px;
+          color: #222;
+          margin-bottom: 3px;
+          text-transform: uppercase;
+        }
+        .parcela-item {
+          font-size: 10px;
+          color: #111;
+          margin-bottom: 2px;
+          line-height: 1.35;
+        }
 
         .totais-card {
           width: 270px;
@@ -477,9 +582,11 @@ export function generateVendaPdf(venda: VendaComItens) {
               </div>
               <div class="empresa-text">
                 <div class="empresa-nome">T.I INFORMATICA</div>
-                <div class="empresa-doc">CNPJ: 14.133.397/0001-02 - INSC.ESTADUAL: 001.823347-0090</div>
+                <div class="empresa-doc">CNPJ: 14.133.397/0001-02</div>
                 <div class="empresa-end">AVENIDA TEODOLINO PEREIRA DE ARAUJO, 1273 - SALA 511</div>
-                <div class="empresa-end">ARAGUARI-MG - Cep 38440-000</div>
+                <div class="empresa-end">ARAGUARI-MG - CEP: 38.440-062</div>
+                <div class="empresa-end">CELULAR: (34) 99339-0722</div>
+                <div class="empresa-end">https://www.tiinformatica.net</div>
               </div>
             </div>
           </td>
@@ -586,6 +693,11 @@ export function generateVendaPdf(venda: VendaComItens) {
           <div class="pagto-row">
             <span class="pagto-lbl">CONDIÇÃO:</span>
             <span class="pagto-val">${venda.condicaoPagamento}</span>
+          </div>` : ''}
+          ${parcelasRows ? `
+          <div class="parcelas-section">
+            <div class="parcelas-title">PARCELAS / VENCIMENTOS:</div>
+            ${parcelasRows}
           </div>` : ''}
         </div>
 

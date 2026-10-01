@@ -10,17 +10,61 @@ import {
   ShoppingCart,
   Calculator,
   FileText,
+  CalendarDays,
+  RotateCcw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  parseCondicaoPagamento,
+  maskCurrency,
+  maskDecimal,
+  parseCurrencyInput,
+  formatNumberPtBr,
+} from '@/lib/utils/masks-and-validators';
 import type {
   VendaFormData,
   VendaItemFormData,
   VendaComItens,
+  VendaParcelaData,
   TipoVenda,
   ClienteOption,
   ProdutoOption,
 } from '@/components/vendas/types';
+
+function formatDateForInput(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function generateParcelasFromCondicao(
+  cond: string,
+  total: number,
+  baseDate: Date = new Date(),
+): VendaParcelaData[] {
+  const diasList = parseCondicaoPagamento(cond);
+  if (!diasList || diasList.length === 0) return [];
+
+  const totalParcelas = diasList.length;
+  const valBase = total > 0 ? parseFloat((total / totalParcelas).toFixed(2)) : 0;
+  const valUltima = total > 0 ? parseFloat((total - (valBase * (totalParcelas - 1))).toFixed(2)) : 0;
+
+  return diasList.map((dias, idx) => {
+    const pNum = idx + 1;
+    const dtVenc = new Date(baseDate.getTime());
+    dtVenc.setDate(dtVenc.getDate() + dias);
+    const val = pNum === totalParcelas && totalParcelas > 1 ? valUltima : valBase;
+
+    return {
+      parcela: pNum,
+      dias,
+      dataVencimento: formatDateForInput(dtVenc),
+      valor: formatNumberPtBr(val, 2),
+    };
+  });
+}
 
 interface VendaFormProps {
   initialData?: VendaComItens | null;
@@ -48,15 +92,35 @@ export function VendaForm({
   const [showClienteDropdown, setShowClienteDropdown] = React.useState(false);
   const [formaPagamentoId, setFormaPagamentoId] = React.useState(initialData?.formaPagamentoId || '');
   const [condicaoPagamento, setCondicaoPagamento] = React.useState(initialData?.condicaoPagamento || '');
-  const [descontoPercentual, setDescontoPercentual] = React.useState(String(initialData?.descontoPercentual || '0'));
-  const [descontoValor, setDescontoValor] = React.useState(String(initialData?.descontoValor || '0'));
+  const [descontoPercentual, setDescontoPercentual] = React.useState(() => {
+    if (initialData?.descontoPercentual && parseFloat(initialData.descontoPercentual) > 0) {
+      return formatNumberPtBr(initialData.descontoPercentual, 2);
+    }
+    return '';
+  });
+  const [descontoValor, setDescontoValor] = React.useState(() => {
+    if (initialData?.descontoValor && parseFloat(initialData.descontoValor) > 0) {
+      return formatNumberPtBr(initialData.descontoValor, 2);
+    }
+    return '';
+  });
   const [lastEditedDiscount, setLastEditedDiscount] = React.useState<'PERCENT' | 'VALOR' | null>(() => {
     if (initialData?.descontoValor && parseFloat(initialData.descontoValor) > 0) return 'VALOR';
     if (initialData?.descontoPercentual && parseFloat(initialData.descontoPercentual) > 0) return 'PERCENT';
     return null;
   });
-  const [acrescimo, setAcrescimo] = React.useState(String(initialData?.acrescimo || '0'));
-  const [valorFrete, setValorFrete] = React.useState(String(initialData?.valorFrete || '0'));
+  const [acrescimo, setAcrescimo] = React.useState(() => {
+    if (initialData?.acrescimo && parseFloat(initialData.acrescimo) > 0) {
+      return formatNumberPtBr(initialData.acrescimo, 2);
+    }
+    return '';
+  });
+  const [valorFrete, setValorFrete] = React.useState(() => {
+    if (initialData?.valorFrete && parseFloat(initialData.valorFrete) > 0) {
+      return formatNumberPtBr(initialData.valorFrete, 2);
+    }
+    return '';
+  });
   const [observacoes, setObservacoes] = React.useState(initialData?.observacoes || '');
   const [isSaving, setIsSaving] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -68,11 +132,15 @@ export function VendaForm({
         produtoId: item.produtoId,
         produtoDescricao: item.produtoDescricao,
         produtoUnidade: item.produtoUnidade,
-        quantidade: String(item.quantidade),
-        precoUnitario: String(item.precoUnitario),
-        descontoItemPercentual: String(item.descontoItemPercentual || '0'),
-        descontoItemValor: String(item.descontoItemValor || '0'),
-        valorTotalItem: String(item.valorTotalItem),
+        quantidade: formatNumberPtBr(item.quantidade, 3) || String(item.quantidade),
+        precoUnitario: formatNumberPtBr(item.precoUnitario, 2) || String(item.precoUnitario),
+        descontoItemPercentual: item.descontoItemPercentual && parseFloat(String(item.descontoItemPercentual)) > 0
+          ? formatNumberPtBr(item.descontoItemPercentual, 2)
+          : '',
+        descontoItemValor: item.descontoItemValor && parseFloat(String(item.descontoItemValor)) > 0
+          ? formatNumberPtBr(item.descontoItemValor, 2)
+          : '',
+        valorTotalItem: item.valorTotalItem ? formatNumberPtBr(item.valorTotalItem, 2) : '',
         observacoes: item.observacoes || '',
       }));
     }
@@ -115,14 +183,13 @@ export function VendaForm({
 
   // Add product to items
   const handleAddProduto = (produto: ProdutoOption) => {
-    // Check if already in list
     const existing = itens.find((i) => i.produtoId === produto.id);
     if (existing) {
-      // Increment quantity
+      const currentQty = parseCurrencyInput(existing.quantidade) || 0;
       setItens(
         itens.map((i) =>
           i.produtoId === produto.id
-            ? { ...i, quantidade: String(parseFloat(String(i.quantidade)) + 1) }
+            ? { ...i, quantidade: formatNumberPtBr(currentQty + 1, 3) }
             : i,
         ),
       );
@@ -133,10 +200,10 @@ export function VendaForm({
           produtoId: produto.id,
           produtoDescricao: produto.descricao,
           produtoUnidade: produto.unidadeMedida,
-          quantidade: '1',
-          precoUnitario: produto.precoVenda || '0',
-          descontoItemPercentual: '0',
-          descontoItemValor: '0',
+          quantidade: '1,000',
+          precoUnitario: formatNumberPtBr(produto.precoVenda || '0', 2),
+          descontoItemPercentual: '',
+          descontoItemValor: '',
           observacoes: '',
         },
       ]);
@@ -150,19 +217,29 @@ export function VendaForm({
     setItens(itens.filter((_, i) => i !== index));
   };
 
-  // Update item field
-  const handleUpdateItem = (index: number, field: keyof VendaItemFormData, value: string) => {
+  // Update item field with appropriate mask
+  const handleUpdateItem = (index: number, field: keyof VendaItemFormData, rawValue: string) => {
+    let formattedValue = rawValue;
+    if (field === 'quantidade') {
+      formattedValue = maskDecimal(rawValue, 3);
+    } else if (field === 'precoUnitario') {
+      formattedValue = maskCurrency(rawValue);
+    } else if (field === 'descontoItemPercentual') {
+      formattedValue = maskDecimal(rawValue, 2);
+    } else if (field === 'descontoItemValor') {
+      formattedValue = maskCurrency(rawValue);
+    }
     setItens(
-      itens.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      itens.map((item, i) => (i === index ? { ...item, [field]: formattedValue } : item)),
     );
   };
 
   // Calculate item total
   const calcItemTotal = (item: VendaItemFormData): number => {
-    const qty = parseFloat(String(item.quantidade)) || 0;
-    const price = parseFloat(String(item.precoUnitario)) || 0;
-    const descPct = parseFloat(String(item.descontoItemPercentual)) || 0;
-    let descVal = parseFloat(String(item.descontoItemValor)) || 0;
+    const qty = parseCurrencyInput(item.quantidade) || 0;
+    const price = parseCurrencyInput(item.precoUnitario) || 0;
+    const descPct = parseCurrencyInput(item.descontoItemPercentual) || 0;
+    let descVal = parseCurrencyInput(item.descontoItemValor) || 0;
     const bruto = qty * price;
     if (descPct > 0) descVal = bruto * (descPct / 100);
     return bruto - descVal;
@@ -174,32 +251,31 @@ export function VendaForm({
   }, [itens]);
 
   // Sincronização de desconto ao digitar
-  const handleDescontoPercentualChange = (value: string) => {
+  const handleDescontoPercentualChange = (maskedValue: string) => {
     setLastEditedDiscount('PERCENT');
-    setDescontoPercentual(value);
-    const pct = parseFloat(value) || 0;
-    if (subtotal > 0 && value.trim() !== '') {
+    setDescontoPercentual(maskedValue);
+    const pct = parseCurrencyInput(maskedValue);
+    if (subtotal > 0 && maskedValue.trim() !== '') {
       const val = (subtotal * pct) / 100;
-      setDescontoValor(val === 0 && value === '0' ? '0' : (Math.round(val * 100) / 100).toString());
-    } else if (value.trim() === '') {
+      setDescontoValor(val === 0 && maskedValue === '0' ? '0,00' : formatNumberPtBr(val, 2));
+    } else if (maskedValue.trim() === '') {
       setDescontoValor('');
     } else {
-      setDescontoValor('0');
+      setDescontoValor('0,00');
     }
   };
 
-  const handleDescontoValorChange = (value: string) => {
+  const handleDescontoValorChange = (maskedValue: string) => {
     setLastEditedDiscount('VALOR');
-    setDescontoValor(value);
-    const val = parseFloat(value) || 0;
-    if (subtotal > 0 && value.trim() !== '') {
+    setDescontoValor(maskedValue);
+    const val = parseCurrencyInput(maskedValue);
+    if (subtotal > 0 && maskedValue.trim() !== '') {
       const pct = (val / subtotal) * 100;
-      const roundedPct = Math.round(pct * 100) / 100;
-      setDescontoPercentual(val === 0 && value === '0' ? '0' : roundedPct.toString());
-    } else if (value.trim() === '') {
+      setDescontoPercentual(val === 0 && maskedValue === '0' ? '0,00' : formatNumberPtBr(pct, 2));
+    } else if (maskedValue.trim() === '') {
       setDescontoPercentual('');
     } else {
-      setDescontoPercentual('0');
+      setDescontoPercentual('0,00');
     }
   };
 
@@ -210,33 +286,96 @@ export function VendaForm({
       prevSubtotalRef.current = subtotal;
       if (subtotal > 0) {
         if (lastEditedDiscount === 'VALOR') {
-          const val = parseFloat(descontoValor) || 0;
+          const val = parseCurrencyInput(descontoValor);
           if (val > 0) {
             const pct = (val / subtotal) * 100;
-            const roundedPct = Math.round(pct * 100) / 100;
-            setDescontoPercentual(roundedPct.toString());
+            setDescontoPercentual(formatNumberPtBr(pct, 2));
           }
         } else if (lastEditedDiscount === 'PERCENT') {
-          const pct = parseFloat(descontoPercentual) || 0;
+          const pct = parseCurrencyInput(descontoPercentual);
           if (pct > 0) {
             const val = (subtotal * pct) / 100;
-            const roundedVal = Math.round(val * 100) / 100;
-            setDescontoValor(roundedVal.toString());
+            setDescontoValor(formatNumberPtBr(val, 2));
           }
         }
       }
     }
   }, [subtotal, lastEditedDiscount, descontoPercentual, descontoValor]);
 
-  const descValGeral = parseFloat(descontoValor) || 0;
-  const descPctGeral = parseFloat(descontoPercentual) || 0;
-  const acrescimoVal = parseFloat(acrescimo) || 0;
-  const freteVal = parseFloat(valorFrete) || 0;
+  const descValGeral = parseCurrencyInput(descontoValor);
+  const descPctGeral = parseCurrencyInput(descontoPercentual);
+  const acrescimoVal = parseCurrencyInput(acrescimo);
+  const freteVal = parseCurrencyInput(valorFrete);
   const valorTotal = Math.max(0, subtotal - descValGeral + acrescimoVal + freteVal);
 
   const formatCurrency = (val: number) => {
     return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   };
+
+  // Estado de prévia das parcelas
+  const [parcelas, setParcelas] = React.useState<VendaParcelaData[]>(() => {
+    if (initialData?.parcelas && Array.isArray(initialData.parcelas) && initialData.parcelas.length > 0) {
+      return initialData.parcelas.map((p) => ({
+        parcela: p.parcela,
+        dias: p.dias,
+        dataVencimento: p.dataVencimento ? p.dataVencimento.split('T')[0] : formatDateForInput(new Date()),
+        valor: formatNumberPtBr(p.valor, 2) || String(p.valor || '0,00'),
+      }));
+    }
+    return [];
+  });
+
+  const isInitialMount = React.useRef(true);
+
+  // Recalcular prévia automaticamente ao alterar condição de pagamento ou valor total da venda
+  React.useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      if (parcelas.length > 0) return;
+    }
+
+    if (condicaoPagamento.trim()) {
+      const generated = generateParcelasFromCondicao(condicaoPagamento, valorTotal);
+      setParcelas(generated);
+    } else {
+      setParcelas([]);
+    }
+  }, [condicaoPagamento, valorTotal]);
+
+  // Edição manual de data de vencimento
+  const handleParcelaDataChange = (index: number, novaData: string) => {
+    setParcelas((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], dataVencimento: novaData };
+      return copy;
+    });
+  };
+
+  // Edição manual de valor com máscara PT-BR e ajuste automático da última parcela
+  const handleParcelaValorChange = (index: number, rawValor: string) => {
+    const maskedVal = maskCurrency(rawValor);
+    setParcelas((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], valor: maskedVal };
+
+      // Se houver mais de 1 parcela e a parcela editada não for a última, ajusta a última parcela com a diferença
+      if (copy.length > 1 && index < copy.length - 1) {
+        const lastIdx = copy.length - 1;
+        let sumBeforeLast = 0;
+        for (let i = 0; i < lastIdx; i++) {
+          sumBeforeLast += parseCurrencyInput(copy[i].valor);
+        }
+        const diffLast = Math.max(0, parseFloat((valorTotal - sumBeforeLast).toFixed(2)));
+        copy[lastIdx] = { ...copy[lastIdx], valor: formatNumberPtBr(diffLast, 2) };
+      }
+
+      return copy;
+    });
+  };
+
+  const somaParcelas = React.useMemo(() => {
+    return parcelas.reduce((acc, p) => acc + parseCurrencyInput(p.valor), 0);
+  }, [parcelas]);
 
   // Submit
   const handleSubmit = async (e: React.FormEvent) => {
@@ -256,12 +395,26 @@ export function VendaForm({
         clienteNome: selectedCliente?.nomeRazaoSocial || undefined,
         formaPagamentoId: formaPagamentoId || undefined,
         condicaoPagamento: condicaoPagamento || undefined,
+        parcelas: parcelas.length > 0
+          ? parcelas.map((p) => ({
+              parcela: p.parcela,
+              dias: p.dias,
+              dataVencimento: p.dataVencimento,
+              valor: parseCurrencyInput(p.valor).toFixed(2),
+            }))
+          : undefined,
         descontoPercentual: descPctGeral > 0 ? descPctGeral.toString() : '0',
         descontoValor: descValGeral.toFixed(2),
-        acrescimo,
-        valorFrete,
+        acrescimo: acrescimoVal.toFixed(2),
+        valorFrete: freteVal.toFixed(2),
         observacoes,
-        itens,
+        itens: itens.map((it) => ({
+          ...it,
+          quantidade: parseCurrencyInput(it.quantidade),
+          precoUnitario: parseCurrencyInput(it.precoUnitario).toFixed(2),
+          descontoItemPercentual: parseCurrencyInput(it.descontoItemPercentual).toString(),
+          descontoItemValor: parseCurrencyInput(it.descontoItemValor).toFixed(2),
+        })),
       };
 
       const result = await onSave(formData);
@@ -440,32 +593,31 @@ export function VendaForm({
                     </td>
                     <td className="px-3 py-2.5">
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         value={item.quantidade}
                         onChange={(e) => handleUpdateItem(index, 'quantidade', e.target.value)}
-                        min="0.001"
-                        step="0.001"
+                        placeholder="1,000"
                         className="w-full h-8 rounded-2 border border-border bg-surface px-2 text-xs xl:text-[13px] font-mono font-bold text-center text-fg-primary focus:ring-1 focus:ring-accent-9/30"
                       />
                     </td>
                     <td className="px-3 py-2.5">
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         value={item.precoUnitario}
                         onChange={(e) => handleUpdateItem(index, 'precoUnitario', e.target.value)}
-                        min="0"
-                        step="0.01"
+                        placeholder="0,00"
                         className="w-full h-8 rounded-2 border border-border bg-surface px-2 text-xs xl:text-[13px] font-mono text-right text-fg-primary focus:ring-1 focus:ring-accent-9/30"
                       />
                     </td>
                     <td className="px-3 py-2.5">
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         value={item.descontoItemPercentual}
                         onChange={(e) => handleUpdateItem(index, 'descontoItemPercentual', e.target.value)}
-                        min="0"
-                        max="100"
-                        step="0.01"
+                        placeholder="0,00"
                         className="w-full h-8 rounded-2 border border-border bg-surface px-2 text-xs xl:text-[13px] font-mono text-center text-fg-primary focus:ring-1 focus:ring-accent-9/30"
                       />
                     </td>
@@ -506,12 +658,10 @@ export function VendaForm({
           <div className="space-y-1.5">
             <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Desconto (%)</label>
             <Input
-              type="number"
+              type="text"
+              inputMode="decimal"
               value={descontoPercentual}
               onChange={(e) => handleDescontoPercentualChange(e.target.value)}
-              min="0"
-              max="100"
-              step="0.01"
               placeholder="0,00"
               className="h-10 text-xs xl:text-[13px] font-mono"
             />
@@ -521,11 +671,10 @@ export function VendaForm({
           <div className="space-y-1.5">
             <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Desconto (R$)</label>
             <Input
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={descontoValor}
               onChange={(e) => handleDescontoValorChange(e.target.value)}
-              min="0"
-              step="0.01"
               placeholder="0,00"
               className="h-10 text-xs xl:text-[13px] font-mono"
             />
@@ -535,11 +684,11 @@ export function VendaForm({
           <div className="space-y-1.5">
             <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Acréscimo (R$)</label>
             <Input
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={acrescimo}
-              onChange={(e) => setAcrescimo(e.target.value)}
-              min="0"
-              step="0.01"
+              onChange={(e) => setAcrescimo(maskCurrency(e.target.value))}
+              placeholder="0,00"
               className="h-10 text-xs xl:text-[13px] font-mono"
             />
           </div>
@@ -548,11 +697,11 @@ export function VendaForm({
           <div className="space-y-1.5">
             <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Frete (R$)</label>
             <Input
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={valorFrete}
-              onChange={(e) => setValorFrete(e.target.value)}
-              min="0"
-              step="0.01"
+              onChange={(e) => setValorFrete(maskCurrency(e.target.value))}
+              placeholder="0,00"
               className="h-10 text-xs xl:text-[13px] font-mono"
             />
           </div>
@@ -582,7 +731,7 @@ export function VendaForm({
       </div>
 
       {/* ─── Seção 4: Pagamento ─── */}
-      <div>
+      <div className="space-y-3">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Forma de Pagamento */}
           <div className="space-y-1.5">
@@ -605,11 +754,100 @@ export function VendaForm({
             <Input
               value={condicaoPagamento}
               onChange={(e) => setCondicaoPagamento(e.target.value)}
-              placeholder="Ex: À vista, 30/60/90 dias..."
+              placeholder="Ex: À vista, 30/60/90, 10 dias, 3x..."
               className="h-10 text-xs xl:text-[13px]"
             />
           </div>
         </div>
+
+        {/* Prévia de Parcelas Editável */}
+        {parcelas.length > 0 && (
+          <div className="rounded-lg border border-border/80 bg-surface-subtle/40 p-3.5 space-y-3 animate-in fade-in-50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-accent-9" />
+                <span className="text-xs xl:text-[13px] font-bold text-fg-primary">
+                  Prévia do Parcelamento ({parcelas.length} {parcelas.length === 1 ? 'parcela' : 'parcelas'})
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setParcelas(generateParcelasFromCondicao(condicaoPagamento, valorTotal))}
+                className="h-7 px-2 text-[11px] text-fg-muted hover:text-fg-primary gap-1 cursor-pointer"
+                title="Restaurar datas e valores calculados automaticamente"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Restaurar padrão
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              {parcelas.map((p, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-md border border-border bg-surface p-2.5 shadow-sm space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-fg-primary pb-1 border-b border-border/50">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-5 h-5 rounded-full bg-accent-9/10 text-accent-9 flex items-center justify-center text-[10px] font-bold">
+                        {p.parcela}
+                      </span>
+                      Parcela {p.parcela}/{parcelas.length}
+                    </span>
+                    {p.dias !== undefined && (
+                      <span className="text-[10px] text-fg-muted font-normal">
+                        +{p.dias}d
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div>
+                      <label className="text-[10px] font-medium text-fg-muted block mb-0.5">Vencimento</label>
+                      <Input
+                        type="date"
+                        value={p.dataVencimento}
+                        onChange={(e) => handleParcelaDataChange(idx, e.target.value)}
+                        className="h-8 text-xs px-2 cursor-pointer"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-medium text-fg-muted block mb-0.5">Valor (R$)</label>
+                      <Input
+                        type="text"
+                        inputMode="numeric"
+                        value={p.valor}
+                        onChange={(e) => handleParcelaValorChange(idx, e.target.value)}
+                        placeholder="0,00"
+                        className="h-8 text-xs px-2 font-semibold text-fg-primary text-right font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Rodapé com total das parcelas */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
+              <div className="text-fg-muted">
+                Soma das parcelas:{' '}
+                <strong className={`font-bold ${Math.abs(somaParcelas - valorTotal) > 0.01 ? 'text-amber-500' : 'text-emerald-500'}`}>
+                  {formatCurrency(somaParcelas)}
+                </strong>
+                {Math.abs(somaParcelas - valorTotal) <= 0.01 && (
+                  <span className="ml-2 text-[11px] text-emerald-500 font-medium">✓ Fecha com o total</span>
+                )}
+              </div>
+              {Math.abs(somaParcelas - valorTotal) > 0.01 && (
+                <span className="text-[11px] text-amber-500 font-medium flex items-center gap-1">
+                  Aviso: A soma das parcelas difere do total da venda ({formatCurrency(valorTotal)})
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ─── Seção 5: Observações ─── */}

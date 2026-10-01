@@ -8,5 +8,6 @@ export { LandingEquipmentSlider } from './landing-equipment-slider';
 export { LandingAbout } from './landing-about';
 export { LandingContact } from './landing-contact';
 export { LandingFooter } from './landing-footer';
+export { LandingBrandsCarousel } from './landing-brands-carousel';
 export { SmoothScrollManager } from './smooth-scroll-manager';
 export { default as LightRays } from './LightRays';

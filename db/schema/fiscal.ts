@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
   check,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -27,8 +28,12 @@ import { sql } from 'drizzle-orm';
 export const AMBIENTES_FISCAIS = ['homologacao', 'producao'] as const;
 export type AmbienteFiscal = (typeof AMBIENTES_FISCAIS)[number];
 
-// Estados devolvidos por GET /nfe/invoices/{id}/status na Notaas.
+// `submitting` é interno: o documento foi gravado e o envio a POST /nfe/emitir
+// pode estar em curso, mas ainda não há invoiceId. Os demais são os estados
+// devolvidos por GET /nfe/invoices/{id}/status na Notaas. `draft`/`ready`
+// existem só na tela de preparação e nunca chegam ao banco.
 export const STATUS_NFE = [
+  'submitting',
   'queued',
   'processing',
   'issued',
@@ -37,6 +42,14 @@ export const STATUS_NFE = [
   'inutilized',
 ] as const;
 export type StatusNfe = (typeof STATUS_NFE)[number];
+
+// Estados que ocupam a vaga única de NF-e da origem (índice parcial
+// nfe_documentos_origem_ativa_idx). `error`, `cancelled` e `inutilized` ficam
+// fora: com eles uma nova tentativa, explícita, pode ser criada.
+export const STATUS_NFE_ATIVOS = ['submitting', 'queued', 'processing', 'issued'] as const;
+
+export const ORIGENS_NFE = ['venda'] as const;
+export type OrigemNfe = (typeof ORIGENS_NFE)[number];
 
 // ── Configuração do emitente ─────────────────────────────────────────────────
 // O sistema é de uma empresa só, então vale no máximo uma linha ativa (índice
@@ -103,18 +116,42 @@ export const fiscalConfiguracoes = pgTable(
 );
 
 // ── Documentos NF-e ──────────────────────────────────────────────────────────
-// Preenchida a partir da Parte 2 (emissão). `invoice_id` é o id devolvido pela
-// Notaas no 202 de POST /nfe/emitir.
+// Uma linha por TENTATIVA de emissão. `invoice_id` é o id devolvido pela Notaas
+// no 202 de POST /nfe/emitir.
+//
+// Idempotência (Parte 2) — a Notaas não aceita chave de idempotência, então a
+// proteção é toda nossa:
+//   - no máximo um documento em estado ativo por origem (índice parcial
+//     nfe_documentos_origem_ativa_idx); uma nota `issued` bloqueia qualquer
+//     outra para a mesma venda;
+//   - `chave_idempotencia` = `venda:<origem_id>:t<tentativa>`, gerada pelo banco
+//     e única — uso interno, não vai para a Notaas;
+//   - retry só depois de `error`, em linha nova com `tentativa + 1` apontando
+//     para a anterior (`documento_anterior_id`); a anterior não é reescrita;
+//   - `envio_iniciado_em` é gravado uma única vez, pelo UPDATE atômico que
+//     autoriza a chamada à Notaas.
+// As regras que atravessam linhas (anterior em `error`, mesma origem,
+// tentativa seguinte) e a imutabilidade do histórico ficam no trigger
+// nfe_documentos_protege_historico, escrito à mão na 0012.
 export const nfeDocumentos = pgTable(
   'nfe_documentos',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     empresaId: uuid('empresa_id'),
-    origemId: uuid('origem_id'),
+    origemTipo: text('origem_tipo').notNull(),
+    origemId: uuid('origem_id').notNull(),
+    tentativa: integer('tentativa').notNull().default(1),
+    chaveIdempotencia: text('chave_idempotencia')
+      .notNull()
+      .unique()
+      .generatedAlwaysAs(sql`"origem_tipo" || ':' || "origem_id"::text || ':t' || "tentativa"::text`),
+    documentoAnteriorId: uuid('documento_anterior_id')
+      .unique()
+      .references((): AnyPgColumn => nfeDocumentos.id, { onDelete: 'restrict' }),
     invoiceId: text('invoice_id').unique(),
     modelo: integer('modelo').notNull().default(55),
     ambiente: text('ambiente').notNull(),
-    status: text('status').notNull().default('queued'),
+    status: text('status').notNull().default('submitting'),
 
     numero: integer('numero'),
     serie: integer('serie'),
@@ -131,9 +168,30 @@ export const nfeDocumentos = pgTable(
     destinatarioNome: text('destinatario_nome'),
     destinatarioUf: char('destinatario_uf', { length: 2 }),
 
+    // Cópia sanitizada (sem segredos) de venda, destinatário, itens,
+    // classificação fiscal, pagamento e emitente usados nesta tentativa.
+    snapshot: jsonb('snapshot'),
     payloadEnvio: jsonb('payload_envio'),
+    // SHA-256 (hex) da forma canônica de payload_envio: o que foi conferido na
+    // preparação é o que será enviado.
+    payloadHash: text('payload_hash'),
     retornoApi: jsonb('retorno_api'),
     erroDetalhes: jsonb('erro_detalhes'),
+
+    // Controle do envio a POST /nfe/emitir
+    envioIniciadoEm: timestamp('envio_iniciado_em', { withTimezone: true }),
+    // Trava de processamento: uma execução da Edge nfe-emitir adquiriu o
+    // direito de chamar a Notaas por este documento. Só existe enquanto a
+    // chamada não tem resultado registrado. Não expira: marcador abandonado
+    // (Edge caiu no meio) bloqueia o documento até conciliação explícita.
+    envioProcessandoEm: timestamp('envio_processando_em', { withTimezone: true }),
+    // Houve chamada à Notaas e não se sabe se ela criou a nota (timeout, 5xx,
+    // resposta ilegível). Nunca há reenvio automático; exige conferência no
+    // painel da Notaas. NÃO indica envio em andamento (isso é o campo acima).
+    envioIncerto: boolean('envio_incerto').notNull().default(false),
+    statusConsultadoEm: timestamp('status_consultado_em', { withTimezone: true }),
+    // users.id (Better-Auth) de quem pediu a emissão; sem FK, como origem_id.
+    solicitadoPor: text('solicitado_por'),
 
     emitidaEm: timestamp('emitida_em', { withTimezone: true }),
     canceladaEm: timestamp('cancelada_em', { withTimezone: true }),
@@ -144,13 +202,50 @@ export const nfeDocumentos = pgTable(
     uniqueIndex('nfe_documentos_chave_acesso_idx')
       .on(table.chaveAcesso)
       .where(sql`${table.chaveAcesso} IS NOT NULL`),
+    uniqueIndex('nfe_documentos_origem_ativa_idx')
+      .on(table.origemTipo, table.origemId)
+      .where(sql`${table.status} IN ('submitting', 'queued', 'processing', 'issued')`),
     index('nfe_documentos_origem_idx').on(table.origemId),
     index('nfe_documentos_status_idx').on(table.status),
     index('nfe_documentos_created_at_idx').on(table.createdAt.desc()),
     check('nfe_documentos_ambiente_check', sql`${table.ambiente} IN ('homologacao', 'producao')`),
     check(
       'nfe_documentos_status_check',
-      sql`${table.status} IN ('queued', 'processing', 'issued', 'error', 'cancelled', 'inutilized')`,
+      sql`${table.status} IN ('submitting', 'queued', 'processing', 'issued', 'error', 'cancelled', 'inutilized')`,
+    ),
+    check('nfe_documentos_origem_tipo_check', sql`${table.origemTipo} IN ('venda')`),
+    // Primeira tentativa não tem anterior; da segunda em diante, tem.
+    check(
+      'nfe_documentos_tentativa_check',
+      sql`${table.tentativa} >= 1 AND (${table.tentativa} = 1) = (${table.documentoAnteriorId} IS NULL)`,
+    ),
+    check('nfe_documentos_anterior_check', sql`${table.documentoAnteriorId} <> ${table.id}`),
+    check('nfe_documentos_payload_hash_check', sql`${table.payloadHash} ~ '^[0-9a-f]{64}$'`),
+    // Só se envia o que foi gravado e conferido.
+    check(
+      'nfe_documentos_envio_payload_check',
+      sql`${table.envioIniciadoEm} IS NULL OR (${table.payloadEnvio} IS NOT NULL AND ${table.payloadHash} IS NOT NULL)`,
+    ),
+    check(
+      'nfe_documentos_envio_incerto_check',
+      sql`NOT ${table.envioIncerto} OR ${table.envioIniciadoEm} IS NOT NULL`,
+    ),
+    // Processamento só depois da reivindicação, e só enquanto não há
+    // resultado: registrar o resultado (invoiceId, error ou incerto) tem de
+    // liberar o marcador na mesma escrita.
+    check(
+      'nfe_documentos_envio_processando_check',
+      sql`${table.envioProcessandoEm} IS NULL OR (${table.envioIniciadoEm} IS NOT NULL AND ${table.status} = 'submitting' AND ${table.invoiceId} IS NULL AND NOT ${table.envioIncerto})`,
+    ),
+    // invoiceId só existe depois de um envio, e os estados da Notaas só existem
+    // com invoiceId.
+    check(
+      'nfe_documentos_invoice_envio_check',
+      sql`${table.invoiceId} IS NULL OR ${table.envioIniciadoEm} IS NOT NULL`,
+    ),
+    check(
+      'nfe_documentos_status_invoice_check',
+      sql`${table.status} NOT IN ('queued', 'processing', 'issued', 'cancelled', 'inutilized') OR ${table.invoiceId} IS NOT NULL`,
     ),
   ],
 );

@@ -693,6 +693,43 @@ export async function gerarContasReceberVendaAction(
 
     // Determinar parcelas e vencimentos
     const dataBase = venda.dataEmissao || new Date();
+
+    // Se a venda possuir parcelas personalizadas salvas no cadastro
+    const customParcelas = (venda.parcelas as any[]) || null;
+    if (Array.isArray(customParcelas) && customParcelas.length > 0) {
+      const totalParcelas = customParcelas.length;
+      let count = 0;
+      for (const cp of customParcelas) {
+        const pNum = cp.parcela || 1;
+        const val = parseFloat(String(cp.valor || '0'));
+        const docNum = String(venda.numero).padStart(6, '0');
+        const documento = `DUP-${docNum}/${String(pNum).padStart(2, '0')}`;
+        const dataVencStr = cp.dataVencimento ? String(cp.dataVencimento).split('T')[0] : dataBase.toISOString().split('T')[0];
+
+        await database
+          .insert(contasReceber)
+          .values({
+            documento,
+            parcela: pNum,
+            totalParcelas,
+            vendaId: venda.id,
+            vendaNumero: venda.numero,
+            clienteId: venda.clienteId || null,
+            clienteNome: venda.clienteNome || null,
+            formaPagamentoId: venda.formaPagamentoId || null,
+            formaPagamentoNome: fpNome,
+            dataEmissao: dataBase,
+            dataVencimento: dataVencStr,
+            valorOriginal: val.toFixed(2),
+            saldoDevedor: val.toFixed(2),
+            categoria: 'Venda',
+            observacoes: `Gerado automaticamente - Venda #${venda.numero}${totalParcelas > 1 ? ` (Parcela ${pNum}/${totalParcelas})` : ''}`,
+          });
+        count++;
+      }
+      return { success: true, count };
+    }
+
     let parcelasConfig: { parcela: number; dias: number }[] = [];
 
     // 1. Tentar parse da condição de pagamento (ex: "30/60/90")

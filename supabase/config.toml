@@ -26,6 +26,10 @@ verify_jwt = false
 [functions.nfe-status]
 verify_jwt = false
 
+# Conciliação manual (E4.2): mesma chamada interna do Next, x-fiscal-secret.
+[functions.nfe-conciliar]
+verify_jwt = false
+
 [functions.nfe-cancelar]
 verify_jwt = false
 

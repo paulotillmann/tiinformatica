@@ -1,16 +1,11 @@
 // Edge Function: nfe-emitir
 //
-// Estrutura criada na Parte 1 da integração NF-e (Notaas). Destino final:
-// POST /nfe/emitir — monta o payload NF-e 55 a partir da configuração ativa e da venda.
-//
-// Por enquanto só autentica a chamada interna (header x-fiscal-secret, enviado
-// pelo servidor Next) e responde 501 — nenhuma requisição sai para a Notaas.
+// Recebe { documentoId } do servidor Next (header x-fiscal-secret), confere o
+// documento e o payload gravados, envia a NF-e à Notaas (POST /nfe/emitir) e
+// grava o invoiceId ANTES de responder. Lógica em handler.ts; regras puras em
+// regras.ts; fiação dos Secrets em ambiente.ts.
 
-import { exigeChamadaInterna, naoImplementado } from '../_shared/fiscal.ts';
+import { criaHandlerEmitir } from './handler.ts';
+import { depsDoAmbiente } from './ambiente.ts';
 
-Deno.serve((req) => {
-  const barrada = exigeChamadaInterna(req);
-  if (barrada) return barrada;
-
-  return naoImplementado('nfe-emitir');
-});
+Deno.serve(criaHandlerEmitir(depsDoAmbiente()));

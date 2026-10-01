@@ -8,6 +8,7 @@ import {
   numeric,
   integer,
   date,
+  jsonb,
 } from 'drizzle-orm/pg-core';
 import { clientes } from './clientes';
 import { produtos } from './produtos';
@@ -29,6 +30,13 @@ export const statusVendaEnum = pgEnum('status_venda', [
   'FATURADA',
   'CANCELADA',
 ]);
+
+export interface VendaParcela {
+  parcela: number;
+  dias?: number;
+  dataVencimento: string;
+  valor: number | string;
+}
 
 // ── Vendas (Cabeçalho) ──────────────────────────────────────────────────────
 export const vendas = pgTable('vendas', {
@@ -60,6 +68,7 @@ export const vendas = pgTable('vendas', {
   formaPagamentoId: uuid('forma_pagamento_id')
     .references(() => formasPagamento.id, { onDelete: 'set null' }),
   condicaoPagamento: text('condicao_pagamento'), // Ex: "30/60/90 dias", "À vista"
+  parcelas: jsonb('parcelas').$type<VendaParcela[] | null>(), // Array de parcelas [{ parcela: 1, dias: 30, dataVencimento: 'YYYY-MM-DD', valor: '100.00' }]
 
   // Valores
   subtotal: numeric('subtotal', { precision: 15, scale: 2 }).notNull().default('0'),

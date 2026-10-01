@@ -3,6 +3,7 @@
 import React from 'react';
 import Image from 'next/image';
 import { ArrowRight, MessageCircle, CheckCircle2 } from 'lucide-react';
+import { LandingBrandsCarousel } from './landing-brands-carousel';
 
 interface LandingProductsProps {
   whatsappUrl: string;
@@ -114,6 +115,9 @@ export function LandingProducts({ whatsappUrl }: LandingProductsProps) {
             corporativa com manutenção inclusa.
           </p>
         </div>
+
+        {/* Área de Exibição das Marcas em Carrossel Horizontal (Conforme Modelo Anexo 2 e Local Anexo 3) */}
+        <LandingBrandsCarousel />
 
         {/* Lista de Quadros com Ilustração (Conforme o layout fornecido) */}
         <div className="space-y-10">
