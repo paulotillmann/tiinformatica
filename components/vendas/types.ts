@@ -3,6 +3,7 @@ import type { FormaPagamento } from '@/db/schema/formas-pagamento';
 
 export type TipoVenda = 'ORCAMENTO' | 'PRE_VENDA' | 'VENDA';
 export type StatusVenda = 'RASCUNHO' | 'AGUARDANDO_APROVACAO' | 'APROVADA' | 'FATURADA' | 'CANCELADA';
+export type FinalidadeCompra = 'USO_PROPRIO' | 'REVENDA';
 
 export interface VendaKPIs {
   total: number;
@@ -78,6 +79,8 @@ export interface VendaFormData {
   descontoValor?: string | number;
   acrescimo?: string | number;
   valorFrete?: string | number;
+  /** Define o consumidor final da NF-e; vazio = não informada. */
+  finalidadeCompra?: FinalidadeCompra | null;
   observacoes?: string;
   itens: VendaItemFormData[];
 }

@@ -13,8 +13,9 @@ import type { RegrasOperacaoNfe } from '@/lib/fiscal/nfe-payload';
 
 type Db = PostgresJsDatabase<typeof schema>;
 
-// Decisões fiscais da operação SÓ PARA TESTE (em produção ainda não existem).
-export const REGRAS_TESTE: RegrasOperacaoNfe = { consumidorFinal: 1, presencaComprador: 1 };
+// Decisões fiscais da operação SÓ PARA TESTE (o consumidor final vem da
+// finalidade da compra gravada na venda).
+export const REGRAS_TESTE: RegrasOperacaoNfe = { presencaComprador: 1 };
 export const ATOR_TESTE = { userId: 'user-teste', userName: 'Teste', userEmail: 'teste@exemplo.com', ipAddress: '127.0.0.1', userAgent: 'vitest' };
 export const CNPJ_CLIENTE_TESTE = '11222333000181';
 
@@ -30,7 +31,10 @@ export async function seedFiscal(db: Db, sql: { unsafe(q: string): Promise<unkno
 }
 
 /** Venda APROVADA nova, com produtos e forma de pagamento próprios (isolamento entre testes). */
-export async function criarVenda(db: Db, opcoes: { cfop?: string | null; tipoPagamento?: string } = {}) {
+export async function criarVenda(
+  db: Db,
+  opcoes: { cfop?: string | null; tipoPagamento?: string; finalidadeCompra?: 'USO_PROPRIO' | 'REVENDA' | null } = {},
+) {
   const [cli] = await db.insert(clientes).values({
     tipoPessoa: 'PJ', nomeRazaoSocial: 'CLIENTE TESTE LTDA', cpfCnpj: '11.222.333/0001-81', rgIe: '0012345670099',
     contribuinte: true, cep: '30130-010', endereco: 'AVENIDA TESTE', numero: '100', bairro: 'CENTRO',
@@ -45,6 +49,7 @@ export async function criarVenda(db: Db, opcoes: { cfop?: string | null; tipoPag
   const [v] = await db.insert(vendas).values({
     tipo: 'PRE_VENDA', status: 'APROVADA', clienteId: cliente.id, clienteNome: cliente.nomeRazaoSocial,
     formaPagamentoId: fp.id, subtotal: '1480.00', valorTotal: '1480.00',
+    finalidadeCompra: opcoes.finalidadeCompra === undefined ? 'USO_PROPRIO' : opcoes.finalidadeCompra,
   }).returning();
   await db.insert(vendaItens).values([
     { vendaId: v.id, produtoId: p1.id, produtoDescricao: 'NOTEBOOK TESTE', quantidade: '2.000', precoUnitario: '600.00', valorTotalItem: '1200.00', ordem: 0 },

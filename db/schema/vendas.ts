@@ -31,6 +31,14 @@ export const statusVendaEnum = pgEnum('status_venda', [
   'CANCELADA',
 ]);
 
+// Para que o cliente compra (define o indFinal da NF-e, decisão do contador
+// em 05/10/2026): uso próprio = consumidor final; revenda = não. Sem valor
+// padrão: venda sem finalidade não prepara NF-e.
+export const finalidadeCompraEnum = pgEnum('finalidade_compra', [
+  'USO_PROPRIO',
+  'REVENDA',
+]);
+
 export interface VendaParcela {
   parcela: number;
   dias?: number;
@@ -77,6 +85,9 @@ export const vendas = pgTable('vendas', {
   acrescimo: numeric('acrescimo', { precision: 15, scale: 2 }).default('0'),
   valorFrete: numeric('valor_frete', { precision: 15, scale: 2 }).default('0'),
   valorTotal: numeric('valor_total', { precision: 15, scale: 2 }).notNull().default('0'),
+
+  // Fiscal
+  finalidadeCompra: finalidadeCompraEnum('finalidade_compra'),
 
   // Observações
   observacoes: text('observacoes'),

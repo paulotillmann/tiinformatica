@@ -40,7 +40,7 @@ import { tPagDaForma, type TipoPix } from './nfe-pagamento';
 export type VendaOrigem = Pick<
   Venda,
   | 'id' | 'numero' | 'tipo' | 'status' | 'ativo' | 'clienteId' | 'formaPagamentoId'
-  | 'subtotal' | 'descontoValor' | 'acrescimo' | 'valorFrete' | 'valorTotal'
+  | 'subtotal' | 'descontoValor' | 'acrescimo' | 'valorFrete' | 'valorTotal' | 'finalidadeCompra'
 >;
 export type ClienteOrigem = Pick<
   Cliente,
@@ -72,15 +72,13 @@ export interface OrigemVendaNfe {
 }
 
 /**
- * Decisões fiscais da operação que NÃO existem em nenhuma tabela hoje. Até a
- * definição (contador/negócio) chegar, o chamador passa `{}` e a preparação
- * bloqueia. Não há default aqui de propósito: a Notaas assume
- * consumidorFinal = 0 e presencaComprador = 1 quando omitidos, e isso seria
- * decidir no silêncio.
+ * Decisões fiscais da operação que não estão no cadastro (ver nfe-regras.ts).
+ * Faltando, a preparação bloqueia. Não há default aqui de propósito: a Notaas
+ * assume presencaComprador = 1 quando omitido, e isso seria decidir no
+ * silêncio. O consumidor final (indFinal) NÃO vem daqui: sai da finalidade da
+ * compra gravada na venda (ver `consumidorFinalDaFinalidade`).
  */
 export interface RegrasOperacaoNfe {
-  /** indFinal: 0 = normal, 1 = consumidor final. */
-  consumidorFinal?: 0 | 1;
   /** indPres: 0,1,2,3,4,5,9 (tabela da Notaas/SEFAZ). */
   presencaComprador?: 0 | 1 | 2 | 3 | 4 | 5 | 9;
   /** indIntermed: obrigatório quando presencaComprador ∈ {2,3,4,9}. */
@@ -189,6 +187,7 @@ export interface SnapshotNfe {
   };
   operacao: {
     destino: 'interna' | 'interestadual' | null;
+    finalidadeCompra: 'USO_PROPRIO' | 'REVENDA' | null;
     consumidorFinal: 0 | 1 | null;
     presencaComprador: number | null;
     indicadorIntermediador: 0 | 1 | null;
@@ -310,6 +309,17 @@ export function hashPayload(payload: PayloadNotaasNfe): string {
 }
 
 // ── Preparação ───────────────────────────────────────────────────────────────
+
+/**
+ * indFinal pela finalidade da compra (decisão do contador, 05/10/2026):
+ * uso próprio = consumidor final (1); revenda = não consumidor final (0).
+ * Sem finalidade (ou valor desconhecido) = null, e a preparação bloqueia.
+ */
+export function consumidorFinalDaFinalidade(finalidade: string | null): 0 | 1 | null {
+  if (finalidade === 'USO_PROPRIO') return 1;
+  if (finalidade === 'REVENDA') return 0;
+  return null;
+}
 
 export function prepararNfeVenda(origem: OrigemVendaNfe, regras: RegrasOperacaoNfe): PreparacaoNfe {
   const bloqueios: Ocorrencia[] = [];
@@ -506,17 +516,16 @@ export function prepararNfeVenda(origem: OrigemVendaNfe, regras: RegrasOperacaoN
     }
   }
 
-  // ── Operação (decisões sem fonte no sistema) ──
-  const consumidorFinal = regras.consumidorFinal ?? null;
+  // ── Operação ──
+  const finalidadeCompra = venda.finalidadeCompra ?? null;
+  const consumidorFinal = consumidorFinalDaFinalidade(finalidadeCompra);
   const presenca = regras.presencaComprador ?? null;
   const intermediador = regras.indicadorIntermediador ?? null;
   if (consumidorFinal === null) {
-    bloqueia('CONSUMIDOR_FINAL_INDEFINIDO', 'Consumidor final (indFinal) não está definido para a operação; é decisão fiscal pendente.', { campo: 'operacao.consumidorFinal' });
-  } else if (consumidorFinal !== 0 && consumidorFinal !== 1) {
-    bloqueia('CONSUMIDOR_FINAL_INDEFINIDO', 'Consumidor final deve ser 0 ou 1.', { campo: 'operacao.consumidorFinal' });
+    bloqueia('CONSUMIDOR_FINAL_INDEFINIDO', 'Finalidade da compra não informada na venda (uso próprio ou revenda); ela define o consumidor final da NF-e.', { campo: 'venda.finalidadeCompra' });
   } else if (consumidorFinal === 0 && snapDest?.indicadorIE === 9) {
     // SEFAZ, rejeição 696.
-    bloqueia('CONSUMIDOR_FINAL_INCOERENTE', 'Destinatário não contribuinte exige operação com consumidor final (rejeição 696 da SEFAZ).', { campo: 'operacao.consumidorFinal' });
+    bloqueia('CONSUMIDOR_FINAL_INCOERENTE', 'Venda para revenda com destinatário não contribuinte: a SEFAZ exige consumidor final (rejeição 696). Revise a finalidade da compra ou o cadastro do cliente.', { campo: 'venda.finalidadeCompra' });
   }
   if (presenca === null) {
     bloqueia('PRESENCA_INDEFINIDA', 'Presença do comprador (indPres) não está definida para a operação; é decisão pendente.', { campo: 'operacao.presencaComprador' });
@@ -772,6 +781,7 @@ export function prepararNfeVenda(origem: OrigemVendaNfe, regras: RegrasOperacaoN
     },
     operacao: {
       destino,
+      finalidadeCompra,
       consumidorFinal,
       presencaComprador: presenca,
       indicadorIntermediador: intermediador,

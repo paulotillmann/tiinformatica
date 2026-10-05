@@ -32,6 +32,7 @@ export async function carregarOrigemVenda(exec: ExecutorDb, vendaId: string): Pr
       acrescimo: vendas.acrescimo,
       valorFrete: vendas.valorFrete,
       valorTotal: vendas.valorTotal,
+      finalidadeCompra: vendas.finalidadeCompra,
     })
     .from(vendas)
     .where(eq(vendas.id, vendaId))

@@ -24,6 +24,7 @@ import {
 } from '@/lib/utils/masks-and-validators';
 import type {
   VendaFormData,
+  FinalidadeCompra,
   VendaItemFormData,
   VendaComItens,
   VendaParcelaData,
@@ -92,6 +93,7 @@ export function VendaForm({
   const [showClienteDropdown, setShowClienteDropdown] = React.useState(false);
   const [formaPagamentoId, setFormaPagamentoId] = React.useState(initialData?.formaPagamentoId || '');
   const [condicaoPagamento, setCondicaoPagamento] = React.useState(initialData?.condicaoPagamento || '');
+  const [finalidadeCompra, setFinalidadeCompra] = React.useState<FinalidadeCompra | ''>(initialData?.finalidadeCompra ?? '');
   const [descontoPercentual, setDescontoPercentual] = React.useState(() => {
     if (initialData?.descontoPercentual && parseFloat(initialData.descontoPercentual) > 0) {
       return formatNumberPtBr(initialData.descontoPercentual, 2);
@@ -407,6 +409,7 @@ export function VendaForm({
         descontoValor: descValGeral.toFixed(2),
         acrescimo: acrescimoVal.toFixed(2),
         valorFrete: freteVal.toFixed(2),
+        finalidadeCompra: finalidadeCompra || null,
         observacoes,
         itens: itens.map((it) => ({
           ...it,
@@ -732,7 +735,7 @@ export function VendaForm({
 
       {/* ─── Seção 4: Pagamento ─── */}
       <div className="space-y-3">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {/* Forma de Pagamento */}
           <div className="space-y-1.5">
             <label className="text-xs xl:text-[13px] font-semibold text-fg-primary">Forma de Pagamento</label>
@@ -757,6 +760,23 @@ export function VendaForm({
               placeholder="Ex: À vista, 30/60/90, 10 dias, 3x..."
               className="h-10 text-xs xl:text-[13px]"
             />
+          </div>
+
+          {/* Finalidade da compra (define o consumidor final da NF-e) */}
+          <div className="space-y-1.5">
+            <label htmlFor="venda-finalidade-compra" className="text-xs xl:text-[13px] font-semibold text-fg-primary">Finalidade da Compra</label>
+            <select
+              id="venda-finalidade-compra"
+              value={finalidadeCompra}
+              onChange={(e) => setFinalidadeCompra(e.target.value as FinalidadeCompra | '')}
+              aria-describedby="venda-finalidade-compra-ajuda"
+              className="w-full h-10 rounded-3 border border-border bg-surface px-3 text-xs xl:text-[13px] text-fg-primary focus:ring-2 focus:ring-accent-9/30 focus:border-accent-9 transition-colors cursor-pointer"
+            >
+              <option value="">Não informada</option>
+              <option value="USO_PROPRIO">Uso próprio (consumidor final)</option>
+              <option value="REVENDA">Revenda</option>
+            </select>
+            <p id="venda-finalidade-compra-ajuda" className="text-[11px] text-fg-muted">Obrigatória para emitir NF-e.</p>
           </div>
         </div>
 

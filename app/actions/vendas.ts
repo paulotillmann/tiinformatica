@@ -52,6 +52,11 @@ async function getAuditActor() {
   return { currentUserId, currentUserName, currentUserEmail, ipAddress, userAgent };
 }
 
+/** Só os valores do enum; qualquer outra coisa vira "não informada" (null). */
+function finalidadeCompraValida(val: unknown): 'USO_PROPRIO' | 'REVENDA' | null {
+  return val === 'USO_PROPRIO' || val === 'REVENDA' ? val : null;
+}
+
 function normalizeNumeric(val: string | number | null | undefined, scale: number = 2): string {
   if (val === undefined || val === null || val === '') return '0';
   if (typeof val === 'number') return isNaN(val) ? '0' : val.toFixed(scale);
@@ -96,6 +101,7 @@ export async function getVendasAction(): Promise<VendasResponse> {
         acrescimo: vendas.acrescimo,
         valorFrete: vendas.valorFrete,
         valorTotal: vendas.valorTotal,
+        finalidadeCompra: vendas.finalidadeCompra,
         observacoes: vendas.observacoes,
         motivoCancelamento: vendas.motivoCancelamento,
         ativo: vendas.ativo,
@@ -220,6 +226,7 @@ export async function getVendaByIdAction(id: string): Promise<{ success: boolean
         acrescimo: vendas.acrescimo,
         valorFrete: vendas.valorFrete,
         valorTotal: vendas.valorTotal,
+        finalidadeCompra: vendas.finalidadeCompra,
         observacoes: vendas.observacoes,
         motivoCancelamento: vendas.motivoCancelamento,
         ativo: vendas.ativo,
@@ -439,6 +446,7 @@ export async function createVendaAction(
           acrescimo: acrescimo.toFixed(2),
           valorFrete: frete.toFixed(2),
           valorTotal: valorTotal.toFixed(2),
+          finalidadeCompra: finalidadeCompraValida(formData.finalidadeCompra),
           observacoes: formData.observacoes?.trim() || null,
         })
         .returning();
@@ -566,6 +574,7 @@ export async function updateVendaAction(
           acrescimo: acrescimo.toFixed(2),
           valorFrete: frete.toFixed(2),
           valorTotal: valorTotal.toFixed(2),
+          finalidadeCompra: finalidadeCompraValida(formData.finalidadeCompra),
           observacoes: formData.observacoes?.trim() || null,
           updatedAt: new Date(),
         })

@@ -1,14 +1,17 @@
 // De onde vêm as decisões fiscais da operação (RegrasOperacaoNfe) usadas na
-// preparação.
+// preparação. Só entra aqui o que o contador definiu; o resto continua
+// bloqueando.
 //
-// Hoje de lugar nenhum: consumidor final, presença do comprador e tipo de PIX
-// não existem em tabela alguma e ainda dependem de definição do contador. Por
-// isso a função devolve `{}` e toda preparação bloqueia nesses três pontos.
-// Quando a decisão chegar, ela entra aqui (ou numa coluna, com migration
-// própria) — nunca como default escondido no motor da E2.
+// Definido pelo contador em 05/10/2026:
+//   - presença do comprador: vendas feitas diretamente pela empresa são
+//     presenciais (indPres 1, sem intermediador);
+//   - consumidor final: NÃO é regra fixa; vem da finalidade da compra gravada
+//     em cada venda (uso próprio = 1, revenda = 0), ver nfe-payload.ts.
+// Ainda sem definição: tipo de PIX (17 dinâmico / 20 estático). Venda com PIX
+// segue bloqueada (PAGAMENTO_PIX_INDEFINIDO).
 
 import type { RegrasOperacaoNfe } from './nfe-payload';
 
 export function regrasOperacaoNfe(): RegrasOperacaoNfe {
-  return {};
+  return { presencaComprador: 1 };
 }

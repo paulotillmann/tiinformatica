@@ -108,8 +108,8 @@ describe.skipIf(!temBancoDescartavel)('E3 — fluxo transacional da NF-e (Postgr
       expect(g.chamadas.status).toHaveLength(0);
     });
 
-    it('sem regras fiscais definidas (situação real de hoje) a preparação bloqueia', async () => {
-      const { vendaId } = await criarVenda();
+    it('sem finalidade da compra e sem regras a preparação bloqueia', async () => {
+      const { vendaId } = await criarVenda({ finalidadeCompra: null });
       const r = await prepararNfeServico(ctx(criarGatewayMock(), {}), vendaId);
       expect(r.success && r.data.bloqueios.map((b) => b.codigo)).toEqual(expect.arrayContaining(['CONSUMIDOR_FINAL_INDEFINIDO', 'PRESENCA_INDEFINIDA']));
     });

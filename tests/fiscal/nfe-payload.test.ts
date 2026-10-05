@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   prepararNfeVenda,
+  consumidorFinalDaFinalidade,
   montarPayload,
   hashPayload,
   jsonCanonico,
@@ -9,6 +10,7 @@ import {
   type RegrasOperacaoNfe,
 } from '@/lib/fiscal/nfe-payload';
 import { tPagDaForma } from '@/lib/fiscal/nfe-pagamento';
+import { regrasOperacaoNfe } from '@/lib/fiscal/nfe-regras';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FIXTURE ARTIFICIAL, SÓ PARA TESTE ESTRUTURAL.
@@ -32,6 +34,7 @@ function fixture(): OrigemVendaNfe {
       acrescimo: '0.00',
       valorFrete: '0.00',
       valorTotal: '1480.00',
+      finalidadeCompra: 'USO_PROPRIO',
     },
     cliente: {
       id: '00000000-0000-4000-8000-0000000000c1',
@@ -116,7 +119,7 @@ function fixture(): OrigemVendaNfe {
     },
   };
 }
-const REGRAS: RegrasOperacaoNfe = { consumidorFinal: 1, presencaComprador: 1 };
+const REGRAS: RegrasOperacaoNfe = { presencaComprador: 1 };
 
 const prep = (mut?: (o: OrigemVendaNfe) => void, regras: RegrasOperacaoNfe = REGRAS) => {
   const o = fixture();
@@ -448,22 +451,53 @@ describe('operação', () => {
     expect(r.bloqueios.find((b) => b.codigo === 'OPERACAO_INTERESTADUAL')?.mensagem).toMatch(/^Emissão interestadual ainda não configurada/);
   });
 
-  it('24. consumidor final indefinido bloqueia; 0 com não contribuinte também (rejeição 696)', () => {
-    expect(codigos(prep(undefined, { presencaComprador: 1 }))).toContain('CONSUMIDOR_FINAL_INDEFINIDO');
-    const naoContrib = prep((o) => { o.cliente!.contribuinte = false; o.cliente!.rgIe = null; }, { consumidorFinal: 0, presencaComprador: 1 });
-    expect(codigos(naoContrib)).toContain('CONSUMIDOR_FINAL_INCOERENTE');
+  it('24. consumidor final vem da finalidade da compra: uso próprio = 1, revenda = 0', () => {
+    const usoProprio = prep();
+    expect(usoProprio.payload?.consumidorFinal).toBe(1);
+    expect(usoProprio.snapshot.operacao).toMatchObject({ finalidadeCompra: 'USO_PROPRIO', consumidorFinal: 1 });
+
+    const revenda = prep((o) => { o.venda.finalidadeCompra = 'REVENDA'; });
+    expect(revenda.bloqueios).toEqual([]);
+    expect(revenda.payload?.consumidorFinal).toBe(0);
+    expect(revenda.snapshot.operacao).toMatchObject({ finalidadeCompra: 'REVENDA', consumidorFinal: 0 });
+    // A finalidade muda o payload, então muda o hash (prévia vista deixa de valer).
+    expect(revenda.payloadHash).not.toBe(usoProprio.payloadHash);
+  });
+
+  it('24b. venda sem finalidade da compra bloqueia (sem default escondido)', () => {
+    const r = prep((o) => { o.venda.finalidadeCompra = null; });
+    const b = r.bloqueios.find((x) => x.codigo === 'CONSUMIDOR_FINAL_INDEFINIDO');
+    expect(b?.campo).toBe('venda.finalidadeCompra');
+    expect(b?.mensagem).toMatch(/Finalidade da compra não informada/);
+    expect(r.payload).toBeNull();
+    expect(r.payloadHash).toBeNull();
+    expect(consumidorFinalDaFinalidade('OUTRA')).toBeNull();
+  });
+
+  it('24c. revenda para não contribuinte bloqueia (rejeição 696); uso próprio para não contribuinte passa', () => {
+    const naoContrib = (o: OrigemVendaNfe) => { o.cliente!.contribuinte = false; o.cliente!.rgIe = null; };
+    expect(codigos(prep((o) => { naoContrib(o); o.venda.finalidadeCompra = 'REVENDA'; }))).toContain('CONSUMIDOR_FINAL_INCOERENTE');
+    expect(codigos(prep(naoContrib))).not.toContain('CONSUMIDOR_FINAL_INCOERENTE');
   });
 
   it('25. presença do comprador indefinida bloqueia; não presencial exige intermediador', () => {
-    expect(codigos(prep(undefined, { consumidorFinal: 1 }))).toContain('PRESENCA_INDEFINIDA');
-    expect(codigos(prep(undefined, { consumidorFinal: 1, presencaComprador: 2 }))).toContain('INTERMEDIADOR_INDEFINIDO');
-    const ok = prep(undefined, { consumidorFinal: 1, presencaComprador: 2, indicadorIntermediador: 0 });
+    expect(codigos(prep(undefined, {}))).toContain('PRESENCA_INDEFINIDA');
+    expect(codigos(prep(undefined, { presencaComprador: 2 }))).toContain('INTERMEDIADOR_INDEFINIDO');
+    const ok = prep(undefined, { presencaComprador: 2, indicadorIntermediador: 0 });
     expect(ok.bloqueios).toEqual([]);
     expect(ok.payload?.indicadorIntermediador).toBe(0);
   });
 
-  it('sem nenhuma regra definida (situação real de hoje) bloqueia as duas decisões', () => {
-    const r = prep(undefined, {});
+  it('25b. regras de produção (contador, 05/10/2026): presencial, sem intermediador', () => {
+    expect(regrasOperacaoNfe()).toEqual({ presencaComprador: 1 });
+    const r = prep(undefined, regrasOperacaoNfe());
+    expect(r.bloqueios).toEqual([]);
+    expect(r.payload?.presencaComprador).toBe(1);
+    expect(r.payload).not.toHaveProperty('indicadorIntermediador');
+  });
+
+  it('sem finalidade e sem regras bloqueia as duas decisões', () => {
+    const r = prep((o) => { o.venda.finalidadeCompra = null; }, {});
     expect(codigos(r)).toEqual(expect.arrayContaining(['CONSUMIDOR_FINAL_INDEFINIDO', 'PRESENCA_INDEFINIDA']));
     expect(r.payload).toBeNull();
     expect(r.payloadHash).toBeNull();
