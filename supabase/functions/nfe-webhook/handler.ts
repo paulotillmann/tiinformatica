@@ -135,7 +135,7 @@ export function criaHandlerWebhook(deps: DepsWebhook) {
         // 1. Registro da entrega (dedup por delivery_id).
         const [novo] = await tx<{ id: string }[]>`
           insert into nfe_eventos (invoice_id, evento, delivery_id, payload, assinatura_verificada)
-          values (${invoiceId}, ${evento}, ${deliveryId}, ${JSON.stringify(entrega)}::jsonb, true)
+          values (${invoiceId}, ${evento}, ${deliveryId}, ${tx.json(entrega)}, true)
           on conflict (delivery_id) do nothing
           returning id`;
         let eventoId = novo?.id;

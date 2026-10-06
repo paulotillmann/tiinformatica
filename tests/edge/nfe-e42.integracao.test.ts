@@ -280,6 +280,19 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
       expect(mock.chamadas).toHaveLength(1);
     });
 
+    it('6D.6: payload do evento é gravado como OBJETO jsonb (não string JSON dupla-codificada)', async () => {
+      const { invoiceId } = await emitido();
+      mock.autoriza(invoiceId);
+      const entrega = mock.entregaWebhook(invoiceId, 'nfe.issued', `dlv-jsonb-${invoiceId}`);
+      expect(await webhook(entrega)).toMatchObject({ status: 200, corpo: { resultado: 'processado' } });
+      const [ev] = await banco.sql<{ tipo: string; evento: string | null; invoice: string | null; cstat: string | null }[]>`
+        select jsonb_typeof(payload) as tipo, payload->>'event' as evento,
+               payload->'data'->>'invoiceId' as invoice, payload->'data'->>'cStat' as cstat
+          from nfe_eventos where delivery_id = ${`dlv-jsonb-${invoiceId}`}`;
+      expect(ev).toMatchObject({ tipo: 'object', evento: 'nfe.issued', invoice: invoiceId });
+      expect(ev.cstat).toMatch(/^\d+$/);
+    });
+
     it('11. issued → issued → issued (entregas diferentes): permanece issued, sem efeito duplicado', async () => {
       const { id, invoiceId } = await emitido();
       mock.autoriza(invoiceId);
