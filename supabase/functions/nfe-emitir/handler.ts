@@ -28,11 +28,13 @@ import type postgres from 'npm:postgres@3.4.9';
 import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import { jsonCanonico, sha256Hex } from '../_shared/json-canonico.ts';
 import { emitirNaNotaas, limpaTexto, type ConfigNotaas, type ResultadoEmissaoNotaas } from '../_shared/notaas.ts';
-import { leCorpo, vereditoConteudo, vereditoEstado, type DocumentoParaEnvio, type Veredito } from './regras.ts';
+import { emissaoHabilitada, leCorpo, vereditoConteudo, vereditoEstado, type DocumentoParaEnvio, type Veredito } from './regras.ts';
 
 export interface DepsEmitir {
   sql: postgres.Sql | null;
   notaas: ConfigNotaas | null;
+  /** Valor CRU de NFE_EMISSAO_HABILITADA, lido a cada pedido (ver emissaoHabilitada). */
+  flagEmissao: () => string | undefined;
   log?: (linha: string) => void;
 }
 
@@ -53,6 +55,13 @@ export function criaHandlerEmitir(deps: DepsEmitir) {
     const inicio = Date.now();
     const barrada = exigeChamadaInterna(req);
     if (barrada) return recusada(barrada.status, 'Chamada interna recusada.');
+    // Segunda trava (E6A): sem NFE_EMISSAO_HABILITADA === "true" aqui, o pedido
+    // para ANTES de ler o corpo, tocar no banco ou chamar a Notaas. Nada é
+    // gravado; o Next trata a recusa como certeza de não envio.
+    if (!emissaoHabilitada(deps.flagEmissao())) {
+      log('[nfe-emitir] recusado=INTEGRACAO_DESATIVADA');
+      return recusada(503, 'Emissão de NF-e desativada na função fiscal (INTEGRACAO_DESATIVADA).');
+    }
     const sql = deps.sql;
     if (!sql) return recusada(503, 'Banco não configurado na função.');
 

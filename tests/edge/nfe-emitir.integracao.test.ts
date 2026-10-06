@@ -115,8 +115,11 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
     ({ processo: edge, url: edgeUrl } = await subirEdge());
   }, 120_000);
 
-  /** Sobe uma instância da Edge real no Deno. Os logs de todas vão para logsEdge. */
-  async function subirEdge(): Promise<{ processo: ChildProcess; url: string }> {
+  /**
+   * Sobe uma instância da Edge real no Deno. Os logs de todas vão para logsEdge.
+   * `flag` = NFE_EMISSAO_HABILITADA da Edge (E6A); null = variável ausente.
+   */
+  async function subirEdge(flag: string | null = 'true'): Promise<{ processo: ChildProcess; url: string }> {
     const porta = await portaLivre();
     const url = `http://127.0.0.1:${porta}`;
     const processo = spawn(DENO, [
@@ -132,6 +135,7 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
         NOTAAS_TIMEOUT_EMISSAO_MS: '1500',
         SUPABASE_DB_URL: banco.url,
         NO_COLOR: '1',
+        ...(flag === null ? {} : { NFE_EMISSAO_HABILITADA: flag }),
       }),
     });
     let saida = '';
@@ -190,6 +194,81 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       const r = await emitirNfeHomologacaoServico(ctx(gatewayEdge('errado')), vendaId, prep.success ? prep.data.payloadHash! : '');
       expect(r).toMatchObject({ success: true, data: { documento: { status: 'error', invoiceId: null } } });
       expect(mock.chamadas).toHaveLength(0);
+    });
+  });
+
+  // ── E6A: segunda trava na própria Edge ─────────────────────────────────────
+  describe('E6A — segunda trava: NFE_EMISSAO_HABILITADA da Edge', () => {
+    const eventosFiscais = async () => (await banco.sql<{ n: number }[]>`select count(*)::int n from nfe_eventos`)[0].n;
+    const chamaEm = async (url: string, corpo: unknown, headers: Record<string, string> = { 'x-fiscal-secret': SEGREDO }) => {
+      const resp = await fetch(`${url}/nfe-emitir`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(corpo) });
+      return { status: resp.status, corpo: (await resp.json()) as Record<string, unknown> };
+    };
+
+    const desabilitadas: Array<[string, string | null]> = [['ausente', null], ['"false"', 'false'], ['"sim" (inválido)', 'sim'], ['vazio', '']];
+    for (const [nome, flag] of desabilitadas) {
+      it(`flag ${nome} → 503 INTEGRACAO_DESATIVADA, Notaas com 0 chamadas, nada gravado`, async () => {
+        const bloqueada = await subirEdge(flag);
+        try {
+          const { doc } = await documentoReivindicado();
+          const auditAntes = (await auditoriaDe(doc.id)).length;
+          const eventosAntes = await eventosFiscais();
+
+          const r = await chamaEm(bloqueada.url, { documentoId: doc.id });
+          expect(r.status).toBe(503);
+          expect(r.corpo).toMatchObject({ tipo: 'recusada', httpStatus: 503 });
+          expect(String(r.corpo.mensagem)).toContain('INTEGRACAO_DESATIVADA');
+
+          expect(mock.chamadas).toHaveLength(0); // a prova: o cliente Notaas não foi chamado
+          expect(await linha(doc.id)).toMatchObject({ status: 'submitting', invoiceId: null, envioProcessandoEm: null, envioIncerto: false });
+          expect(await auditoriaDe(doc.id)).toHaveLength(auditAntes);
+          expect(await eventosFiscais()).toBe(eventosAntes);
+        } finally {
+          bloqueada.processo.kill();
+        }
+      });
+    }
+
+    it('flag ausente: a autenticação continua vindo antes (sem segredo → 401, não 503)', async () => {
+      const bloqueada = await subirEdge(null);
+      try {
+        const { doc } = await documentoReivindicado();
+        expect(await chamaEm(bloqueada.url, { documentoId: doc.id }, {})).toMatchObject({ status: 401, corpo: { tipo: 'recusada' } });
+        expect(await chamaEm(bloqueada.url, { documentoId: doc.id }, { 'x-fiscal-secret': 'errado' })).toMatchObject({ status: 401 });
+        expect(mock.chamadas).toHaveLength(0);
+      } finally {
+        bloqueada.processo.kill();
+      }
+    });
+
+    it('app liberado + Edge sem flag (duas chaves): pelo Next vira error comprovado, 0 chamadas à Notaas', async () => {
+      const bloqueada = await subirEdge(null);
+      try {
+        const gw = criarGatewayEdge({ urlFuncoes: bloqueada.url, segredo: SEGREDO, timeoutMs: 15_000 });
+        const { vendaId } = await criarVenda(banco.db);
+        const prep = await prepararNfeServico(ctx(gw), vendaId);
+        if (!prep.success || !prep.data.payloadHash) throw new Error('preparação falhou');
+        const eventosAntes = await eventosFiscais();
+        const r = await emitirNfeHomologacaoServico(ctx(gw), vendaId, prep.data.payloadHash);
+        expect(r).toMatchObject({ success: true, data: { documento: { status: 'error', invoiceId: null, envioIncerto: false } } });
+        if (r.success) expect((await linha(r.data.documento.id)).motivo).toContain('INTEGRACAO_DESATIVADA');
+        expect(mock.chamadas).toHaveLength(0);
+        expect(await eventosFiscais()).toBe(eventosAntes);
+      } finally {
+        bloqueada.processo.kill();
+      }
+    });
+
+    it('flag "true" só deixa seguir para as demais validações (mock local, nunca a Notaas real)', async () => {
+      // As outras guardas continuam valendo com a trava aberta...
+      expect(await chamaEdge({ documentoId: '00000000-0000-4000-8000-00000000abce' })).toMatchObject({ status: 404, corpo: { tipo: 'ignorada', motivo: 'nao_encontrado' } });
+      expect(await chamaEdge({ documentoId: 'abc' })).toMatchObject({ status: 400 });
+      expect(mock.chamadas).toHaveLength(0);
+      // ...e só um documento reivindicado e válido chega ao mock, uma vez.
+      const { doc } = await documentoReivindicado();
+      expect(await chamaEdge({ documentoId: doc.id })).toMatchObject({ status: 200, corpo: { tipo: 'aceita' } });
+      expect(mock.chamadas).toHaveLength(1);
+      expect(new URL(mock.baseUrl).hostname).toBe('127.0.0.1');
     });
   });
 

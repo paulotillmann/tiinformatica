@@ -47,6 +47,11 @@ export async function subirEdgeLocal(env: {
   segredoWebhook?: string;
   timeoutEmissaoMs?: number;
   timeoutStatusMs?: number;
+  /**
+   * NFE_EMISSAO_HABILITADA da Edge (segunda trava, E6A). Padrão "true" só
+   * aqui, no teste local contra o mock; null = variável ausente.
+   */
+  emissaoHabilitada?: string | null;
 }): Promise<EdgeLocal> {
   // Nada de apontar a Edge para fora da máquina, nem por engano.
   exigeHostLocal(env.notaasBaseUrl);
@@ -66,6 +71,7 @@ export async function subirEdgeLocal(env: {
       NOTAAS_TIMEOUT_EMISSAO_MS: String(env.timeoutEmissaoMs ?? 1500),
       NOTAAS_TIMEOUT_STATUS_MS: String(env.timeoutStatusMs ?? 1500),
       ...(env.segredoWebhook ? { NOTAAS_WEBHOOK_SECRET: env.segredoWebhook } : {}),
+      ...(env.emissaoHabilitada === null ? {} : { NFE_EMISSAO_HABILITADA: env.emissaoHabilitada ?? 'true' }),
       SUPABASE_DB_URL: env.bancoUrl,
       NO_COLOR: '1',
     }),

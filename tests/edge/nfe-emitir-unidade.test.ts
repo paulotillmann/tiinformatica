@@ -6,7 +6,9 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
-import { vereditoConteudo, vereditoEstado, leCorpo, type DocumentoParaEnvio } from '@/supabase/functions/nfe-emitir/regras';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { vereditoConteudo, vereditoEstado, leCorpo, emissaoHabilitada, type DocumentoParaEnvio } from '@/supabase/functions/nfe-emitir/regras';
 import { emitirNaNotaas, interpretaEmissao, leRetryAfter, limpaTexto } from '@/supabase/functions/_shared/notaas';
 import { jsonCanonico as jsonCanonicoEdge, sha256Hex } from '@/supabase/functions/_shared/json-canonico';
 import { jsonCanonico, hashPayload, type PayloadNotaasNfe } from '@/lib/fiscal/nfe-payload';
@@ -54,6 +56,34 @@ describe('Edge: corpo aceito', () => {
     expect(leCorpo({})).toBeNull();
     expect(leCorpo([])).toBeNull();
     expect(leCorpo(null)).toBeNull();
+  });
+});
+
+describe('E6A: segunda trava da emissão na Edge (NFE_EMISSAO_HABILITADA)', () => {
+  it('fail closed: só exatamente "true" libera', () => {
+    expect(emissaoHabilitada('true')).toBe(true);
+    for (const v of [undefined, null, '', 'false', 'sim', '1', 'TRUE', 'True', ' true', 'true ', 'yes', 'on']) {
+      expect(emissaoHabilitada(v), `valor ${JSON.stringify(v)}`).toBe(false);
+    }
+  });
+
+  it('a trava vem logo depois da autenticação e antes do corpo, do banco e da Notaas', () => {
+    const fonte = readFileSync(resolve(__dirname, '../../supabase/functions/nfe-emitir/handler.ts'), 'utf8');
+    const corpoHandler = fonte.slice(fonte.indexOf('return async function handler'));
+    const pos = (trecho: string) => {
+      const i = corpoHandler.indexOf(trecho);
+      expect(i, trecho).toBeGreaterThan(-1);
+      return i;
+    };
+    const autentica = pos('exigeChamadaInterna(req)');
+    const trava = pos('emissaoHabilitada(deps.flagEmissao())');
+    expect(autentica).toBeLessThan(trava);
+    for (const depois of ['deps.sql', 'req.json()', 'from nfe_documentos', 'update nfe_documentos', 'emitirNaNotaas(']) {
+      expect(trava, depois).toBeLessThan(pos(depois));
+    }
+    // A fiação de produção lê o Secret sem valor padrão.
+    const ambiente = readFileSync(resolve(__dirname, '../../supabase/functions/nfe-emitir/ambiente.ts'), 'utf8');
+    expect(ambiente).toMatch(/flagEmissao: \(\) => Deno\.env\.get\('NFE_EMISSAO_HABILITADA'\),/);
   });
 });
 

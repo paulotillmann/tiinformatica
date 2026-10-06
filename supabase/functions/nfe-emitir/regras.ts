@@ -80,6 +80,16 @@ export function vereditoConteudo(
   return { acao: 'enviar' };
 }
 
+/**
+ * Segunda trava da emissão (E6A), independente da flag do Next: a Edge só
+ * fala com a Notaas com NFE_EMISSAO_HABILITADA exatamente "true" no ambiente
+ * das Edge Functions. Ausente, vazio ou qualquer outro valor ("false", "sim",
+ * "1", "TRUE", " true") = desabilitada. Sem fallback.
+ */
+export function emissaoHabilitada(valor: string | null | undefined): boolean {
+  return valor === 'true';
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Corpo aceito: exatamente { documentoId: UUID }. Qualquer outro campo é recusado. */
