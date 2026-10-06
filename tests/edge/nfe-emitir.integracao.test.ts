@@ -729,7 +729,76 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
   });
 
   // ── Efeitos, auditoria e logs ──────────────────────────────────────────────
+  // ── 6D.7: o Drizzle reparseia jsonb-string na leitura e esconde a dupla
+  // codificação; por isso a conferência é no SQL (jsonb_typeof e caminhos).
+  describe('6D.7 — persistência estruturada como objeto jsonb', () => {
+    const tiposDoc = async (id: string) => (await banco.sql<{ rt: string | null; et: string | null }[]>`
+      select jsonb_typeof(retorno_api) rt, jsonb_typeof(erro_detalhes) et from nfe_documentos where id = ${id}`)[0];
+    const auditoriaSql = (id: string) => banco.sql<{ tn: string | null; ta: string | null; evento: string | null; antes: string | null }[]>`
+      select jsonb_typeof(dados_novos) tn, jsonb_typeof(dados_antigos) ta, dados_novos->>'evento' evento, dados_antigos->>'status' antes
+        from audit_logs where registro_id = ${id} and user_agent = 'supabase-edge/nfe-emitir'`;
+
+    it('202: retorno_api é objeto consultável por caminho; erro_detalhes fica NULL; auditoria da Edge é objeto', async () => {
+      const { doc } = await documentoReivindicado();
+      expect((await chamaEdge({ documentoId: doc.id })).corpo).toMatchObject({ tipo: 'aceita' });
+      expect(await tiposDoc(doc.id)).toEqual({ rt: 'object', et: null });
+      const [r] = await banco.sql<{ tipo: string; tpamb: string; tptipo: string; alerta: boolean; enull: boolean }[]>`
+        select retorno_api->>'tipo' tipo, retorno_api->>'tpAmb' tpamb, jsonb_typeof(retorno_api->'tpAmb') tptipo,
+               (retorno_api->>'alertaAmbiente')::boolean alerta, erro_detalhes is null enull
+          from nfe_documentos where id = ${doc.id}`;
+      expect(r).toEqual({ tipo: 'aceita', tpamb: '2', tptipo: 'number', alerta: false, enull: true });
+      expect(await auditoriaSql(doc.id)).toEqual([{ tn: 'object', ta: 'object', evento: 'NFE_ENVIO_ACEITO', antes: 'submitting' }]);
+    });
+
+    it('400: erro_detalhes é objeto, campos é array, textos seguem string; retorno_api fica NULL', async () => {
+      mock.reinicia('400');
+      const { doc } = await documentoReivindicado();
+      expect((await chamaEdge({ documentoId: doc.id })).corpo).toMatchObject({ tipo: 'rejeitada' });
+      expect(await tiposDoc(doc.id)).toEqual({ rt: null, et: 'object' });
+      const [r] = await banco.sql<{ codigo: string; codtipo: string; campos: string; campo0: string }[]>`
+        select erro_detalhes->>'codigo' codigo, jsonb_typeof(erro_detalhes->'codigo') codtipo,
+               jsonb_typeof(erro_detalhes->'campos') campos, erro_detalhes->'campos'->>0 campo0
+          from nfe_documentos where id = ${doc.id}`;
+      expect(r).toEqual({ codigo: 'PAYLOAD_INVALID', codtipo: 'string', campos: 'array', campo0: 'items[0].ncm' });
+      expect(await auditoriaSql(doc.id)).toEqual([{ tn: 'object', ta: 'object', evento: 'NFE_ERRO', antes: 'submitting' }]);
+    });
+
+    it('202 depois que o documento mudou: auditoria NFE_CONCILIACAO_NECESSARIA é objeto', async () => {
+      const { doc } = await documentoReivindicado();
+      mock.atrasoMs = 800;
+      const chegou = new Promise<void>((r) => { mock.aoReceber = () => r(); });
+      const pedido = chamaEdge({ documentoId: doc.id });
+      await chegou;
+      // enquanto a Notaas "responde", o marcador de processamento deixa de ser o deste pedido
+      // (banco descartável; triggers suspensas só para simular a corrida)
+      await banco.sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`update nfe_documentos set envio_processando_em = envio_processando_em + interval '1 second' where id = ${doc.id}`;
+      });
+      await pedido;
+      expect((await linha(doc.id)).invoiceId).toBeNull();
+      expect(await auditoriaSql(doc.id)).toEqual([{ tn: 'object', ta: null, evento: 'NFE_CONCILIACAO_NECESSARIA', antes: null }]);
+      const [m] = await banco.sql<{ motivo: string; tentativa: string }[]>`
+        select dados_novos->>'motivo' motivo, jsonb_typeof(dados_novos->'tentativa') tentativa
+          from audit_logs where registro_id = ${doc.id} and user_agent = 'supabase-edge/nfe-emitir'`;
+      expect(m).toEqual({ motivo: 'invoice_sem_documento_aguardando', tentativa: 'number' });
+      expect(mock.chamadas).toHaveLength(1);
+    });
+  });
+
   describe('efeitos, auditoria e logs', () => {
+    it('6D.7: nada que a Edge gravou nesta suíte ficou como string JSON dentro de jsonb', async () => {
+      const [n] = await banco.sql<{ audit: number; audit_str: number; doc_str: number; doc_obj: number }[]>`
+        select (select count(*)::int from audit_logs where user_agent = 'supabase-edge/nfe-emitir') audit,
+               (select count(*)::int from audit_logs where user_agent = 'supabase-edge/nfe-emitir'
+                  and (jsonb_typeof(dados_novos) is distinct from 'object' or coalesce(jsonb_typeof(dados_antigos), 'object') <> 'object')) audit_str,
+               (select count(*)::int from nfe_documentos where jsonb_typeof(retorno_api) = 'string' or jsonb_typeof(erro_detalhes) = 'string') doc_str,
+               (select count(*)::int from nfe_documentos where jsonb_typeof(retorno_api) = 'object' or jsonb_typeof(erro_detalhes) = 'object') doc_obj`;
+      expect(n.audit).toBeGreaterThan(20);
+      expect(n.doc_obj).toBeGreaterThan(10);
+      expect(n).toMatchObject({ audit_str: 0, doc_str: 0 });
+    });
+
     it('39–41. nenhuma venda mudou, estoque intacto, nenhuma conta a receber', async () => {
       const vs = await banco.db.select({ status: vendas.status, fat: vendas.dataFaturamento }).from(vendas);
       expect(vs.length).toBeGreaterThan(10);

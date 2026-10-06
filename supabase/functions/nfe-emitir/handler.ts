@@ -170,8 +170,8 @@ async function registra(sql: postgres.Sql, doc: { id: string; tentativa: number;
             envio_incerto = coalesce(${s.envio_incerto ?? null}::boolean, envio_incerto),
             motivo = coalesce(${s.motivo ?? null}, motivo),
             invoice_id = coalesce(${s.invoice_id ?? null}, invoice_id),
-            retorno_api = coalesce(${s.retorno_api ? JSON.stringify(s.retorno_api) : null}::jsonb, retorno_api),
-            erro_detalhes = coalesce(${m.detalhes ? JSON.stringify(m.detalhes) : null}::jsonb, erro_detalhes),
+            retorno_api = coalesce(${s.retorno_api ? tx.json(s.retorno_api as postgres.JSONValue) : null}::jsonb, retorno_api),
+            erro_detalhes = coalesce(${m.detalhes ? tx.json(m.detalhes as postgres.JSONValue) : null}::jsonb, erro_detalhes),
             envio_processando_em = null,
             updated_at = now()
            where id = ${doc.id} and status = 'submitting' and invoice_id is null
@@ -182,15 +182,15 @@ async function registra(sql: postgres.Sql, doc: { id: string; tentativa: number;
         const depois = linhas[0];
         await tx`
           insert into audit_logs (tabela, registro_id, acao, dados_antigos, dados_novos, user_id, user_name, user_agent)
-          values ('nfe_documentos', ${doc.id}, 'UPDATE', ${JSON.stringify({ status: 'submitting' })}::jsonb,
-                  ${JSON.stringify({
+          values ('nfe_documentos', ${doc.id}, 'UPDATE', ${tx.json({ status: 'submitting' })},
+                  ${tx.json({
                     evento: m.evento,
                     status: depois.status,
                     invoice_id: depois.invoice_id,
                     envio_incerto: depois.envio_incerto,
                     tentativa: doc.tentativa,
                     ...m.auditoriaExtra,
-                  })}::jsonb,
+                  } as postgres.JSONValue)},
                   ${doc.solicitado_por}, ${USUARIO_AUDITORIA.user_name}, ${USUARIO_AUDITORIA.user_agent})`;
         return true;
       });
@@ -231,7 +231,7 @@ async function persisteResultado(
           await sql`
             insert into audit_logs (tabela, registro_id, acao, dados_novos, user_id, user_name, user_agent)
             values ('nfe_documentos', ${doc.id}, 'UPDATE',
-                    ${JSON.stringify({ evento: 'NFE_CONCILIACAO_NECESSARIA', motivo: 'invoice_sem_documento_aguardando', invoice_id: limpaTexto(r.invoiceId, segredos, 200), tentativa: doc.tentativa })}::jsonb,
+                    ${sql.json({ evento: 'NFE_CONCILIACAO_NECESSARIA', motivo: 'invoice_sem_documento_aguardando', invoice_id: limpaTexto(r.invoiceId, segredos, 200), tentativa: doc.tentativa })},
                     ${doc.solicitado_por}, ${USUARIO_AUDITORIA.user_name}, ${USUARIO_AUDITORIA.user_agent})`;
         }
       } catch (err) {

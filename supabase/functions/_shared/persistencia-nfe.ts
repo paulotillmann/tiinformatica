@@ -115,7 +115,7 @@ export async function aplicaInforme(
         valor_total = coalesce(${m.valorTotal ?? null}::numeric, valor_total),
         valor_produtos = coalesce(${m.valorProdutos ?? null}::numeric, valor_produtos),
         valor_tributos = coalesce(${m.valorTributos ?? null}::numeric, valor_tributos),
-        erro_detalhes = coalesce(${m.erroDetalhes ? JSON.stringify(m.erroDetalhes) : null}::jsonb, erro_detalhes),
+        erro_detalhes = coalesce(${m.erroDetalhes ? tx.json(m.erroDetalhes as postgres.JSONValue) : null}::jsonb, erro_detalhes),
         envio_incerto = case when ${m.envioIncerto === false}::boolean then false else envio_incerto end,
         envio_processando_em = case when ${m.liberaProcessamento === true}::boolean then null else envio_processando_em end,
         status_consultado_em = case when ${!!op.marcaConsulta}::boolean then now() else status_consultado_em end,
@@ -128,8 +128,8 @@ export async function aplicaInforme(
     await tx`
       insert into audit_logs (tabela, registro_id, acao, dados_antigos, dados_novos, user_id, user_name, user_agent)
       values ('nfe_documentos', ${doc.id}, 'UPDATE',
-              ${JSON.stringify({ status: doc.status, invoice_id: doc.invoiceId })}::jsonb,
-              ${JSON.stringify({
+              ${tx.json({ status: doc.status, invoice_id: doc.invoiceId })},
+              ${tx.json({
                 evento,
                 origem: inf.origem,
                 status: plano.statusFinal,
@@ -139,7 +139,7 @@ export async function aplicaInforme(
                 ...(plano.alertaAmbiente ? { alerta_ambiente: true, tp_amb: inf.tpAmb } : {}),
                 ...(plano.divergencias.length ? { divergencias: plano.divergencias } : {}),
                 ...op.auditoriaExtra,
-              })}::jsonb,
+              } as postgres.JSONValue)},
               ${ator.user_id}, ${ator.user_name}, ${ator.user_agent})`;
   }
 
@@ -155,8 +155,8 @@ export async function aplicaInforme(
       configuracaoValidada = true;
       await tx`
         insert into audit_logs (tabela, registro_id, acao, dados_antigos, dados_novos, user_id, user_name, user_agent)
-        values ('fiscal_configuracoes', ${cfg.id}, 'UPDATE', ${JSON.stringify({ configuracao_validada: false })}::jsonb,
-                ${JSON.stringify({ evento: 'NFE_CONFIGURACAO_VALIDADA', configuracao_validada: true, nfe_documento_id: doc.id, origem: inf.origem })}::jsonb,
+        values ('fiscal_configuracoes', ${cfg.id}, 'UPDATE', ${tx.json({ configuracao_validada: false })},
+                ${tx.json({ evento: 'NFE_CONFIGURACAO_VALIDADA', configuracao_validada: true, nfe_documento_id: doc.id, origem: inf.origem })},
                 ${ator.user_id}, ${ator.user_name}, ${ator.user_agent})`;
     }
   }

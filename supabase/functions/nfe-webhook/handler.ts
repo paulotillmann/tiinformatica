@@ -162,7 +162,7 @@ export function criaHandlerWebhook(deps: DepsWebhook) {
             await tx`
               insert into audit_logs (tabela, registro_id, acao, dados_novos, user_id, user_name, user_agent)
               values ('nfe_documentos', ${doc.id}, 'UPDATE',
-                      ${JSON.stringify({ evento: 'NFE_WEBHOOK_REJEITADO', motivo: r.motivo, delivery_id: deliveryId, evento_notaas: evento })}::jsonb,
+                      ${tx.json({ evento: 'NFE_WEBHOOK_REJEITADO', motivo: r.motivo, delivery_id: deliveryId, evento_notaas: evento })},
                       ${ATOR.user_id}, ${ATOR.user_name}, ${ATOR.user_agent})`;
           } else if (r.tipo === 'aplicado') {
             aplicado = r.decisao;

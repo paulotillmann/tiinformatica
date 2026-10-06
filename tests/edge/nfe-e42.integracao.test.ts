@@ -186,6 +186,16 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
       await consultarStatusNfeServico(ctx(gatewayEdge()), outro.id);
       expect(await banco.db.select().from(auditLogs).where(eq(auditLogs.tabela, 'fiscal_configuracoes'))).toHaveLength(1);
     });
+
+    it('6D.7: auditoria da validação é objeto jsonb consultável por caminho (booleano segue booleano)', async () => {
+      const [a] = await banco.sql<{ tn: string; ta: string; evento: string; doc: string; antes: string; depois: string }[]>`
+        select jsonb_typeof(dados_novos) tn, jsonb_typeof(dados_antigos) ta, dados_novos->>'evento' evento,
+               dados_novos->>'nfe_documento_id' doc, jsonb_typeof(dados_antigos->'configuracao_validada') antes,
+               jsonb_typeof(dados_novos->'configuracao_validada') depois
+          from audit_logs where tabela = 'fiscal_configuracoes'`;
+      expect(a).toMatchObject({ tn: 'object', ta: 'object', evento: 'NFE_CONFIGURACAO_VALIDADA', antes: 'boolean', depois: 'boolean' });
+      expect(a.doc).toMatch(/^[0-9a-f-]{36}$/);
+    });
   });
 
   // ── 5/6/18. nfe-status ─────────────────────────────────────────────────────
@@ -683,6 +693,34 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
 
   // ── 18/31/35. Efeitos, auditoria e logs ────────────────────────────────────
   describe('efeitos, auditoria e logs', () => {
+    // 6D.7: o Drizzle reparseia jsonb-string na leitura; a prova é no SQL.
+    it('6D.7: nada que as Edges gravaram ficou como string JSON dentro de jsonb', async () => {
+      const porEdge = await banco.sql<{ ua: string; n: number; ruins: number }[]>`
+        select user_agent ua, count(*)::int n,
+               count(*) filter (where jsonb_typeof(dados_novos) is distinct from 'object'
+                                   or coalesce(jsonb_typeof(dados_antigos), 'object') <> 'object')::int ruins
+          from audit_logs where user_agent like 'supabase-edge/%' group by 1 order by 1`;
+      expect(porEdge.map((l) => l.ua)).toEqual(expect.arrayContaining(['supabase-edge/nfe-emitir', 'supabase-edge/nfe-status', 'supabase-edge/nfe-webhook']));
+      expect(porEdge.every((l) => l.ruins === 0)).toBe(true);
+
+      // caminhos cobertos: aplicaInforme (status/webhook), validação, webhook rejeitado
+      const eventos = (await banco.sql<{ e: string }[]>`
+        select distinct dados_novos->>'evento' e from audit_logs where user_agent like 'supabase-edge/%'`).map((l) => l.e);
+      expect(eventos).toEqual(expect.arrayContaining(['NFE_STATUS_ATUALIZADO', 'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA']));
+      const [rej] = await banco.sql<{ motivo: string }[]>`
+        select dados_novos->>'motivo' motivo from audit_logs where dados_novos->>'evento' = 'NFE_WEBHOOK_REJEITADO' limit 1`;
+      expect(rej.motivo).toBe('chave_de_outro_documento');
+
+      const [d] = await banco.sql<{ str: number; erro_obj: number; ret_obj: number; ev_str: number }[]>`
+        select (select count(*)::int from nfe_documentos where jsonb_typeof(retorno_api) = 'string' or jsonb_typeof(erro_detalhes) = 'string') str,
+               (select count(*)::int from nfe_documentos where jsonb_typeof(erro_detalhes) = 'object' and erro_detalhes->>'origem' in ('status', 'webhook')) erro_obj,
+               (select count(*)::int from nfe_documentos where jsonb_typeof(retorno_api) = 'object') ret_obj,
+               (select count(*)::int from nfe_eventos where jsonb_typeof(payload) <> 'object') ev_str`;
+      expect(d.erro_obj).toBeGreaterThan(0); // erro_detalhes gravado pelo aplicaInforme
+      expect(d.ret_obj).toBeGreaterThan(0);
+      expect(d).toMatchObject({ str: 0, ev_str: 0 });
+    });
+
     it('31. nenhuma venda mudou, estoque intacto, nenhuma conta a receber', async () => {
       const vs = await banco.db.select({ status: vendas.status, fat: vendas.dataFaturamento }).from(vendas);
       expect(vs.length).toBeGreaterThan(10);
