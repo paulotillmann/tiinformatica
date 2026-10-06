@@ -208,6 +208,8 @@ export const gatewayDesativado: GatewayNfe = {
 export function obterGatewayNfe(env: Record<string, string | undefined> = process.env): GatewayNfe {
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const segredo = env.FISCAL_EDGE_SECRET;
+  // DIAGNÓSTICO TEMPORÁRIO (E6D.3) — remover depois. Só booleanos, nunca valores.
+  console.info(`[nfe-gateway-diag] A=${env.NFE_EMISSAO_HABILITADA === 'true'} B=${Boolean(url)} C=${Boolean(segredo)} modo=${env.NFE_EMISSAO_HABILITADA === 'true' && url && segredo ? 'ativo' : 'desativado'}`);
   if (env.NFE_EMISSAO_HABILITADA === 'true' && url && segredo) {
     return criarGatewayEdge({ urlFuncoes: `${url.replace(/\/+$/, '')}/functions/v1`, segredo });
   }
