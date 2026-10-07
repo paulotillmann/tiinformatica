@@ -208,9 +208,14 @@ export function VendaMobileCard({ venda, onSelect, onPrint }: VendaMobileCardPro
         <button
           type="button"
           onClick={() => onSelect(venda)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-[#00e5ff] group-hover:text-sky-800 dark:group-hover:text-white transition-colors cursor-pointer"
+          className={cn(
+            "inline-flex items-center gap-1 text-xs font-semibold transition-colors cursor-pointer",
+            venda.status === 'RASCUNHO'
+              ? "text-amber-600 dark:text-amber-400 group-hover:text-amber-700 dark:group-hover:text-amber-300"
+              : "text-sky-600 dark:text-[#00e5ff] group-hover:text-sky-800 dark:group-hover:text-white"
+          )}
         >
-          <span>Ver detalhes</span>
+          <span>{venda.status === 'RASCUNHO' ? 'Editar / Detalhes' : 'Ver detalhes'}</span>
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>

@@ -108,18 +108,15 @@ function MobileLoginContent() {
       <main className="relative z-10 flex-1 flex flex-col justify-center px-5 py-4 max-w-md w-full mx-auto">
         {/* Brand / Logo Section */}
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="relative mb-3.5 group">
-            <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-[#00e5ff] to-[#0284c7] opacity-20 dark:opacity-30 blur-md group-hover:opacity-40 transition duration-500" />
-            <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl bg-white dark:bg-[#0a0f1d] border border-slate-200 dark:border-sky-500/30 shadow-lg p-2.5">
-              <Image
-                src="/img/logo_tiinformatica.png"
-                alt="Logo TIinformatica"
-                width={64}
-                height={64}
-                priority
-                className="h-full w-full object-contain drop-shadow-[0_0_15px_rgba(0,229,255,0.4)]"
-              />
-            </div>
+          <div className="mb-3.5 flex items-center justify-center">
+            <Image
+              src="/img/logo_tiinformatica.png"
+              alt="Logo TIinformatica"
+              width={80}
+              height={80}
+              priority
+              className="h-20 w-auto object-contain drop-shadow-[0_0_15px_rgba(0,229,255,0.3)]"
+            />
           </div>
 
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1">
