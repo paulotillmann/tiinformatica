@@ -14,11 +14,13 @@ import {
   Plus,
   Database,
   Cpu,
+  Clock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import type { Produto } from '@/db/schema/produtos';
 import type { CategoriaProduto } from '@/db/schema/produtos';
 import { formatCurrencyBRL } from '@/lib/utils/masks-and-validators';
+import { formatarPrazoLicenca } from '@/lib/utils/licenca';
 import PremiumRibbon from '@/components/shadcn-space/pagination/pagination-02';
 
 export interface ProductTableProps {
@@ -52,8 +54,8 @@ export function ProductTable({
 
   // Mapa de categorias para lookup rápido
   const categoryMap = React.useMemo(() => {
-    const map = new Map<string, string>();
-    categories.forEach((c) => map.set(c.id, c.nome));
+    const map = new Map<string, CategoriaProduto>();
+    categories.forEach((c) => map.set(c.id, c));
     return map;
   }, [categories]);
 
@@ -65,7 +67,8 @@ export function ProductTable({
   const filteredProducts = React.useMemo(() => {
     const searchLower = searchTerm.toLowerCase().trim();
     return products.filter((p) => {
-      const catName = p.categoriaId ? categoryMap.get(p.categoriaId) || '' : '';
+      const cat = p.categoriaId ? categoryMap.get(p.categoriaId) : null;
+      const catName = cat?.nome || '';
 
       const matchesSearch =
         !searchLower ||
@@ -112,7 +115,7 @@ export function ProductTable({
       p.codigo,
       p.codigoEan || '',
       `"${p.descricao.replace(/"/g, '""')}"`,
-      `"${(p.categoriaId ? categoryMap.get(p.categoriaId) || '' : '').replace(/"/g, '""')}"`,
+      `"${(p.categoriaId ? categoryMap.get(p.categoriaId)?.nome || '' : '').replace(/"/g, '""')}"`,
       p.unidadeMedida,
       p.precoCusto || '0.00',
       p.precoVenda || '0.00',
@@ -272,7 +275,8 @@ export function ProductTable({
             ) : paginatedProducts.length > 0 ? (
               paginatedProducts.map((product) => {
                 const stockStatus = getStockStatus(product);
-                const catName = product.categoriaId ? categoryMap.get(product.categoriaId) : null;
+                const cat = product.categoriaId ? categoryMap.get(product.categoriaId) : null;
+                const catName = cat?.nome || null;
                 const estoqueAtual = parseFloat(String(product.estoqueAtual || '0'));
 
                 return (
@@ -298,9 +302,17 @@ export function ProductTable({
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap hidden xl:table-cell">
                       {catName ? (
-                        <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">
-                          {catName}
-                        </span>
+                        <div className="flex flex-col gap-0.5 items-start">
+                          <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">
+                            {catName}
+                          </span>
+                          {cat?.prazoLicencaValor && cat?.prazoLicencaUnidade && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 dark:text-purple-300">
+                              <Clock size={10} />
+                              {formatarPrazoLicenca(cat.prazoLicencaValor, cat.prazoLicencaUnidade)}
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-fg-muted italic text-[11px]">—</span>
                       )}

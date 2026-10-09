@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   AlertCircle,
   Package,
+  Clock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import type { Produto } from '@/db/schema/produtos';
@@ -24,6 +25,7 @@ import {
   formatNumberPtBr,
   parseCurrencyInput,
 } from '@/lib/utils/masks-and-validators';
+import { formatarPrazoLicenca } from '@/lib/utils/licenca';
 
 export interface ProductFormProps {
   initialData?: Produto | null;
@@ -431,9 +433,23 @@ export function ProductForm({ initialData, categories, fornecedores, onSave, onC
                 >
                   <option value="">Selecione...</option>
                   {categories.filter(c => c.ativo).map((c) => (
-                    <option key={c.id} value={c.id}>{c.nome}</option>
+                    <option key={c.id} value={c.id}>
+                      {c.nome} {c.prazoLicencaValor && c.prazoLicencaUnidade ? `(${formatarPrazoLicenca(c.prazoLicencaValor, c.prazoLicencaUnidade)})` : ''}
+                    </option>
                   ))}
                 </select>
+                {(() => {
+                  const selCat = categories.find(c => c.id === categoriaId);
+                  if (selCat?.prazoLicencaValor && selCat?.prazoLicencaUnidade) {
+                    return (
+                      <p className="text-[11px] text-purple-700 dark:text-purple-300 font-semibold mt-1 flex items-center gap-1">
+                        <Clock size={12} />
+                        Prazo de licença: {formatarPrazoLicenca(selCat.prazoLicencaValor, selCat.prazoLicencaUnidade)}
+                      </p>
+                    );
+                  }
+                  return null;
+                })()}
               </div>
               <div>
                 <label className="block text-xs lg:text-[13px] font-semibold text-fg-primary mb-1">Unidade de Medida:</label>

@@ -15,6 +15,8 @@ export const categoriasProduto = pgTable('categorias_produto', {
   codigo: integer('codigo').generatedByDefaultAsIdentity().unique(),
   nome: text('nome').notNull(),
   descricao: text('descricao'),
+  prazoLicencaValor: integer('prazo_licenca_valor'),
+  prazoLicencaUnidade: varchar('prazo_licenca_unidade', { length: 10 }), // 'DIAS' | 'MESES'
   ativo: boolean('ativo').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

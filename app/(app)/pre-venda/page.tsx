@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { VendaTable } from '@/components/vendas/venda-table';
 import { VendaForm } from '@/components/vendas/venda-form';
 import { StatusChangeModal } from '@/components/vendas/status-change-modal';
+import { LicencaConfirmationModal } from '@/components/vendas/licenca-confirmation-modal';
 import { generateVendaPdf } from '@/lib/utils/venda-pdf';
 import type {
   ViewMode,
@@ -27,6 +28,7 @@ import type {
   StatusVenda,
   ClienteOption,
   ProdutoOption,
+  LicencasPendentesVendaData,
 } from '@/components/vendas/types';
 import {
   getVendasAction,
@@ -37,6 +39,7 @@ import {
   getClientesForSelectAction,
   getProdutosForSelectAction,
   getFormasPagamentoForSelectAction,
+  getLicencasPendentesVendaAction,
 } from '@/app/actions/vendas';
 import { formatCurrencyBRL } from '@/lib/utils/masks-and-validators';
 import { toast } from '@/lib/toast';
@@ -69,6 +72,10 @@ export default function PreVendaPage() {
   const [statusModalOpen, setStatusModalOpen] = React.useState(false);
   const [statusModalVenda, setStatusModalVenda] = React.useState<VendaRow | null>(null);
   const [statusModalTarget, setStatusModalTarget] = React.useState<StatusVenda>('APROVADA');
+
+  // Licensing confirmation modal
+  const [licencaModalOpen, setLicencaModalOpen] = React.useState(false);
+  const [licencaModalData, setLicencaModalData] = React.useState<LicencasPendentesVendaData | null>(null);
 
   // Load vendas
   const loadVendas = React.useCallback(async (showRefreshing = false) => {
@@ -131,12 +138,17 @@ export default function PreVendaPage() {
 
   // Save
   const handleSave = async (formData: VendaFormData) => {
-    let result: { success: boolean; error?: string };
+    let result: { success: boolean; data?: any; error?: string };
+    let savedVendaId: string | null = null;
 
     if (viewMode === 'edit' && editingVenda) {
       result = await updateVendaAction(editingVenda.id, formData);
+      savedVendaId = editingVenda.id;
     } else {
       result = await createVendaAction(formData);
+      if (result.success && result.data) {
+        savedVendaId = result.data.id;
+      }
     }
 
     if (result.success) {
@@ -148,6 +160,20 @@ export default function PreVendaPage() {
       setViewMode('list');
       setEditingVenda(null);
       await loadVendas(true);
+
+      // Se a venda cadastrada/atualizada possuir itens de licenciamento pendentes, abre o modal
+      if (savedVendaId) {
+        try {
+          const licRes = await getLicencasPendentesVendaAction(savedVendaId);
+          if (licRes.success && licRes.data && licRes.data.itens.length > 0) {
+            setLicencaModalData(licRes.data);
+            setLicencaModalOpen(true);
+          }
+        } catch (err: unknown) {
+          console.error('Erro ao verificar licenças da venda:', err);
+        }
+      }
+
       return { success: true };
     } else {
       toast.error(result.error || 'Erro ao salvar venda.');
@@ -172,8 +198,36 @@ export default function PreVendaPage() {
       };
       toast.success(statusLabels[novoStatus] || 'Status alterado com sucesso.');
       await loadVendas(true);
+
+      // Ao aprovar ou faturar, verifica se há produtos com prazo de licença para abrir o pop-up
+      if (novoStatus === 'APROVADA' || novoStatus === 'FATURADA') {
+        try {
+          const licRes = await getLicencasPendentesVendaAction(vendaId);
+          if (licRes.success && licRes.data && licRes.data.itens.length > 0) {
+            setLicencaModalData(licRes.data);
+            setLicencaModalOpen(true);
+          }
+        } catch (err: unknown) {
+          console.error('Erro ao verificar licenças da venda:', err);
+        }
+      }
     } else {
       toast.error(res.error || 'Erro ao alterar status.');
+    }
+  };
+
+  // Manual trigger for checking licenses
+  const handleVerificarLicencas = async (venda: VendaRow) => {
+    try {
+      const licRes = await getLicencasPendentesVendaAction(venda.id);
+      if (licRes.success && licRes.data && licRes.data.itens.length > 0) {
+        setLicencaModalData(licRes.data);
+        setLicencaModalOpen(true);
+      } else {
+        toast.info(`Não há licenças pendentes de confirmação para a Venda #${String(venda.numero).padStart(4, '0')}.`);
+      }
+    } catch (err: unknown) {
+      toast.error('Erro ao consultar licenças da venda.');
     }
   };
 
@@ -328,6 +382,7 @@ export default function PreVendaPage() {
             onEditVenda={handleOpenEdit}
             onChangeStatus={handleOpenStatusChange}
             onPrintPdf={handlePrintPdf}
+            onVerificarLicencas={handleVerificarLicencas}
           />
         </div>
       ) : (
@@ -356,6 +411,17 @@ export default function PreVendaPage() {
           setStatusModalVenda(null);
         }}
         onConfirm={handleConfirmStatusChange}
+      />
+
+      {/* Licensing Confirmation Modal */}
+      <LicencaConfirmationModal
+        isOpen={licencaModalOpen}
+        data={licencaModalData}
+        onClose={() => {
+          setLicencaModalOpen(false);
+          setLicencaModalData(null);
+        }}
+        onSuccess={() => loadVendas(true)}
       />
     </div>
   );

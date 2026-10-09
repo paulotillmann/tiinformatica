@@ -34,6 +34,7 @@ import {
   EyeOff,
   Settings,
   LogOut,
+  Tag,
 } from 'lucide-react';
 import {
   NavigationMenu,
@@ -196,8 +197,8 @@ export function TopNavigationMenu() {
   }, [pathname]);
 
   const isDashboardActive = pathname === '/dashboard' || pathname === '/';
-  const isCadastrosActive = pathname.startsWith('/clientes') || pathname.startsWith('/produtos') || pathname.startsWith('/fornecedores') || pathname.startsWith('/representantes') || pathname.startsWith('/formas-pagamento');
-  const isVendasActive = pathname.startsWith('/pre-venda') || pathname.startsWith('/nfe');
+  const isCadastrosActive = pathname.startsWith('/clientes') || pathname.startsWith('/produtos') || pathname.startsWith('/categorias') || pathname.startsWith('/fornecedores') || pathname.startsWith('/representantes') || pathname.startsWith('/formas-pagamento');
+  const isVendasActive = pathname.startsWith('/pre-venda') || pathname.startsWith('/nfe') || pathname.startsWith('/contratos-licenca');
   const isEstoqueActive = pathname.startsWith('/estoque');
   const isFinanceiroActive = pathname.startsWith('/contas-receber') || pathname.startsWith('/contas-pagar');
   const isCrmActive = pathname.startsWith('/crm');
@@ -209,14 +210,16 @@ export function TopNavigationMenu() {
   const showDashboard = canAccessRoute('/dashboard');
   const showClientes = canAccessRoute('/clientes');
   const showProdutos = canAccessRoute('/produtos');
+  const showCategorias = canAccessRoute('/categorias') || showProdutos || isAdmin;
   const showFornecedores = canAccessRoute('/fornecedores');
   const showRepresentantes = canAccessRoute('/representantes');
   const showFormasPagamento = canAccessRoute('/formas-pagamento') || isAdmin;
-  const showCadastros = showClientes || showProdutos || showFornecedores || showFormasPagamento;
+  const showCadastros = showClientes || showProdutos || showCategorias || showFornecedores || showFormasPagamento;
 
   const showPreVenda = canAccessRoute('/pre-venda');
   const showNfe = canAccessRoute('/nfe');
-  const showVendas = showPreVenda || showNfe;
+  const showContratosLicenca = canAccessRoute('/contratos-licenca') || showPreVenda || isAdmin;
+  const showVendas = showPreVenda || showNfe || showContratosLicenca;
 
   const showEstoque = canAccessRoute('/estoque');
 
@@ -315,6 +318,14 @@ export function TopNavigationMenu() {
                             description="Catálogo de peças, desktops e precificação"
                           />
                         )}
+                        {showCategorias && (
+                          <NavItemCard
+                            href="/categorias"
+                            icon={Tag}
+                            title="Categorias"
+                            description="Classificação de itens e prazos de licenças"
+                          />
+                        )}
                         {showFornecedores && (
                           <NavItemCard
                             href="/fornecedores"
@@ -346,7 +357,7 @@ export function TopNavigationMenu() {
                       <span>Vendas</span>
                     </NavigationMenuTrigger>
                     <NavigationMenuContent>
-                      <div className="grid w-[520px] grid-cols-2 gap-2 p-3">
+                      <div className="grid w-[580px] grid-cols-2 gap-2 p-3">
                         {showPreVenda && (
                           <NavItemCard
                             href="/pre-venda"
@@ -354,6 +365,16 @@ export function TopNavigationMenu() {
                             title="Pré-venda & Orçamentos"
                             description="Emissão rápida de propostas e pedidos balcão"
                             badge="Balcão"
+                            badgeVariant="accent"
+                          />
+                        )}
+                        {showContratosLicenca && (
+                          <NavItemCard
+                            href="/contratos-licenca"
+                            icon={ShieldCheck}
+                            title="Contratos de Licenças"
+                            description="Gestão de vencimentos e renovações de softwares"
+                            badge="Licenças"
                             badgeVariant="accent"
                           />
                         )}
@@ -715,6 +736,11 @@ export function TopNavigationMenu() {
                       <Package size={16} /> Produtos & Peças
                     </Link>
                   )}
+                  {showCategorias && (
+                    <Link href="/categorias" className={cn('flex items-center gap-3 rounded-3 px-3 py-2 text-tgph-2 transition-colors', pathname.startsWith('/categorias') ? 'bg-[#dfdfdf] text-[#0f172a] font-semibold dark:bg-[#0f172a] dark:text-[#f8fafc]' : 'text-fg-secondary hover:bg-brand-100')}>
+                      <Tag size={16} /> Categorias
+                    </Link>
+                  )}
                   {showFornecedores && (
                     <Link href="/fornecedores" className={cn('flex items-center gap-3 rounded-3 px-3 py-2 text-tgph-2 transition-colors', pathname.startsWith('/fornecedores') ? 'bg-[#dfdfdf] text-[#0f172a] font-semibold dark:bg-[#0f172a] dark:text-[#f8fafc]' : 'text-fg-secondary hover:bg-brand-100')}>
                       <Truck size={16} /> Fornecedores
@@ -738,6 +764,11 @@ export function TopNavigationMenu() {
                   {showPreVenda && (
                     <Link href="/pre-venda" className={cn('flex items-center gap-3 rounded-3 px-3 py-2 text-tgph-2 transition-colors', pathname.startsWith('/pre-venda') ? 'bg-[#dfdfdf] text-[#0f172a] font-semibold dark:bg-[#0f172a] dark:text-[#f8fafc]' : 'text-fg-secondary hover:bg-brand-100')}>
                       <FileText size={16} /> Pré-venda & Orçamentos
+                    </Link>
+                  )}
+                  {showContratosLicenca && (
+                    <Link href="/contratos-licenca" className={cn('flex items-center gap-3 rounded-3 px-3 py-2 text-tgph-2 transition-colors', pathname.startsWith('/contratos-licenca') ? 'bg-[#dfdfdf] text-[#0f172a] font-semibold dark:bg-[#0f172a] dark:text-[#f8fafc]' : 'text-fg-secondary hover:bg-brand-100')}>
+                      <ShieldCheck size={16} /> Contratos de Licenças
                     </Link>
                   )}
                   {showNfe && (

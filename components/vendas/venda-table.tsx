@@ -15,6 +15,7 @@ import {
   Printer,
   ChevronDown,
   Ban,
+  ShieldCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ export interface VendaTableProps {
   onEditVenda: (venda: VendaRow) => void;
   onChangeStatus: (venda: VendaRow, status: StatusVenda) => void;
   onPrintPdf: (venda: VendaRow) => void;
+  onVerificarLicencas?: (venda: VendaRow) => void;
 }
 
 const STATUS_BADGES: Record<string, { label: string; icon: React.ElementType; className: string }> = {
@@ -56,6 +58,7 @@ export function VendaTable({
   onEditVenda,
   onChangeStatus,
   onPrintPdf,
+  onVerificarLicencas,
 }: VendaTableProps) {
   const [searchTerm, setSearchTerm] = React.useState('');
   const [tipoFilter, setTipoFilter] = React.useState<string>('todos');
@@ -313,7 +316,7 @@ export function VendaTable({
 
                             {openActionId === v.id && dropdownPos && (
                               <div
-                                className="fixed z-50 w-48 rounded-3 border border-border bg-surface shadow-lg py-1 animate-in fade-in zoom-in-95 duration-100"
+                                className="fixed z-50 w-52 rounded-3 border border-border bg-surface shadow-lg py-1 animate-in fade-in zoom-in-95 duration-100"
                                 style={{ top: dropdownPos.top, left: dropdownPos.left }}
                                 onClick={(e) => e.stopPropagation()}
                               >
@@ -323,6 +326,20 @@ export function VendaTable({
                                 >
                                   <Printer size={13} /> Imprimir PDF
                                 </button>
+
+                                {/* Ação de verificar / confirmar licenças */}
+                                {(v.status === 'APROVADA' || v.status === 'FATURADA' || v.status === 'RASCUNHO') && onVerificarLicencas && (
+                                  <button
+                                    onClick={() => {
+                                      setOpenActionId(null);
+                                      setDropdownPos(null);
+                                      onVerificarLicencas(v);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs xl:text-[13px] text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 transition-colors cursor-pointer font-medium"
+                                  >
+                                    <ShieldCheck size={13} /> Confirmar Licenças
+                                  </button>
+                                )}
 
                                 <div className="border-t border-border/60 my-1" />
 

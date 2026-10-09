@@ -3,16 +3,18 @@
 import { db } from '@/lib/db/client';
 import { vendas, vendaItens, type Venda } from '@/db/schema/vendas';
 import { clientes } from '@/db/schema/clientes';
-import { produtos } from '@/db/schema/produtos';
+import { produtos, categoriasProduto } from '@/db/schema/produtos';
 import { formasPagamento } from '@/db/schema/formas-pagamento';
 import { vendedores } from '@/db/schema/vendedores';
 import { movimentacoesEstoque } from '@/db/schema/movimentacoes-estoque';
 import { contasReceber } from '@/db/schema/contas-receber';
+import { alertasContratosLicenciamento } from '@/db/schema/alertas-licenciamento';
 import { auditLogs } from '@/db/schema/audit-logs';
 import { gerarContasReceberVendaAction, cancelarContasReceberVendaAction } from '@/app/actions/contas-receber';
 import { auth } from '@/lib/auth/server';
 import { headers } from 'next/headers';
 import { eq, desc, sql, and, lt, ne, inArray } from 'drizzle-orm';
+import { calcularVencimentoLicenca } from '@/lib/utils/licenca';
 import type {
   VendaFormData,
   VendasResponse,
@@ -22,6 +24,8 @@ import type {
   ClienteOption,
   ProdutoOption,
   StatusVenda,
+  ItemLicencaPendente,
+  LicencasPendentesVendaData,
 } from '@/components/vendas/types';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -914,5 +918,165 @@ export async function getFormasPagamentoForSelectAction(): Promise<{ success: bo
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : 'Erro ao consultar formas de pagamento.';
     return { success: false, data: [], error: errorMsg };
+  }
+}
+
+/**
+ * Consulta os itens de uma venda que possuem regras de licenciamento configuradas na categoria
+ */
+export async function getLicencasPendentesVendaAction(
+  vendaId: string
+): Promise<{ success: boolean; data?: LicencasPendentesVendaData | null; error?: string }> {
+  try {
+    const [venda] = await db
+      .select()
+      .from(vendas)
+      .where(eq(vendas.id, vendaId))
+      .limit(1);
+
+    if (!venda) {
+      return { success: false, error: 'Venda não encontrada.' };
+    }
+
+    // Busca todos os itens da venda com produto e categoria
+    const itensComCategoria = await db
+      .select({
+        vendaItemId: vendaItens.id,
+        produtoId: produtos.id,
+        produtoCodigo: produtos.codigo,
+        produtoDescricao: vendaItens.produtoDescricao,
+        quantidade: vendaItens.quantidade,
+        categoriaPrazoValor: categoriasProduto.prazoLicencaValor,
+        categoriaPrazoUnidade: categoriasProduto.prazoLicencaUnidade,
+      })
+      .from(vendaItens)
+      .innerJoin(produtos, eq(vendaItens.produtoId, produtos.id))
+      .innerJoin(categoriasProduto, eq(produtos.categoriaId, categoriasProduto.id))
+      .where(
+        and(
+          eq(vendaItens.vendaId, vendaId),
+          sql`${categoriasProduto.prazoLicencaValor} IS NOT NULL`,
+          sql`${categoriasProduto.prazoLicencaUnidade} IS NOT NULL`
+        )
+      );
+
+    if (itensComCategoria.length === 0) {
+      return { success: true, data: null };
+    }
+
+    // Verifica quais itens já tiveram alerta gerado
+    const alertasExistentes = await db
+      .select({ vendaItemId: alertasContratosLicenciamento.vendaItemId })
+      .from(alertasContratosLicenciamento)
+      .where(eq(alertasContratosLicenciamento.vendaId, vendaId));
+
+    const itensJaGerados = new Set(alertasExistentes.map((a) => a.vendaItemId).filter(Boolean));
+
+    const pendentes: ItemLicencaPendente[] = [];
+    const hojeStr = new Date().toISOString().slice(0, 10);
+    const hojeDate = new Date();
+
+    for (const item of itensComCategoria) {
+      if (itensJaGerados.has(item.vendaItemId)) continue;
+
+      const valor = item.categoriaPrazoValor!;
+      const unidade = item.categoriaPrazoUnidade as 'DIAS' | 'MESES';
+      const dataVenc = calcularVencimentoLicenca(hojeDate, valor, unidade);
+      const dataVencStr = dataVenc ? dataVenc.toISOString().slice(0, 10) : hojeStr;
+
+      pendentes.push({
+        vendaItemId: item.vendaItemId,
+        produtoId: item.produtoId,
+        produtoCodigo: item.produtoCodigo,
+        produtoDescricao: item.produtoDescricao,
+        quantidade: parseFloat(String(item.quantidade || '1')),
+        prazoLicencaValor: valor,
+        prazoLicencaUnidade: unidade,
+        dataInicio: hojeStr,
+        dataVencimento: dataVencStr,
+      });
+    }
+
+    if (pendentes.length === 0) {
+      return { success: true, data: null };
+    }
+
+    return {
+      success: true,
+      data: {
+        vendaId: venda.id,
+        vendaNumero: venda.numero,
+        clienteId: venda.clienteId,
+        clienteNome: venda.clienteNome,
+        itens: pendentes,
+      },
+    };
+  } catch (err: unknown) {
+    console.error('[getLicencasPendentesVendaAction] Erro:', err);
+    return { success: false, error: err instanceof Error ? err.message : 'Erro ao consultar licenças da venda.' };
+  }
+}
+
+/**
+ * Cria os registros de alertas de licenciamento confirmados no pop-up
+ */
+export async function gerarAlertasLicenciamentoAction(
+  payload: LicencasPendentesVendaData
+): Promise<{ success: boolean; count: number; error?: string }> {
+  try {
+    const actor = await getAuditActor();
+    if (!payload.itens || payload.itens.length === 0) {
+      return { success: true, count: 0 };
+    }
+
+    const insertedIds: string[] = [];
+
+    await db.transaction(async (tx) => {
+      for (const item of payload.itens) {
+        const [inserted] = await tx
+          .insert(alertasContratosLicenciamento)
+          .values({
+            vendaId: payload.vendaId,
+            vendaItemId: item.vendaItemId,
+            clienteId: payload.clienteId || null,
+            clienteNome: payload.clienteNome || null,
+            produtoId: item.produtoId,
+            produtoDescricao: item.produtoDescricao,
+            quantidade: String(item.quantidade),
+            prazoLicencaValor: item.prazoLicencaValor,
+            prazoLicencaUnidade: item.prazoLicencaUnidade,
+            dataInicio: item.dataInicio,
+            dataVencimento: item.dataVencimento,
+            status: 'ATIVO',
+            observacoes: item.observacoes || null,
+          })
+          .returning({ id: alertasContratosLicenciamento.id });
+
+        insertedIds.push(inserted.id);
+
+        await tx.insert(auditLogs).values({
+          tabela: 'alertas_contratos_licenciamento',
+          registroId: inserted.id,
+          acao: 'INSERT',
+          dadosNovos: {
+            vendaId: payload.vendaId,
+            produtoDescricao: item.produtoDescricao,
+            dataInicio: item.dataInicio,
+            dataVencimento: item.dataVencimento,
+            status: 'ATIVO',
+          },
+          userId: actor.currentUserId,
+          userName: actor.currentUserName,
+          userEmail: actor.currentUserEmail,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        });
+      }
+    });
+
+    return { success: true, count: insertedIds.length };
+  } catch (err: unknown) {
+    console.error('[gerarAlertasLicenciamentoAction] Erro:', err);
+    return { success: false, count: 0, error: err instanceof Error ? err.message : 'Erro ao gerar alertas de contratos de licenciamento.' };
   }
 }

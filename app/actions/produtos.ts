@@ -6,7 +6,7 @@ import { auditLogs } from '@/db/schema/audit-logs';
 import { auth } from '@/lib/auth/server';
 import { headers } from 'next/headers';
 import { eq, desc } from 'drizzle-orm';
-import type { ProdutoFormData, ProdutosResponse } from '@/components/products/types';
+import type { ProdutoFormData, ProdutosResponse, CategoriaFormData } from '@/components/products/types';
 
 /**
  * Obtém o usuário da sessão atual e cabeçalhos para trilha de auditoria
@@ -60,7 +60,7 @@ function normalizeNumeric(val: string | number | null | undefined, scale: number
 }
 
 /**
- * Consulta todas as categorias de produto ativas
+ * Consulta todas as categorias de produto
  */
 export async function getCategoriasAction(): Promise<{ success: boolean; data: CategoriaProduto[]; error?: string }> {
   try {
@@ -74,6 +74,173 @@ export async function getCategoriasAction(): Promise<{ success: boolean; data: C
     console.error('[getCategoriasAction] Erro:', err);
     const errorMsg = err instanceof Error ? err.message : 'Erro ao consultar categorias.';
     return { success: false, data: [], error: errorMsg };
+  }
+}
+
+/**
+ * Cria uma nova categoria de produto
+ */
+export async function createCategoriaAction(
+  formData: CategoriaFormData
+): Promise<{ success: boolean; data?: CategoriaProduto; error?: string }> {
+  try {
+    const actor = await getAuditActor();
+    const nomeTrimmed = (formData.nome || '').trim().toUpperCase();
+
+    if (!nomeTrimmed) {
+      return { success: false, error: 'O nome da categoria é obrigatório.' };
+    }
+
+    const [inserted] = await db.transaction(async (tx) => {
+      const [res] = await tx
+        .insert(categoriasProduto)
+        .values({
+          nome: nomeTrimmed,
+          descricao: formData.descricao ? formData.descricao.trim().toUpperCase() : null,
+          prazoLicencaValor: formData.prazoLicencaValor !== undefined ? formData.prazoLicencaValor : null,
+          prazoLicencaUnidade: formData.prazoLicencaUnidade || null,
+          ativo: formData.ativo !== undefined ? formData.ativo : true,
+        })
+        .returning();
+
+      await tx.insert(auditLogs).values({
+        tabela: 'categorias_produto',
+        registroId: res.id,
+        acao: 'INSERT',
+        dadosNovos: {
+          nome: res.nome,
+          descricao: res.descricao,
+          prazoLicencaValor: res.prazoLicencaValor,
+          prazoLicencaUnidade: res.prazoLicencaUnidade,
+          ativo: res.ativo,
+        },
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+
+      return [res];
+    });
+
+    return { success: true, data: inserted };
+  } catch (err: unknown) {
+    console.error('[createCategoriaAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao cadastrar categoria.';
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Atualiza os dados de uma categoria de produto
+ */
+export async function updateCategoriaAction(
+  id: string,
+  formData: CategoriaFormData
+): Promise<{ success: boolean; data?: CategoriaProduto; error?: string }> {
+  try {
+    const actor = await getAuditActor();
+    const nomeTrimmed = (formData.nome || '').trim().toUpperCase();
+
+    if (!nomeTrimmed) {
+      return { success: false, error: 'O nome da categoria é obrigatório.' };
+    }
+
+    const [oldCat] = await db
+      .select()
+      .from(categoriasProduto)
+      .where(eq(categoriasProduto.id, id))
+      .limit(1);
+
+    if (!oldCat) {
+      return { success: false, error: 'Categoria não encontrada.' };
+    }
+
+    const [updated] = await db.transaction(async (tx) => {
+      const [res] = await tx
+        .update(categoriasProduto)
+        .set({
+          nome: nomeTrimmed,
+          descricao: formData.descricao !== undefined ? (formData.descricao ? formData.descricao.trim().toUpperCase() : null) : oldCat.descricao,
+          prazoLicencaValor: formData.prazoLicencaValor !== undefined ? formData.prazoLicencaValor : oldCat.prazoLicencaValor,
+          prazoLicencaUnidade: formData.prazoLicencaUnidade !== undefined ? formData.prazoLicencaUnidade : oldCat.prazoLicencaUnidade,
+          ativo: formData.ativo !== undefined ? formData.ativo : oldCat.ativo,
+          updatedAt: new Date(),
+        })
+        .where(eq(categoriasProduto.id, id))
+        .returning();
+
+      await tx.insert(auditLogs).values({
+        tabela: 'categorias_produto',
+        registroId: id,
+        acao: 'UPDATE',
+        dadosAntigos: oldCat,
+        dadosNovos: res,
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+
+      return [res];
+    });
+
+    return { success: true, data: updated };
+  } catch (err: unknown) {
+    console.error('[updateCategoriaAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao atualizar categoria.';
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Ativa ou inativa uma categoria de produto
+ */
+export async function toggleStatusCategoriaAction(
+  id: string,
+  ativo: boolean
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await getAuditActor();
+
+    const [oldCat] = await db
+      .select()
+      .from(categoriasProduto)
+      .where(eq(categoriasProduto.id, id))
+      .limit(1);
+
+    if (!oldCat) {
+      return { success: false, error: 'Categoria não encontrada.' };
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(categoriasProduto)
+        .set({ ativo, updatedAt: new Date() })
+        .where(eq(categoriasProduto.id, id));
+
+      await tx.insert(auditLogs).values({
+        tabela: 'categorias_produto',
+        registroId: id,
+        acao: ativo ? 'UPDATE' : 'DELETE',
+        dadosAntigos: { ativo: oldCat.ativo },
+        dadosNovos: { ativo },
+        camposAlterados: ['ativo'],
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    });
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('[toggleStatusCategoriaAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao alterar status da categoria.';
+    return { success: false, error: errorMsg };
   }
 }
 

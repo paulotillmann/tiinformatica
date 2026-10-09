@@ -17,6 +17,7 @@ import {
   UserCog,
   Car,
   LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { useSession, signOut } from '@/lib/auth/client';
 import { usePermissions } from '@/components/providers/permissions-provider';
@@ -25,6 +26,7 @@ import { cn } from '@/lib/utils/cn';
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Pré-venda', href: '/pre-venda', icon: FileText },
+  { label: 'Contratos de Licenças', href: '/contratos-licenca', icon: ShieldCheck },
   { label: 'Clientes', href: '/clientes', icon: Users },
   { label: 'Produtos', href: '/produtos', icon: Package },
   { label: 'Estoque', href: '/estoque', icon: Boxes },

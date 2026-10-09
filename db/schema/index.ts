@@ -15,3 +15,4 @@ export * from './contas-pagar';
 export * from './itens-conta-pagar';
 export * from './agenda';
 export * from './fiscal';
+export * from './alertas-licenciamento';

@@ -102,3 +102,25 @@ export interface ProdutoOption {
 }
 
 export type ViewMode = 'list' | 'create' | 'edit';
+
+export interface ItemLicencaPendente {
+  vendaItemId: string;
+  produtoId: string;
+  produtoCodigo?: number | null;
+  produtoDescricao: string;
+  quantidade: number;
+  prazoLicencaValor: number;
+  prazoLicencaUnidade: 'DIAS' | 'MESES';
+  dataInicio: string; // YYYY-MM-DD
+  dataVencimento: string; // YYYY-MM-DD
+  observacoes?: string;
+}
+
+export interface LicencasPendentesVendaData {
+  vendaId: string;
+  vendaNumero: number;
+  clienteId?: string | null;
+  clienteNome?: string | null;
+  itens: ItemLicencaPendente[];
+}
+
