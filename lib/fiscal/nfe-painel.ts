@@ -23,7 +23,7 @@ import {
   type BancoNfe,
   type ResultadoPreparacaoNfe,
 } from './nfe-servico';
-import type { GatewayNfe } from './nfe-gateway';
+import { EMISSAO_DESABILITADA, type GatewayNfe } from './nfe-gateway';
 
 // ── Tipos da tela ────────────────────────────────────────────────────────────
 
@@ -54,6 +54,8 @@ export interface TentativaNfeVisao {
   codigoStatus: number | null;
   /** cStat/xMotivo da SEFAZ, ou o erro resumido da tentativa (já sanitizado). */
   motivo: string | null;
+  /** tpAmb informado pela Notaas: 1 produção, 2 homologação, null não informado. */
+  tpAmb: 1 | 2 | null;
   valorTotal: string | null;
   emitidaEm: string | null;
   criadoEm: string;
@@ -213,6 +215,8 @@ const INTEGRACAO_DESATIVADA = 'A integração com a Notaas ainda não está habi
 interface ContextoAcoes {
   gatewayModo: GatewayNfe['modo'];
   podeConciliar: boolean;
+  /** Autorização de emitir/reenviar; não afeta consultar nem conciliar. */
+  emissaoAutorizada: boolean;
   /** Esta é a última tentativa da venda. */
   ultima: boolean;
   /** A venda tem alguma tentativa em estado ativo. */
@@ -239,6 +243,7 @@ export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocu
   else if (recusaReenvio) reenviar = nao(recusaReenvio);
   else if (c.ativoNaVenda) reenviar = nao('Já existe NF-e ativa para esta venda.');
   else if (c.gatewayModo === 'desativado') reenviar = nao(INTEGRACAO_DESATIVADA);
+  else if (!c.emissaoAutorizada) reenviar = nao(EMISSAO_DESABILITADA);
   else reenviar = ok;
 
   return { consultarStatus, conciliar, reenviar };
@@ -259,6 +264,7 @@ function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaN
     protocolo: doc.protocolo,
     codigoStatus: doc.codigoStatus,
     motivo: doc.motivo,
+    tpAmb: doc.tpAmb === 1 || doc.tpAmb === 2 ? doc.tpAmb : null,
     valorTotal: doc.valorTotal,
     emitidaEm: doc.emitidaEm?.toISOString() ?? null,
     criadoEm: doc.createdAt.toISOString(),
@@ -271,10 +277,10 @@ function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaN
 const ATIVOS = STATUS_NFE_ATIVOS as readonly string[];
 
 /** Tentativas de uma venda (mais recente primeiro) com as ações de cada uma. */
-function visaoTentativas(docs: NfeDocumento[], gatewayModo: GatewayNfe['modo'], podeConciliar: boolean): TentativaNfeVisao[] {
+function visaoTentativas(docs: NfeDocumento[], op: OpcoesPainel): TentativaNfeVisao[] {
   const ordenadas = [...docs].sort((a, b) => b.tentativa - a.tentativa);
   const ativoNaVenda = ordenadas.some((d) => ATIVOS.includes(d.status));
-  return ordenadas.map((d, i) => visaoTentativa(d, acoesDoDocumento(d, { gatewayModo, podeConciliar, ultima: i === 0, ativoNaVenda })));
+  return ordenadas.map((d, i) => visaoTentativa(d, acoesDoDocumento(d, { ...op, ultima: i === 0, ativoNaVenda })));
 }
 
 // ── Consultas ────────────────────────────────────────────────────────────────
@@ -282,6 +288,7 @@ function visaoTentativas(docs: NfeDocumento[], gatewayModo: GatewayNfe['modo'], 
 export interface OpcoesPainel {
   gatewayModo: GatewayNfe['modo'];
   podeConciliar: boolean;
+  emissaoAutorizada: boolean;
 }
 
 /** Limite de documentos carregados de uma vez (a tabela filtra no navegador). */
@@ -316,7 +323,7 @@ export async function listarPainelNfe(db: BancoNfe, op: OpcoesPainel): Promise<P
 
   const linhas: LinhaPainelNfe[] = [];
   for (const [vendaId, lista] of porVenda) {
-    const tentativas = visaoTentativas(lista, op.gatewayModo, op.podeConciliar);
+    const tentativas = visaoTentativas(lista, op);
     const maisRecente = [...lista].sort((a, b) => b.tentativa - a.tentativa)[0];
     const v = infoVenda.get(vendaId);
     linhas.push({
@@ -342,7 +349,7 @@ export async function listarPainelNfe(db: BancoNfe, op: OpcoesPainel): Promise<P
       canceladas: conta('CANCELADA', 'INUTILIZADA'),
     },
     configuracao: await configuracaoAtiva(db),
-    emissaoHabilitada: op.gatewayModo !== 'desativado',
+    emissaoHabilitada: op.gatewayModo !== 'desativado' && op.emissaoAutorizada,
     podeConciliar: op.podeConciliar,
     truncado,
   };
@@ -358,7 +365,7 @@ export async function detalharNfeVenda(db: BancoNfe, vendaId: string, op: Opcoes
     .select()
     .from(nfeDocumentos)
     .where(and(eq(nfeDocumentos.origemTipo, 'venda'), eq(nfeDocumentos.origemId, vendaId)));
-  const tentativas = visaoTentativas(docs, op.gatewayModo, op.podeConciliar);
+  const tentativas = visaoTentativas(docs, op);
   const porId = new Map(docs.map((d) => [d.id, d.tentativa]));
   const ids = docs.map((d) => d.id);
 
@@ -451,7 +458,7 @@ export async function visaoPreparacao(
   const docs = prep.documentos.length
     ? await db.select().from(nfeDocumentos).where(inArray(nfeDocumentos.id, prep.documentos.map((d) => d.id)))
     : [];
-  const tentativas = visaoTentativas(docs, op.gatewayModo, op.podeConciliar);
+  const tentativas = visaoTentativas(docs, op);
 
   // Mesmas recusas de emitirNfeHomologacaoServico, na mesma ordem de prioridade.
   let emissao: AcaoDisponivel = ok;
@@ -463,6 +470,7 @@ export async function visaoPreparacao(
       ? 'A última tentativa desta venda terminou em erro. Use "Reenviar NF-e" no detalhe da nota.'
       : `Esta venda já tem NF-e em ${tentativas[0].status}; não é possível emitir outra.`);
   } else if (op.gatewayModo === 'desativado') emissao = nao(INTEGRACAO_DESATIVADA);
+  else if (!op.emissaoAutorizada) emissao = nao(EMISSAO_DESABILITADA);
 
   return {
     venda: {

@@ -15,6 +15,8 @@ export interface RoteiroMock {
   status?: Resposta;
   /** Atraso artificial (ms) antes de responder a emitir. */
   atrasoEmitirMs?: number;
+  /** Resposta da verificação de prontidão (padrão: emissão habilitada). */
+  prontidao?: Resposta;
 }
 
 export interface GatewayMock extends GatewayNfe {
@@ -72,6 +74,9 @@ export function criarGatewayMock(roteiro: RoteiroMock = {}): GatewayMock {
     async consultarStatus({ invoiceId }) {
       chamadas.status.push(invoiceId);
       return resolve(roteiro.status, chamadas.status.length, () => respostas.status('queued'));
+    },
+    async verificarEmissao() {
+      return resolve(roteiro.prontidao, 1, () => ({ tipo: 'prontidao', emissaoHabilitada: true }));
     },
   };
 }

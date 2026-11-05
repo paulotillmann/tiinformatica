@@ -28,7 +28,10 @@ import { prepararNfeVenda, type Ocorrencia, type PreparacaoNfe, type RegrasOpera
 import {
   conciliarPeloGateway,
   consultarPeloGateway,
+  EMISSAO_DESABILITADA,
+  EMISSAO_NAO_CONFIRMADA,
   emitirPeloGateway,
+  verificarEmissaoPeloGateway,
   type GatewayNfe,
   type ResultadoEmissaoGateway,
   type ResultadoStatusGateway,
@@ -53,6 +56,8 @@ export interface ContextoNfe {
   gateway: GatewayNfe;
   ator: AtorNfe;
   regras: RegrasOperacaoNfe;
+  /** Emitir/reenviar só com `true` (ver emissaoAutorizada em nfe-gateway.ts). */
+  emissaoAutorizada: boolean;
 }
 
 export type CodigoErroNfe =
@@ -61,6 +66,7 @@ export type CodigoErroNfe =
   | 'BLOQUEIOS_FISCAIS'
   | 'HASH_DIVERGENTE'
   | 'INTEGRACAO_DESATIVADA'
+  | 'EMISSAO_NAO_AUTORIZADA'
   | 'TENTATIVA_ANTERIOR_EXISTE'
   | 'DOCUMENTO_NAO_ENCONTRADO'
   | 'ESTADO_NAO_PERMITE'
@@ -236,6 +242,20 @@ function colunasDoSnapshot(prep: PreparacaoNfe) {
   };
 }
 
+/**
+ * As DUAS autorizações de emitir, antes de qualquer leitura ou escrita fiscal:
+ *   1. Worker: NFE_EMISSAO_AUTORIZADA (ctx.emissaoAutorizada);
+ *   2. Supabase: NFE_EMISSAO_HABILITADA, perguntada à Edge nfe-prontidao (o
+ *      Next não enxerga os Secrets das Edges).
+ * Sem resposta segura da Edge = bloqueado. null = pode seguir.
+ */
+async function recusaSemAutorizacao<T>(ctx: ContextoNfe): Promise<ResultadoNfe<T> | null> {
+  if (ctx.emissaoAutorizada !== true) return erro('EMISSAO_NAO_AUTORIZADA', EMISSAO_DESABILITADA);
+  const prontidao = await verificarEmissaoPeloGateway(ctx.gateway);
+  if (prontidao.habilitada) return null;
+  return erro('EMISSAO_NAO_AUTORIZADA', prontidao.motivo === 'desabilitada' ? EMISSAO_DESABILITADA : EMISSAO_NAO_CONFIRMADA);
+}
+
 // ── Preparação (somente leitura) ─────────────────────────────────────────────
 
 export interface ResultadoPreparacaoNfe extends PreparacaoNfe {
@@ -295,6 +315,9 @@ export async function emitirNfeHomologacaoServico(
   if (ctx.gateway.modo === 'desativado') {
     return erro('INTEGRACAO_DESATIVADA', 'A emissão com a Notaas ainda não está habilitada neste ambiente.');
   }
+  // Antes de travar a venda ou criar documento: sem autorização, nada é gravado.
+  const semAutorizacao = await recusaSemAutorizacao<ResultadoEmissaoNfe>(ctx);
+  if (semAutorizacao) return semAutorizacao;
 
   type Decisao =
     | { tipo: 'criado'; doc: NfeDocumento }
@@ -439,12 +462,16 @@ async function aplicarResultadoEmissao(
 ): Promise<NfeDocumento> {
   // Avisos saem do resultado, quem quer que tenha gravado (a Edge grava
   // primeiro; aqui é a reserva).
-  const alertaAmbiente = r.tipo === 'aceita' && r.tpAmb !== 2;
+  // Só tpAmb 1 é produção. Nulo é "não informado": aviso, nunca alerta.
+  const alertaAmbiente = r.tipo === 'aceita' && r.tpAmb === 1;
+  if (r.tipo === 'aceita' && r.tpAmb === null) {
+    avisos.push({ codigo: 'AMBIENTE_NAO_INFORMADO', mensagem: 'A Notaas não informou o ambiente (tpAmb) no envio. Use "Consultar status" para confirmar a homologação.' });
+  }
   if (alertaAmbiente) {
     // A Notaas não confirmou homologação (tpAmb ≠ 2): projeto/API key podem
     // estar trocados. A nota existe e o invoiceId é mantido, mas alto lá.
-    avisos.push({ codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: `A Notaas respondeu tpAmb = ${r.tpAmb ?? 'ausente'} para um documento de homologação (esperado 2). Verifique o projeto/API key na Notaas antes de qualquer nova emissão.` });
-    console.error('[nfe] tpAmb diferente de 2 para documento de homologação', documentoId);
+    avisos.push({ codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: 'A Notaas respondeu tpAmb = 1 (produção) para um documento de homologação. Verifique o projeto/API key na Notaas antes de qualquer nova emissão.' });
+    console.error('[nfe] tpAmb = 1 para documento de homologação', documentoId);
   }
   if (r.tipo === 'recusada' && r.retryAfterSegundos) {
     avisos.push({ codigo: 'LIMITE_REQUISICOES', mensagem: `A Notaas pediu para aguardar ${r.retryAfterSegundos} s antes de nova tentativa.` });
@@ -479,6 +506,7 @@ async function aplicarResultadoEmissao(
         envioIncerto: false,
         envioProcessandoEm: null,
         retornoApi: { tipo: r.tipo, status: r.status, tpAmb: r.tpAmb, criadaEm: r.criadaEm ?? null, alertaAmbiente },
+        ...(r.tpAmb !== null ? { tpAmb: r.tpAmb } : {}),
       };
       evento = alertaAmbiente ? 'NFE_ALERTA_AMBIENTE_PRODUCAO' : 'NFE_ENVIO_ACEITO';
       break;
@@ -625,6 +653,7 @@ async function aplicarStatusExterno(
   if (m.protocolo !== undefined) set.protocolo = m.protocolo;
   if (m.codigoStatus !== undefined) set.codigoStatus = m.codigoStatus;
   if (m.motivo !== undefined) set.motivo = m.motivo;
+  if (m.tpAmb !== undefined) set.tpAmb = m.tpAmb;
   if (m.emitidaEm !== undefined) set.emitidaEm = new Date(m.emitidaEm);
   if (m.valorTotal !== undefined) set.valorTotal = m.valorTotal;
   if (m.valorProdutos !== undefined) set.valorProdutos = m.valorProdutos;
@@ -648,6 +677,7 @@ async function aplicarStatusExterno(
         invoice_id: depois.invoiceId,
         codigo_status: depois.codigoStatus,
         tentativa: depois.tentativa,
+        ...(m.tpAmb !== undefined ? { tp_amb: m.tpAmb } : {}),
         ...(plano.alertaAmbiente ? { alerta_ambiente: true, tp_amb: r.tpAmb } : {}),
         ...(plano.divergencias.length ? { divergencias: plano.divergencias } : {}),
       }),
@@ -787,6 +817,8 @@ export async function reenviarNfeAposErroServico(
   if (ctx.gateway.modo === 'desativado') {
     return erro('INTEGRACAO_DESATIVADA', 'A emissão com a Notaas ainda não está habilitada neste ambiente.');
   }
+  const semAutorizacao = await recusaSemAutorizacao<ResultadoReenvioNfe>(ctx);
+  if (semAutorizacao) return semAutorizacao;
 
   const anterior = await documentoPorId(ctx.db, documentoId);
   if (!anterior) return erro('DOCUMENTO_NAO_ENCONTRADO', 'Documento fiscal não encontrado.');

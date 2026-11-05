@@ -39,6 +39,7 @@ export const tentativa = (extra: Partial<TentativaNfeVisao> = {}): TentativaNfeV
   protocolo: null,
   codigoStatus: null,
   motivo: null,
+  tpAmb: null,
   valorTotal: '1480.00',
   emitidaEm: null,
   criadoEm: '2026-09-20T13:00:00.000Z',

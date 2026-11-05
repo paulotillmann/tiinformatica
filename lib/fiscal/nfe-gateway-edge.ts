@@ -13,6 +13,8 @@
 // consultarStatus chama a Edge nfe-status só com { documentoId }: o invoiceId
 // consultado é o gravado no banco. conciliarInvoice chama a Edge
 // nfe-conciliar. Nas duas, fora do contrato vira `falha` — nunca sucesso.
+// verificarEmissao chama a Edge nfe-prontidao (só lê a flag de emissão das
+// Edges); qualquer resposta fora do contrato bloqueia a emissão.
 
 import type { GatewayNfe } from './nfe-gateway';
 
@@ -24,6 +26,8 @@ export interface ConfigGatewayEdge {
   timeoutMs?: number;
   /** Status/conciliação: maior que o timeout da Edge com a Notaas (10 s). */
   timeoutConsultaMs?: number;
+  /** Prontidão: a Edge só lê um Secret; resposta lenta = bloqueado. */
+  timeoutProntidaoMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -33,9 +37,9 @@ export function criarGatewayEdge(cfg: ConfigGatewayEdge): GatewayNfe {
   const f = cfg.fetch ?? fetch;
   const timeoutMs = cfg.timeoutMs ?? 40_000;
   // Consulta (status/conciliação) não emite nada: timeout só vira falha.
-  const chamaConsulta = async (url: string, corpo: unknown): Promise<unknown> => {
+  const chamaConsulta = async (url: string, corpo: unknown, limiteMs = cfg.timeoutConsultaMs ?? 20_000): Promise<unknown> => {
     const controle = new AbortController();
-    const timer = setTimeout(() => controle.abort(), cfg.timeoutConsultaMs ?? 20_000);
+    const timer = setTimeout(() => controle.abort(), limiteMs);
     try {
       const resp = await f(url, {
         method: 'POST',
@@ -96,6 +100,9 @@ export function criarGatewayEdge(cfg: ConfigGatewayEdge): GatewayNfe {
     },
     async conciliarInvoice(pedido) {
       return chamaConsulta(`${cfg.urlFuncoes}/nfe-conciliar`, pedido);
+    },
+    async verificarEmissao() {
+      return chamaConsulta(`${cfg.urlFuncoes}/nfe-prontidao`, {}, cfg.timeoutProntidaoMs ?? 8_000);
     },
   };
 }

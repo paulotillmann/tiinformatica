@@ -29,7 +29,7 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe.skipIf(!temBancoDescartavel)('E5.1 — hash da prévia protege o reenvio', { timeout: 30_000 }, () => {
   let banco: BancoDescartavel;
-  const ctx = (g: GatewayMock): ContextoNfe => ({ db: banco.db, gateway: g, ator: ATOR_TESTE, regras: REGRAS_TESTE });
+  const ctx = (g: GatewayMock): ContextoNfe => ({ db: banco.db, gateway: g, ator: ATOR_TESTE, regras: REGRAS_TESTE, emissaoAutorizada: true });
 
   beforeAll(async () => {
     banco = await criarBancoDescartavel();
@@ -56,7 +56,7 @@ describe.skipIf(!temBancoDescartavel)('E5.1 — hash da prévia protege o reenvi
   async function hashDaPrevia(g: GatewayMock, vendaId: string) {
     const r = await prepararNfeServico(ctx(g), vendaId);
     if (!r.success) throw new Error(r.error);
-    const visao = await visaoPreparacao(banco.db, r.data, { gatewayModo: g.modo, podeConciliar: true });
+    const visao = await visaoPreparacao(banco.db, r.data, { gatewayModo: g.modo, podeConciliar: true, emissaoAutorizada: true });
     return visao.payloadHash;
   }
 

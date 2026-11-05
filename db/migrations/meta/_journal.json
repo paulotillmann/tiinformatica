@@ -99,6 +99,13 @@
       "when": 1791238629873,
       "tag": "0013_venda_finalidade_compra",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793835361499,
+      "tag": "0016_nfe_tp_amb",
+      "breakpoints": true
     }
   ]
 }

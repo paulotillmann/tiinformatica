@@ -50,7 +50,7 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
   let desfazTrava: () => void;
   const extras: EdgeLocal[] = [];
 
-  const ctx = (gateway: GatewayNfe): ContextoNfe => ({ db: banco.db, gateway, ator: ATOR_TESTE, regras: REGRAS_TESTE });
+  const ctx = (gateway: GatewayNfe): ContextoNfe => ({ db: banco.db, gateway, ator: ATOR_TESTE, regras: REGRAS_TESTE, emissaoAutorizada: true });
   const gatewayEdge = (url = edge.url) => criarGatewayEdge({ urlFuncoes: url, segredo: SEGREDO, timeoutMs: 15_000, timeoutConsultaMs: 15_000 });
   const subirOutraEdge = async (segredoWebhook: string | undefined = SEGREDO_WEBHOOK) => {
     const e = await subirEdgeLocal({ segredoInterno: SEGREDO, apiKey: API_KEY, notaasBaseUrl: mock.baseUrl, bancoUrl: banco.url, segredoWebhook });
@@ -413,6 +413,8 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
       modo: 'edge',
       async emitir(p) { await gatewayEdge().emitir(p); throw new Error('resposta perdida'); },
       async consultarStatus(p) { return gatewayEdge().consultarStatus(p); },
+      // 6D.10: a prontidão é a da Edge real (Deno)
+      async verificarEmissao() { return gatewayEdge().verificarEmissao!(); },
     });
     async function emiteCom(g: GatewayNfe) {
       const { vendaId } = await criarVenda(banco.db);
@@ -447,9 +449,25 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
       expect(mock.chamadas).toHaveLength(1);
     });
 
-    it('E. Edge inalcançável (nunca adquiriu): erro comprovado, reenvio explícito libera UMA nova tentativa', async () => {
-      const fechada = criarGatewayEdge({ urlFuncoes: `http://127.0.0.1:${await portaLivre()}`, segredo: SEGREDO, timeoutMs: 5_000 });
-      const { r, d } = await emiteCom(fechada);
+    it('6D.10 — Edge totalmente inalcançável: a prontidão falha e nada é criado nem enviado', async () => {
+      const fechada = criarGatewayEdge({ urlFuncoes: `http://127.0.0.1:${await portaLivre()}`, segredo: SEGREDO, timeoutMs: 5_000, timeoutProntidaoMs: 5_000 });
+      const { vendaId } = await criarVenda(banco.db);
+      const prep = await prepararNfeServico(ctx(fechada), vendaId);
+      const r = await emitirNfeHomologacaoServico(ctx(fechada), vendaId, prep.success ? prep.data.payloadHash! : '');
+      expect(r).toMatchObject({ success: false, codigo: 'EMISSAO_NAO_AUTORIZADA' });
+      const [{ n }] = await banco.sql<{ n: number }[]>`select count(*)::int n from nfe_documentos where origem_id = ${vendaId}`;
+      expect(n).toBe(0);
+      expect(mock.chamadas).toHaveLength(0);
+    });
+
+    it('E. Edge inalcançável no envio (prontidão confirmada, nunca adquiriu): erro comprovado, reenvio explícito libera UMA nova tentativa', async () => {
+      // Garantia anterior preservada: a prontidão respondeu, mas a nfe-emitir
+      // ficou inalcançável no envio.
+      const fechadaNoEnvio: GatewayNfe = {
+        ...criarGatewayEdge({ urlFuncoes: `http://127.0.0.1:${await portaLivre()}`, segredo: SEGREDO, timeoutMs: 5_000 }),
+        verificarEmissao: () => gatewayEdge().verificarEmissao!(),
+      };
+      const { r, d } = await emiteCom(fechadaNoEnvio);
       expect(d).toMatchObject({ status: 'error', envioIncerto: false, envioProcessandoEm: null, invoiceId: null });
       expect(d.erroDetalhes).toMatchObject({ tipo: 'sem_resposta_edge', prova: 'processamento_nao_adquirido' });
       expect(r.data.avisos.map((a) => a.codigo)).toEqual(['EMISSAO_NAO_REALIZADA']);
@@ -493,6 +511,8 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
         modo: 'mock',
         async emitir() { return { tipo: 'ignorada', motivo: 'nao_reivindicado', mensagem: 'teste: não envia' }; },
         async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'teste' }; },
+        // 6D.10: dublê da Edge também responde à nfe-prontidao (emissão habilitada)
+        async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true }; },
       };
       const { vendaId } = await criarVenda(banco.db);
       const prep = await prepararNfeServico(ctx(semEnvio), vendaId);

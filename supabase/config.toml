@@ -30,6 +30,10 @@ verify_jwt = false
 [functions.nfe-conciliar]
 verify_jwt = false
 
+# Chamada interna (x-fiscal-secret): só diz se a emissão está habilitada.
+[functions.nfe-prontidao]
+verify_jwt = false
+
 [functions.nfe-cancelar]
 verify_jwt = false
 

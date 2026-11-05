@@ -86,7 +86,7 @@ export default function NfePage() {
         {painel && <SeloConfiguracaoFiscal configuracao={painel.configuracao} />}
         {painel && !painel.emissaoHabilitada && (
           <span className="text-xs text-fg-muted" data-aviso="emissao-desabilitada">
-            A emissão com a Notaas ainda não está habilitada neste ambiente; é possível preparar e conferir as vendas.
+            Emissão de NF-e temporariamente desabilitada. A preparação e a consulta de documentos continuam disponíveis.
           </span>
         )}
       </div>

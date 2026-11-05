@@ -36,7 +36,7 @@ const ATOR = ATOR_TESTE;
 describe.skipIf(!temBancoDescartavel)('E3 — fluxo transacional da NF-e (Postgres descartável)', { timeout: 30_000 }, () => {
   let banco: BancoDescartavel;
   const ctx = (gateway: GatewayMock | typeof gatewayDesativado, regras = REGRAS, db = banco.db): ContextoNfe =>
-    ({ db, gateway, ator: ATOR, regras });
+    ({ db, gateway, ator: ATOR, regras, emissaoAutorizada: true });
 
   beforeAll(async () => {
     banco = await criarBancoDescartavel();
@@ -328,6 +328,28 @@ describe.skipIf(!temBancoDescartavel)('E3 — fluxo transacional da NF-e (Postgr
       const hash = await hashPreparado(vendaId, g);
       const r = await emitirNfeHomologacaoServico(ctx(g), vendaId, hash);
       expect(r.success && r.data.avisos.map((a) => a.codigo)).toContain('ALERTA_AMBIENTE_PRODUCAO');
+      const [d] = await docs(vendaId);
+      expect(d.tpAmb).toBe(1);
+    });
+
+    it('6D.10 — tpAmb ausente: "não informado", sem alerta; a consulta de status grava tp_amb 2', async () => {
+      const aceitaSemTpAmb = { ...respostas.aceita('queued'), tpAmb: null };
+      const g = criarGatewayMock({ emitir: aceitaSemTpAmb, status: respostas.status('issued') });
+      const { vendaId } = await criarVenda();
+      const hash = await hashPreparado(vendaId, g);
+      const r = await emitirNfeHomologacaoServico(ctx(g), vendaId, hash);
+      const codigos = r.success ? r.data.avisos.map((a) => a.codigo) : [];
+      expect(codigos).toContain('AMBIENTE_NAO_INFORMADO');
+      expect(codigos).not.toContain('ALERTA_AMBIENTE_PRODUCAO');
+      let [d] = await docs(vendaId);
+      expect(d.tpAmb).toBeNull();
+      expect(d.retornoApi).toMatchObject({ tpAmb: null, alertaAmbiente: false });
+      const ev = await banco.sql<{ e: string }[]>`select dados_novos->>'evento' e from audit_logs where registro_id = ${d.id} order by created_at`;
+      expect(ev.map((x) => x.e)).not.toContain('NFE_ALERTA_AMBIENTE_PRODUCAO');
+
+      await consultarStatusNfeServico(ctx(g), d.id);
+      [d] = await docs(vendaId);
+      expect(d).toMatchObject({ status: 'issued', tpAmb: 2 });
     });
   });
 

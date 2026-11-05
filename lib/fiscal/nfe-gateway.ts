@@ -130,6 +130,15 @@ export const resultadoConciliacaoSchema = z.discriminatedUnion('tipo', [
 ]);
 export type ResultadoConciliacaoGateway = z.infer<typeof resultadoConciliacaoSchema>;
 
+/**
+ * Resposta da Edge nfe-prontidao: só diz se a emissão está habilitada no
+ * ambiente das Edge Functions (Secret NFE_EMISSAO_HABILITADA no Supabase).
+ * Não lê banco nem fala com a Notaas.
+ */
+export const resultadoProntidaoSchema = z.object({ tipo: z.literal('prontidao'), emissaoHabilitada: z.boolean() }).strict();
+
+export type ProntidaoEmissao = { habilitada: true } | { habilitada: false; motivo: 'desabilitada' | 'indisponivel' };
+
 export interface PedidoConciliacao {
   documentoId: string;
   invoiceId: string;
@@ -144,6 +153,8 @@ export interface GatewayNfe {
   consultarStatus(pedido: { documentoId: string; invoiceId: string }): Promise<unknown>;
   /** Conciliação manual por invoiceId (só o gateway edge implementa). */
   conciliarInvoice?(pedido: PedidoConciliacao): Promise<unknown>;
+  /** A emissão está habilitada nas Edge Functions? (Edge nfe-prontidao) */
+  verificarEmissao?(): Promise<unknown>;
 }
 
 /**
@@ -187,6 +198,21 @@ export async function conciliarPeloGateway(gateway: GatewayNfe, pedido: PedidoCo
   }
 }
 
+/**
+ * Pergunta às Edge Functions se a emissão está habilitada. Fail-closed: sem
+ * o método, sem resposta, fora do contrato ou erro = não habilitada.
+ */
+export async function verificarEmissaoPeloGateway(gateway: GatewayNfe): Promise<ProntidaoEmissao> {
+  if (!gateway.verificarEmissao) return { habilitada: false, motivo: 'indisponivel' };
+  try {
+    const lido = resultadoProntidaoSchema.safeParse(await gateway.verificarEmissao());
+    if (!lido.success) return { habilitada: false, motivo: 'indisponivel' };
+    return lido.data.emissaoHabilitada ? { habilitada: true } : { habilitada: false, motivo: 'desabilitada' };
+  } catch {
+    return { habilitada: false, motivo: 'indisponivel' };
+  }
+}
+
 const INDISPONIVEL = 'Integração de emissão com a Notaas ainda não habilitada.';
 
 /** Gateway das actions na E3: nenhum documento é criado, nada sai para a rede. */
@@ -201,9 +227,10 @@ export const gatewayDesativado: GatewayNfe = {
 };
 
 /**
- * Gateway usado pelas actions. A emissão real só liga com a chave explícita
- * NFE_EMISSAO_HABILITADA=true (além do segredo interno e da URL do projeto);
- * sem ela, tudo segue recusado sem criar documento.
+ * Gateway usado pelas actions. Liga a integração com as Edge Functions
+ * (consultar status, conciliar) com NFE_EMISSAO_HABILITADA=true, o segredo
+ * interno e a URL do projeto; sem eles, tudo segue recusado sem criar
+ * documento. EMITIR exige também `emissaoAutorizada()`.
  */
 export function obterGatewayNfe(env: Record<string, string | undefined> = process.env): GatewayNfe {
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
@@ -212,4 +239,26 @@ export function obterGatewayNfe(env: Record<string, string | undefined> = proces
     return criarGatewayEdge({ urlFuncoes: `${url.replace(/\/+$/, '')}/functions/v1`, segredo });
   }
   return gatewayDesativado;
+}
+
+export const EMISSAO_DESABILITADA =
+  'Emissão de NF-e temporariamente desabilitada. A preparação e a consulta de documentos continuam disponíveis.';
+
+export const EMISSAO_NAO_CONFIRMADA =
+  'Não foi possível confirmar a autorização de emissão nas funções fiscais. Nada foi criado nem enviado; tente novamente em instantes.';
+
+/**
+ * Autorização operacional de EMITIR (e reenviar) no Worker, separada da
+ * integração. Só o literal "true" libera; ausente, outro valor ou falha ao
+ * ler = bloqueado. É a primeira das duas autorizações; a segunda é a flag
+ * NFE_EMISSAO_HABILITADA das Edge Functions, que o Next não enxerga e por
+ * isso pergunta à Edge nfe-prontidao (verificarEmissaoPeloGateway). As duas
+ * são conferidas ANTES de qualquer leitura ou gravação fiscal.
+ */
+export function emissaoAutorizada(env: Record<string, string | undefined> = process.env): boolean {
+  try {
+    return env.NFE_EMISSAO_AUTORIZADA === 'true';
+  } catch {
+    return false;
+  }
 }

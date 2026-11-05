@@ -23,7 +23,7 @@ const CHAVE = '31260911444777000161550010000000421000000420';
 const doc = (extra: Partial<DocumentoParaInforme> = {}): DocumentoParaInforme => ({
   status: 'queued', ambiente: 'homologacao', envioIncerto: false, envioProcessandoEm: null,
   numero: null, serie: null, chaveAcesso: null, protocolo: null, codigoStatus: null, motivo: null,
-  emitidaEm: null, valorTotal: '1480.00', valorProdutos: '1480.00', valorTributos: null, tpAmbConhecido: 2, ...extra,
+  emitidaEm: null, valorTotal: '1480.00', valorProdutos: '1480.00', valorTributos: null, tpAmb: null, tpAmbConhecido: 2, ...extra,
 });
 const issued = (extra: Partial<InformeNotaas> = {}): InformeNotaas => ({
   origem: 'status', status: 'issued', tpAmb: 2, numero: 42, serie: 1, chaveAcesso: CHAVE, protocolo: '131260000000042',
@@ -55,7 +55,8 @@ describe('planejaInforme', () => {
   });
 
   it('mesmo informe de novo: igual, sem mudança e sem evento (nada de auditoria duplicada)', () => {
-    const d = doc({ status: 'issued', numero: 42, serie: 1, chaveAcesso: CHAVE, protocolo: '131260000000042', codigoStatus: 100, motivo: 'Autorizado o uso da NF-e', emitidaEm: '2026-09-28T15:01:02.000Z', valorTributos: '0.00' });
+    // tpAmb: 2 — a primeira aplicação já gravou o ambiente (6D.10)
+    const d = doc({ status: 'issued', numero: 42, serie: 1, chaveAcesso: CHAVE, protocolo: '131260000000042', codigoStatus: 100, motivo: 'Autorizado o uso da NF-e', emitidaEm: '2026-09-28T15:01:02.000Z', valorTributos: '0.00', tpAmb: 2 });
     const p = planejaInforme(d, issued({ valorTributos: 0 }));
     expect(p).toMatchObject({ decisao: 'igual', mudanca: {}, evento: null, divergencias: [] });
   });
@@ -93,6 +94,37 @@ describe('planejaInforme', () => {
     // webhook sem tpAmb: vale o tpAmb 2 do 202 da emissão
     expect(planejaInforme(doc(), issued({ origem: 'webhook', tpAmb: null })).autorizacaoConfirmada).toBe(true);
     expect(planejaInforme(doc({ ambiente: 'producao' }), issued())).toMatchObject({ decisao: 'recusar', autorizacaoConfirmada: false });
+  });
+
+  describe('6D.10 — tpAmb: 1 produção, 2 homologação, null não informado', () => {
+    it('tpAmb nulo nunca alerta e não grava nada', () => {
+      for (const origem of ['status', 'webhook'] as const) {
+        const p = planejaInforme(doc({ tpAmbConhecido: null }), issued({ origem, tpAmb: null }));
+        expect(p.alertaAmbiente).toBe(false);
+        expect(p.avisos.map((a) => a.codigo)).not.toContain('ALERTA_AMBIENTE_PRODUCAO');
+        expect(p.mudanca.tpAmb).toBeUndefined();
+      }
+    });
+
+    it('consulta de status com tpAmb 2 grava tp_amb, inclusive em nota já autorizada (complemento auditado)', () => {
+      expect(planejaInforme(doc(), issued({ tpAmb: 2 })).mudanca.tpAmb).toBe(2);
+      const jaAutorizada = doc({ status: 'issued', chaveAcesso: issued().chaveAcesso!, protocolo: issued().protocolo!, codigoStatus: 100, numero: 1, serie: 1 });
+      const p = planejaInforme(jaAutorizada, issued({ tpAmb: 2, numero: 1, serie: 1 }));
+      expect(p).toMatchObject({ decisao: 'igual', mudanca: { tpAmb: 2 }, evento: 'NFE_DADOS_FISCAIS_COMPLEMENTADOS', alertaAmbiente: false });
+    });
+
+    it('gravado uma vez: mesmo valor não muda nada; valor diferente vira divergência (e tpAmb 1 alerta)', () => {
+      expect(planejaInforme(doc({ tpAmb: 2 }), issued({ tpAmb: 2 })).mudanca.tpAmb).toBeUndefined();
+      const p = planejaInforme(doc({ tpAmb: 2 }), issued({ tpAmb: 1 }));
+      expect(p.mudanca.tpAmb).toBeUndefined();
+      expect(p.divergencias).toContain('tpAmb');
+      expect(p.alertaAmbiente).toBe(true);
+    });
+
+    it('autorização comprovada usa o tp_amb gravado quando o informe não traz', () => {
+      const p = planejaInforme(doc({ tpAmb: 2, tpAmbConhecido: null }), issued({ origem: 'webhook', tpAmb: null }));
+      expect(p.autorizacaoConfirmada).toBe(true);
+    });
   });
 
   it('tpAmb 1: aplica o fato (a nota existe), mas alerta e não valida', () => {

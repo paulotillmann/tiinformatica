@@ -296,6 +296,12 @@ function DadosFiscais({ t, onCopiar }: { t: TentativaNfeVisao; onCopiar: (chave:
         <div><dt className="text-fg-muted">Protocolo</dt><dd className="font-mono text-fg-primary">{t.protocolo ?? '—'}</dd></div>
         <div><dt className="text-fg-muted">Data de emissão</dt><dd className="text-fg-primary">{dataHora(t.emitidaEm)}</dd></div>
         <div><dt className="text-fg-muted">cStat</dt><dd className="font-mono text-fg-primary">{t.codigoStatus ?? '—'}</dd></div>
+        <div>
+          <dt className="text-fg-muted">Ambiente (Notaas)</dt>
+          <dd className={t.tpAmb === 1 ? 'font-semibold text-rose-600' : 'text-fg-primary'} data-tp-amb={t.tpAmb ?? 'nao-informado'}>
+            {t.tpAmb === 2 ? 'Homologação (tpAmb 2)' : t.tpAmb === 1 ? 'PRODUÇÃO (tpAmb 1)' : 'Não informado — use "Consultar status"'}
+          </dd>
+        </div>
         <div><dt className="text-fg-muted">Valor</dt><dd className="font-mono text-fg-primary">{moeda(t.valorTotal)}</dd></div>
         {t.motivo && <div className="sm:col-span-2"><dt className="text-fg-muted">xMotivo</dt><dd className="text-fg-primary">{t.motivo}</dd></div>}
       </dl>

@@ -56,6 +56,7 @@ interface LinhaDoc {
   protocolo: string | null;
   codigoStatus: number | null;
   motivo: string | null;
+  tpAmb: number | null;
   emitidaEm: Date | null;
   valorTotal: string | null;
   valorProdutos: string | null;
@@ -73,7 +74,7 @@ export async function aplicaInforme(
   const [doc] = await tx<LinhaDoc[]>`
     select id, status, ambiente, invoice_id as "invoiceId", tentativa, envio_incerto as "envioIncerto",
            envio_processando_em as "envioProcessandoEm", numero, serie, chave_acesso as "chaveAcesso",
-           protocolo, codigo_status as "codigoStatus", motivo, emitida_em as "emitidaEm",
+           protocolo, codigo_status as "codigoStatus", motivo, tp_amb as "tpAmb", emitida_em as "emitidaEm",
            valor_total as "valorTotal", valor_produtos as "valorProdutos", valor_tributos as "valorTributos",
            retorno_api as "retornoApi"
       from nfe_documentos where id = ${documentoId} for update`;
@@ -111,6 +112,7 @@ export async function aplicaInforme(
         protocolo = coalesce(${m.protocolo ?? null}, protocolo),
         codigo_status = coalesce(${m.codigoStatus ?? null}::int, codigo_status),
         motivo = coalesce(${m.motivo ?? null}, motivo),
+        tp_amb = coalesce(${m.tpAmb ?? null}::int, tp_amb),
         emitida_em = coalesce(${m.emitidaEm ?? null}::text::timestamptz, emitida_em),
         valor_total = coalesce(${m.valorTotal ?? null}::numeric, valor_total),
         valor_produtos = coalesce(${m.valorProdutos ?? null}::numeric, valor_produtos),
@@ -136,6 +138,7 @@ export async function aplicaInforme(
                 invoice_id: op.vinculaInvoiceId ?? doc.invoiceId,
                 codigo_status: m.codigoStatus ?? doc.codigoStatus,
                 tentativa: doc.tentativa,
+                ...(m.tpAmb ? { tp_amb: m.tpAmb } : {}),
                 ...(plano.alertaAmbiente ? { alerta_ambiente: true, tp_amb: inf.tpAmb } : {}),
                 ...(plano.divergencias.length ? { divergencias: plano.divergencias } : {}),
                 ...op.auditoriaExtra,

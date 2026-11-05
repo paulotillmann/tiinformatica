@@ -5,13 +5,15 @@
 //
 // O gateway vem de obterGatewayNfe(): sem NFE_EMISSAO_HABILITADA=true é o
 // `gatewayDesativado` — preparar funciona; emitir, reenviar e conciliar por
-// invoiceId recusam sem criar nada e nada sai para a Notaas.
+// invoiceId recusam sem criar nada e nada sai para a Notaas. Emitir e
+// reenviar exigem também NFE_EMISSAO_AUTORIZADA=true no Worker e a flag
+// NFE_EMISSAO_HABILITADA das Edges, confirmada pela Edge nfe-prontidao.
 
 import { headers } from 'next/headers';
 import { db } from '@/lib/db/client';
 import { auth } from '@/lib/auth/server';
 import { userCanAccessRoute } from '@/lib/auth/permissions';
-import { obterGatewayNfe } from '@/lib/fiscal/nfe-gateway';
+import { emissaoAutorizada, obterGatewayNfe, verificarEmissaoPeloGateway } from '@/lib/fiscal/nfe-gateway';
 import { regrasOperacaoNfe } from '@/lib/fiscal/nfe-regras';
 import {
   detalharNfeVenda,
@@ -71,7 +73,20 @@ async function exigeAcessoNfe(rotaExtra?: string): Promise<AtorNfe> {
 }
 
 function contexto(ator: AtorNfe): ContextoNfe {
-  return { db, gateway: obterGatewayNfe(), ator, regras: regrasOperacaoNfe() };
+  return { db, gateway: obterGatewayNfe(), ator, regras: regrasOperacaoNfe(), emissaoAutorizada: emissaoAutorizada() };
+}
+
+/**
+ * O que a tela pode oferecer: as mesmas condições que as actions conferem.
+ * A Edge nfe-prontidao só é consultada quando o Worker já autoriza; sem
+ * resposta segura, a emissão aparece indisponível.
+ */
+async function opcoesPainel(ator: AtorNfe) {
+  const ctx = contexto(ator);
+  const emissaoAutorizada = ctx.emissaoAutorizada && ctx.gateway.modo !== 'desativado'
+    ? (await verificarEmissaoPeloGateway(ctx.gateway)).habilitada
+    : false;
+  return { gatewayModo: ctx.gateway.modo, emissaoAutorizada, podeConciliar: await podeConciliar(ator) };
 }
 
 /** Nunca repassa ao navegador a mensagem crua do banco ou do gateway. */
@@ -97,7 +112,7 @@ export async function prepararNfe(vendaId: string): Promise<ResultadoNfe<Prepara
     const ctx = contexto(ator);
     const r = await prepararNfeServico(ctx, vendaId);
     if (!r.success) return r;
-    return { success: true, data: await visaoPreparacao(db, r.data, { gatewayModo: ctx.gateway.modo, podeConciliar: await podeConciliar(ator) }) };
+    return { success: true, data: await visaoPreparacao(db, r.data, await opcoesPainel(ator)) };
   } catch (err) {
     return falha('prepararNfe', err, 'Falha ao preparar a NF-e.');
   }
@@ -107,7 +122,7 @@ export async function prepararNfe(vendaId: string): Promise<ResultadoNfe<Prepara
 export async function listarPainelNfe(): Promise<ResultadoNfe<PainelNfe>> {
   try {
     const ator = await exigeAcessoNfe();
-    return { success: true, data: await listarPainelNfeServico(db, { gatewayModo: contexto(ator).gateway.modo, podeConciliar: await podeConciliar(ator) }) };
+    return { success: true, data: await listarPainelNfeServico(db, await opcoesPainel(ator)) };
   } catch (err) {
     return falha('listarPainelNfe', err, 'Falha ao carregar as NF-e.');
   }
@@ -120,7 +135,7 @@ export async function detalharNfe(vendaId: string): Promise<ResultadoNfe<Detalhe
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vendaId ?? '')) {
       return { success: false, codigo: 'PARAMETRO_INVALIDO', error: 'Venda inválida.' };
     }
-    const detalhe = await detalharNfeVenda(db, vendaId, { gatewayModo: contexto(ator).gateway.modo, podeConciliar: await podeConciliar(ator) });
+    const detalhe = await detalharNfeVenda(db, vendaId, await opcoesPainel(ator));
     if (!detalhe) return { success: false, codigo: 'VENDA_NAO_ENCONTRADA', error: 'Venda não encontrada.' };
     return { success: true, data: detalhe };
   } catch (err) {

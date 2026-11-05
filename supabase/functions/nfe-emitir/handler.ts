@@ -140,7 +140,7 @@ export function criaHandlerEmitir(deps: DepsEmitir) {
 // ── Persistência ─────────────────────────────────────────────────────────────
 
 interface Mudanca {
-  set: { status?: string; envio_incerto?: boolean; motivo?: string; invoice_id?: string; retorno_api?: unknown };
+  set: { status?: string; envio_incerto?: boolean; motivo?: string; invoice_id?: string; retorno_api?: unknown; tp_amb?: 1 | 2 };
   detalhes: Record<string, unknown> | null;
   evento: string;
   /**
@@ -170,6 +170,7 @@ async function registra(sql: postgres.Sql, doc: { id: string; tentativa: number;
             envio_incerto = coalesce(${s.envio_incerto ?? null}::boolean, envio_incerto),
             motivo = coalesce(${s.motivo ?? null}, motivo),
             invoice_id = coalesce(${s.invoice_id ?? null}, invoice_id),
+            tp_amb = coalesce(${s.tp_amb ?? null}::int, tp_amb),
             retorno_api = coalesce(${s.retorno_api ? tx.json(s.retorno_api as postgres.JSONValue) : null}::jsonb, retorno_api),
             erro_detalhes = coalesce(${m.detalhes ? tx.json(m.detalhes as postgres.JSONValue) : null}::jsonb, erro_detalhes),
             envio_processando_em = null,
@@ -212,12 +213,14 @@ async function persisteResultado(
 ): Promise<Record<string, unknown>> {
   switch (r.tipo) {
     case 'aceita': {
-      const alerta = r.tpAmb !== 2;
-      if (alerta) log(`[nfe-emitir] ALERTA documento=${doc.id} tpAmb=${r.tpAmb ?? 'ausente'} (esperado 2 = homologação)`);
+      // Só tpAmb 1 é produção. O 202 costuma vir sem tpAmb: isso é "não
+      // informado" (a consulta de status confirma depois), nunca alerta.
+      const alerta = r.tpAmb === 1;
+      if (alerta) log(`[nfe-emitir] ALERTA documento=${doc.id} tpAmb=1 (esperado 2 = homologação)`);
       const retorno = { tipo: 'aceita', status: r.status, tpAmb: r.tpAmb, criadaEm: r.criadaEm, httpStatus: r.httpStatus, alertaAmbiente: alerta };
       try {
         const gravou = await registra(sql, doc, {
-          set: { invoice_id: r.invoiceId, status: 'queued', envio_incerto: false, retorno_api: retorno },
+          set: { invoice_id: r.invoiceId, status: 'queued', envio_incerto: false, retorno_api: retorno, ...(r.tpAmb !== null ? { tp_amb: r.tpAmb } : {}) },
           detalhes: null,
           evento: alerta ? 'NFE_ALERTA_AMBIENTE_PRODUCAO' : 'NFE_ENVIO_ACEITO',
           marcador,

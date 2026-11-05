@@ -52,8 +52,8 @@ describe('apresentação segura (sem banco)', () => {
 
 describe.skipIf(!temBancoDescartavel)('E5 — leitura da tela /nfe (Postgres descartável)', { timeout: 30_000 }, () => {
   let banco: BancoDescartavel;
-  const ctx = (gateway: GatewayNfe, regras = REGRAS_TESTE): ContextoNfe => ({ db: banco.db, gateway, ator: ATOR_TESTE, regras });
-  const op = (gateway: GatewayNfe, podeConciliar = true) => ({ gatewayModo: gateway.modo, podeConciliar });
+  const ctx = (gateway: GatewayNfe, regras = REGRAS_TESTE): ContextoNfe => ({ db: banco.db, gateway, ator: ATOR_TESTE, regras, emissaoAutorizada: true });
+  const op = (gateway: GatewayNfe, podeConciliar = true) => ({ gatewayModo: gateway.modo, podeConciliar, emissaoAutorizada: true });
 
   beforeAll(async () => {
     banco = await criarBancoDescartavel();

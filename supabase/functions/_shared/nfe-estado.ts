@@ -118,6 +118,8 @@ export interface DocumentoParaInforme {
   valorTotal: string | null;
   valorProdutos: string | null;
   valorTributos: string | null;
+  /** tp_amb gravado no documento (1, 2 ou null = ainda não informado). */
+  tpAmb: number | null;
   /** tpAmb conhecido de antes (202 da emissão), quando o informe não traz. */
   tpAmbConhecido: 1 | 2 | null;
 }
@@ -131,6 +133,8 @@ export interface MudancaDocumento {
   protocolo?: string;
   codigoStatus?: number;
   motivo?: string;
+  /** 1 = produção, 2 = homologação; só quando a Notaas informa. */
+  tpAmb?: 1 | 2;
   /** ISO 8601 */
   emitidaEm?: string;
   valorTotal?: string;
@@ -209,7 +213,9 @@ export function planejaInforme(doc: DocumentoParaInforme, inf: InformeNotaas): P
     return plano;
   }
 
-  const tpAmb = inf.tpAmb ?? doc.tpAmbConhecido;
+  // tpAmb nulo é "não informado", nunca alerta: só tpAmb 1 é produção.
+  const tpAmbGravado = doc.tpAmb === 1 || doc.tpAmb === 2 ? doc.tpAmb : null;
+  const tpAmb = inf.tpAmb ?? tpAmbGravado ?? doc.tpAmbConhecido;
   if (inf.tpAmb === 1) {
     plano.alertaAmbiente = true;
     plano.avisos.push({ codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: 'A Notaas informou tpAmb = 1 (produção) para um documento de homologação.' });
@@ -235,9 +241,9 @@ export function planejaInforme(doc: DocumentoParaInforme, inf: InformeNotaas): P
   }
 
   let complementou = false;
-  const umaVez = <K extends 'numero' | 'serie' | 'chaveAcesso' | 'protocolo'>(campo: K, valor: MudancaDocumento[K] | null | undefined) => {
+  const umaVez = <K extends 'numero' | 'serie' | 'chaveAcesso' | 'protocolo' | 'tpAmb'>(campo: K, valor: MudancaDocumento[K] | null | undefined) => {
     if (valor === null || valor === undefined) return;
-    const gravado = doc[campo];
+    const gravado = campo === 'tpAmb' ? tpAmbGravado : doc[campo];
     if (gravado === null) {
       (m as Record<string, unknown>)[campo] = valor;
       complementou = true;
@@ -245,6 +251,9 @@ export function planejaInforme(doc: DocumentoParaInforme, inf: InformeNotaas): P
       plano.divergencias.push(campo);
     }
   };
+
+  // Ambiente vale para qualquer status: guarda o primeiro tpAmb informado.
+  umaVez('tpAmb', inf.tpAmb);
 
   if (efetivo === 'issued' || efetivo === 'cancelled') {
     umaVez('chaveAcesso', chaveValida(inf.chaveAcesso));

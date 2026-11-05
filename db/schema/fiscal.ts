@@ -159,6 +159,10 @@ export const nfeDocumentos = pgTable(
     protocolo: text('protocolo'),
     codigoStatus: integer('codigo_status'),
     motivo: text('motivo'),
+    // tpAmb informado pela Notaas (202, webhook ou consulta de status):
+    // 1 = produção, 2 = homologação, NULL = ainda não informado. Gravado uma
+    // vez; valor posterior diferente vira divergência, não sobrescreve.
+    tpAmb: integer('tp_amb'),
 
     valorProdutos: numeric('valor_produtos', { precision: 14, scale: 2 }),
     valorTotal: numeric('valor_total', { precision: 14, scale: 2 }),
@@ -221,6 +225,7 @@ export const nfeDocumentos = pgTable(
     ),
     check('nfe_documentos_anterior_check', sql`${table.documentoAnteriorId} <> ${table.id}`),
     check('nfe_documentos_payload_hash_check', sql`${table.payloadHash} ~ '^[0-9a-f]{64}$'`),
+    check('nfe_documentos_tp_amb_check', sql`${table.tpAmb} IS NULL OR ${table.tpAmb} IN (1, 2)`),
     // Só se envia o que foi gravado e conferido.
     check(
       'nfe_documentos_envio_payload_check',

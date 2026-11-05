@@ -94,7 +94,7 @@ describe('lista e indicadores', () => {
     const regiao = screen.getByRole('region', { name: 'Indicadores de NF-e' });
     expect(within(regiao).getAllByText('0')).toHaveLength(5);
     expect(screen.getByText(/Configuração fiscal não validada/)).toBeInTheDocument();
-    expect(screen.getByText(/emissão com a Notaas ainda não está habilitada/)).toBeInTheDocument();
+    expect(screen.getByText(/Emissão de NF-e temporariamente desabilitada/)).toBeInTheDocument();
   });
 
   it('3. lista real: venda, cliente mascarado, valor, número/série, situação', async () => {
@@ -224,6 +224,18 @@ describe('preparação', () => {
     expect(acoesNfe.emitirNfeHomologacao).not.toHaveBeenCalled();
   });
 
+  it('9b. integração ligada, sem NFE_EMISSAO_AUTORIZADA: venda sem pendências, botão desabilitado e aviso na página', async () => {
+    const mensagem = 'Emissão de NF-e temporariamente desabilitada. A preparação e a consulta de documentos continuam disponíveis.';
+    const d = await abrePrevia(previa({ bloqueios: [], emissao: { permitido: false, motivo: mensagem } }));
+    expect(within(d).getByText(mensagem)).toBeInTheDocument();
+    const emitir = within(d).getByRole('button', { name: /Emitir NF-e em homologação/ });
+    expect(emitir).toBeDisabled();
+    fireEvent.click(emitir);
+    expect(acoesNfe.emitirNfeHomologacao).not.toHaveBeenCalled();
+    // o painel aberto por abrePrevia vem com emissaoHabilitada: false
+    expect(screen.getByText(mensagem, { selector: '[data-aviso="emissao-desabilitada"]' })).toBeInTheDocument();
+  });
+
   it('10. emissão em andamento: botão desabilitado e com loading; clique duplo não repete a action', async () => {
     let conclui!: (v: unknown) => void;
     acoesNfe.emitirNfeHomologacao.mockReturnValue(new Promise((r) => (conclui = r)));
@@ -259,6 +271,21 @@ describe('detalhe', () => {
     fireEvent.click(within(dados).getByRole('button', { name: 'Copiar chave de acesso' }));
     await waitFor(() => expect(escreve).toHaveBeenCalledWith(CHAVE));
     expect(dados.querySelector('[data-aviso="sem-numero"]')).toBeNull();
+  });
+
+  it('13b. 6D.10 — ambiente informado pela Notaas: homologação, produção em destaque, ou "não informado"', async () => {
+    const casos: Array<[1 | 2 | null, string]> = [
+      [2, 'Homologação (tpAmb 2)'],
+      [1, 'PRODUÇÃO (tpAmb 1)'],
+      [null, 'Não informado — use "Consultar status"'],
+    ];
+    for (const [tpAmb, texto] of casos) {
+      const d = await abreDetalhe([autorizada({ tpAmb })]);
+      const dados = d.querySelector('[data-dados="autorizacao"]') as HTMLElement;
+      const campo = dados.querySelector(`[data-tp-amb="${tpAmb ?? 'nao-informado'}"]`) as HTMLElement;
+      expect(campo).toHaveTextContent(texto);
+      cleanup();
+    }
   });
 
   it('14. autorizada pelo webhook, ainda sem número/série: estado parcial aceito, não é erro', async () => {

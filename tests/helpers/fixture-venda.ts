@@ -69,6 +69,6 @@ export async function hashAtualDoDocumento(db: Db, documentoId: string): Promise
   const { gatewayDesativado } = await import('@/lib/fiscal/nfe-gateway');
   const [d] = await db.select({ vendaId: nfeDocumentos.origemId }).from(nfeDocumentos).where(eq(nfeDocumentos.id, documentoId));
   if (!d) return 'f'.repeat(64);
-  const r = await prepararNfeServico({ db, gateway: gatewayDesativado, ator: ATOR_TESTE, regras: REGRAS_TESTE }, d.vendaId);
+  const r = await prepararNfeServico({ db, gateway: gatewayDesativado, ator: ATOR_TESTE, regras: REGRAS_TESTE, emissaoAutorizada: false }, d.vendaId);
   return r.success && r.data.payloadHash ? r.data.payloadHash : 'f'.repeat(64);
 }

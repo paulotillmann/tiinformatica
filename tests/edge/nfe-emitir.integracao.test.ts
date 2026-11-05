@@ -70,13 +70,15 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
   let logsEdge = '';
   let desfazTrava: () => void;
 
-  const ctx = (gateway: GatewayNfe): ContextoNfe => ({ db: banco.db, gateway, ator: ATOR_TESTE, regras: REGRAS_TESTE });
+  const ctx = (gateway: GatewayNfe): ContextoNfe => ({ db: banco.db, gateway, ator: ATOR_TESTE, regras: REGRAS_TESTE, emissaoAutorizada: true });
   const gatewayEdge = (segredo = SEGREDO) => criarGatewayEdge({ urlFuncoes: edgeUrl, segredo, timeoutMs: 15_000 });
   /** Cria e reivindica o documento SEM chamar a Edge (a Edge é chamada à mão no teste). */
   const reivindicaSemEnviar: GatewayNfe = {
     modo: 'mock',
     async emitir() { return { tipo: 'ignorada', motivo: 'nao_reivindicado', mensagem: 'teste: não envia' }; },
     async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'teste' }; },
+    // 6D.10: dublê da Edge também responde à nfe-prontidao (emissão habilitada)
+    async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true }; },
   };
 
   async function documentoReivindicado(opcoes?: Parameters<typeof criarVenda>[1]) {
@@ -188,10 +190,23 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       expect(mock.chamadas).toHaveLength(0);
     });
 
-    it('segredo errado pelo gateway do Next → recusada, documento em error, nada enviado', async () => {
+    it('6D.10 — segredo errado pelo gateway do Next: a prontidão recusa (401) e nada é criado nem enviado', async () => {
       const { vendaId } = await criarVenda(banco.db);
       const prep = await prepararNfeServico(ctx(gatewayEdge('errado')), vendaId);
       const r = await emitirNfeHomologacaoServico(ctx(gatewayEdge('errado')), vendaId, prep.success ? prep.data.payloadHash! : '');
+      expect(r).toMatchObject({ success: false, codigo: 'EMISSAO_NAO_AUTORIZADA' });
+      const [{ n }] = await banco.sql<{ n: number }[]>`select count(*)::int n from nfe_documentos where origem_id = ${vendaId}`;
+      expect(n).toBe(0);
+      expect(mock.chamadas).toHaveLength(0);
+    });
+
+    it('segredo errado só no envio (prontidão confirmada) → recusada, documento em error, nada enviado', async () => {
+      // Garantia anterior preservada: se a nfe-emitir recusar a chamada, a
+      // tentativa termina em error comprovado e nada sai para a Notaas.
+      const hibrido: GatewayNfe = { ...gatewayEdge('errado'), verificarEmissao: () => gatewayEdge().verificarEmissao!() };
+      const { vendaId } = await criarVenda(banco.db);
+      const prep = await prepararNfeServico(ctx(hibrido), vendaId);
+      const r = await emitirNfeHomologacaoServico(ctx(hibrido), vendaId, prep.success ? prep.data.payloadHash! : '');
       expect(r).toMatchObject({ success: true, data: { documento: { status: 'error', invoiceId: null } } });
       expect(mock.chamadas).toHaveLength(0);
     });
@@ -241,7 +256,7 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       }
     });
 
-    it('app liberado + Edge sem flag (duas chaves): pelo Next vira error comprovado, 0 chamadas à Notaas', async () => {
+    it('6D.10 — app liberado + Edge sem flag: o Next pergunta à nfe-prontidao e recusa ANTES de criar documento', async () => {
       const bloqueada = await subirEdge(null);
       try {
         const gw = criarGatewayEdge({ urlFuncoes: bloqueada.url, segredo: SEGREDO, timeoutMs: 15_000 });
@@ -250,13 +265,32 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
         if (!prep.success || !prep.data.payloadHash) throw new Error('preparação falhou');
         const eventosAntes = await eventosFiscais();
         const r = await emitirNfeHomologacaoServico(ctx(gw), vendaId, prep.data.payloadHash);
-        expect(r).toMatchObject({ success: true, data: { documento: { status: 'error', invoiceId: null, envioIncerto: false } } });
-        if (r.success) expect((await linha(r.data.documento.id)).motivo).toContain('INTEGRACAO_DESATIVADA');
+        expect(r).toMatchObject({ success: false, codigo: 'EMISSAO_NAO_AUTORIZADA' });
+        const [{ n }] = await banco.sql<{ n: number }[]>`select count(*)::int n from nfe_documentos where origem_id = ${vendaId}`;
+        expect(n).toBe(0); // nenhuma tentativa criada
         expect(mock.chamadas).toHaveLength(0);
         expect(await eventosFiscais()).toBe(eventosAntes);
       } finally {
         bloqueada.processo.kill();
       }
+    });
+
+    it('6D.10 — nfe-prontidao no Deno: só booleano, mesma regra da nfe-emitir, autenticação antes', async () => {
+      const chamaProntidao = async (url: string, headers: Record<string, string> = { 'x-fiscal-secret': SEGREDO }) => {
+        const resp = await fetch(`${url}/nfe-prontidao`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' });
+        return { status: resp.status, corpo: (await resp.json()) as Record<string, unknown> };
+      };
+      for (const [flag, esperado] of [['true', true], [null, false], ['false', false], ['TRUE', false], [' true', false]] as const) {
+        const edge = await subirEdge(flag);
+        try {
+          expect(await chamaProntidao(edge.url)).toEqual({ status: 200, corpo: { tipo: 'prontidao', emissaoHabilitada: esperado } });
+          expect((await chamaProntidao(edge.url, {})).status).toBe(401);
+          expect((await chamaProntidao(edge.url, { 'x-fiscal-secret': 'errado' })).status).toBe(401);
+        } finally {
+          edge.processo.kill();
+        }
+      }
+      expect(mock.chamadas).toHaveLength(0); // prontidão nunca fala com a Notaas
     });
 
     it('flag "true" só deixa seguir para as demais validações (mock local, nunca a Notaas real)', async () => {
@@ -376,6 +410,7 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       expect(d.invoiceId).toBe(r.corpo.invoiceId);
       expect(d).toMatchObject({ status: 'queued', envioIncerto: false, envioProcessandoEm: null });
       expect(d.retornoApi).toMatchObject({ tipo: 'aceita', tpAmb: 2, alertaAmbiente: false });
+      expect(d.tpAmb).toBe(2); // 6D.10: tpAmb informado no 202 vai para a coluna
       expect(await eventos(doc.id)).toEqual([
         ['INSERT', 'NFE_EMISSAO_INICIADA', 'Teste'],
         ['UPDATE', 'NFE_ENVIO_ACEITO', 'Edge nfe-emitir'],
@@ -400,20 +435,35 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       expect(mock.chamadas).toHaveLength(1);
     });
 
-    it('17. tpAmb = 1 ou ausente: invoiceId mantido, alerta registrado e devolvido', async () => {
-      for (const [cenario, tpAmb] of [['202_tpamb1', 1], ['202_sem_tpamb', null]] as const) {
-        mock.reinicia(cenario);
-        const { vendaId } = await criarVenda(banco.db);
-        const prep = await prepararNfeServico(ctx(gatewayEdge()), vendaId);
-        const r = await emitirNfeHomologacaoServico(ctx(gatewayEdge()), vendaId, prep.success ? prep.data.payloadHash! : '');
-        expect(r.success && r.data.avisos.map((a) => a.codigo)).toContain('ALERTA_AMBIENTE_PRODUCAO');
-        const id = r.success ? r.data.documento.id : '';
-        const d = await linha(id);
-        expect(d.invoiceId).toBeTruthy();
-        expect(d.retornoApi).toMatchObject({ tpAmb, alertaAmbiente: true });
-        expect((await eventos(id)).map((e) => e[1])).toEqual(['NFE_EMISSAO_INICIADA', 'NFE_ALERTA_AMBIENTE_PRODUCAO']);
-      }
+    it('17. tpAmb = 1: invoiceId mantido, alerta registrado e devolvido', async () => {
+      mock.reinicia('202_tpamb1');
+      const { vendaId } = await criarVenda(banco.db);
+      const prep = await prepararNfeServico(ctx(gatewayEdge()), vendaId);
+      const r = await emitirNfeHomologacaoServico(ctx(gatewayEdge()), vendaId, prep.success ? prep.data.payloadHash! : '');
+      expect(r.success && r.data.avisos.map((a) => a.codigo)).toContain('ALERTA_AMBIENTE_PRODUCAO');
+      const id = r.success ? r.data.documento.id : '';
+      const d = await linha(id);
+      expect(d.invoiceId).toBeTruthy();
+      expect(d.retornoApi).toMatchObject({ tpAmb: 1, alertaAmbiente: true });
+      expect(d.tpAmb).toBe(1);
+      expect((await eventos(id)).map((e) => e[1])).toEqual(['NFE_EMISSAO_INICIADA', 'NFE_ALERTA_AMBIENTE_PRODUCAO']);
       expect(logsEdge).toMatch(/ALERTA documento=[0-9a-f-]{36} tpAmb=1/);
+    });
+
+    it('17b. 6D.10 — tpAmb ausente no 202: "não informado", SEM alerta de produção', async () => {
+      mock.reinicia('202_sem_tpamb');
+      const { vendaId } = await criarVenda(banco.db);
+      const prep = await prepararNfeServico(ctx(gatewayEdge()), vendaId);
+      const r = await emitirNfeHomologacaoServico(ctx(gatewayEdge()), vendaId, prep.success ? prep.data.payloadHash! : '');
+      const codigos = r.success ? r.data.avisos.map((a) => a.codigo) : [];
+      expect(codigos).toContain('AMBIENTE_NAO_INFORMADO');
+      expect(codigos).not.toContain('ALERTA_AMBIENTE_PRODUCAO');
+      const id = r.success ? r.data.documento.id : '';
+      const d = await linha(id);
+      expect(d.invoiceId).toBeTruthy();
+      expect(d.retornoApi).toMatchObject({ tpAmb: null, alertaAmbiente: false });
+      expect(d.tpAmb).toBeNull();
+      expect((await eventos(id)).map((e) => e[1])).toEqual(['NFE_EMISSAO_INICIADA', 'NFE_ENVIO_ACEITO']);
     });
 
     it('27. 202 sem invoiceId → incerto, sem retry', async () => {
@@ -553,6 +603,8 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
         modo: 'edge',
         async emitir(p) { await gatewayEdge().emitir(p); throw new Error('processo do Next caiu'); },
         async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'x' }; },
+        // 6D.10: a prontidão é a da Edge real (Deno)
+        async verificarEmissao() { return gatewayEdge().verificarEmissao!(); },
       };
       const { vendaId } = await criarVenda(banco.db);
       const prep = await prepararNfeServico(ctx(edgeQueCai), vendaId);
@@ -718,6 +770,8 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
           return { tipo: 'aceita', invoiceId, status: 'queued', tpAmb: 2, criadaEm: null };
         },
         async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'x' }; },
+        // 6D.10: dublê da Edge também responde à nfe-prontidao (emissão habilitada)
+        async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true }; },
       };
       const { vendaId } = await criarVenda(banco.db);
       const prep = await prepararNfeServico(ctx(edgeSemBanco), vendaId);
