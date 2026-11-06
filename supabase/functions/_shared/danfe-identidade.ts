@@ -1,5 +1,5 @@
-// Identidade visual FIXA do DANFE (n„o vem do XML): logomarca e site da
-// TI Inform·tica. Gerado de public/img/logo_tiinformatica.png (reduzida para
+// Identidade visual FIXA do DANFE (n√£o vem do XML): logomarca e site da
+// TI Inform√°tica. Gerado de public/img/logo_tiinformatica.png (reduzida para
 // 200x197 px, fundo branco, PNG). sha256 do PNG: 49909f44a751df1f5e8acbbdb6266d02ae9c6e5b700fdf9650bae2931d884eb9
 
 export const SITE_EMITENTE = 'www.tiinformatica.net';
