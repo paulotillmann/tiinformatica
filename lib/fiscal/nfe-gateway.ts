@@ -155,6 +155,10 @@ export interface GatewayNfe {
   conciliarInvoice?(pedido: PedidoConciliacao): Promise<unknown>;
   /** A emissão está habilitada nas Edge Functions? (Edge nfe-prontidao) */
   verificarEmissao?(): Promise<unknown>;
+  /** XML autorizado (Edge nfe-xml). Só leitura; lido por nfe-arquivos.ts. */
+  obterXml?(pedido: { documentoId: string }): Promise<unknown>;
+  /** PDF do DANFE (Edge nfe-danfe). Só leitura; lido por nfe-arquivos.ts. */
+  gerarDanfe?(pedido: { documentoId: string }): Promise<unknown>;
 }
 
 /**

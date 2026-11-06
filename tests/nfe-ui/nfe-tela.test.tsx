@@ -3,7 +3,7 @@
 // Nenhuma rede, nenhum banco.
 
 import * as React from 'react';
-import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll, afterEach } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen, fireEvent, waitFor, within, act, cleanup } from '@testing-library/react';
@@ -77,9 +77,11 @@ describe('1/36. código da tela', () => {
     }
   });
 
-  it('nenhuma ação de DANFE, XML, cancelamento ou inutilização ligada; nada fala com a Notaas direto', () => {
-    expect(fontes).not.toMatch(/nfe-danfe|nfe-xml|nfe-cancelar|cancelarNfe|baixarDanfe|baixarXml/i);
+  it('sem cancelamento/inutilização; DANFE e XML só pela rota /api/nfe; nada fala com a Notaas ou com as Edges direto', () => {
+    expect(fontes).not.toMatch(/nfe-danfe|nfe-xml|nfe-cancelar|cancelarNfe|inutilizarNfe/i);
     expect(fontes).not.toMatch(/fetch\(|notaas\.com|functions\/v1|x-fiscal-secret|x-api-key/i);
+    // o único endereço de arquivo que a tela conhece é a rota própria
+    expect([...fontes.matchAll(/`(\/api\/[^`]*)`/g)].map((x) => x[1])).toEqual(['/api/nfe/${encodeURIComponent(documentoId)}/${p.arquivo}?finalidade=${p.finalidade}']);
     // regra fiscal não é refeita no navegador
     expect(fontes).not.toMatch(/\.cfop|\.csosn|\.ncm|cstPisCofins/);
   });
@@ -373,13 +375,106 @@ describe('detalhe', () => {
     expect(within(d).queryByRole('button', { name: /Reenviar/ })).toBeNull();
   });
 
-  it('32/33/36. HTML sem segredo, payload, snapshot, documento completo; sem DANFE/XML/cancelar', async () => {
-    const d = await abreDetalhe([autorizada()]);
+  it('32/33/36. HTML sem segredo, payload, snapshot, documento completo; sem cancelar', async () => {
+    const d = await abreDetalhe([autorizada({ acoes: acoes({ arquivos: { permitido: true, motivo: null } }) })]);
     const html = document.body.innerHTML;
     for (const proibido of ['ntaas_', 'x-api-key', 'x-fiscal-secret', 'FISCAL_EDGE_SECRET', 'SERVICE_ROLE', 'postgres://', '"payload', 'payloadEnvio', 'snapshot', '11222333000181', '11.222.333/0001-81']) {
       expect(html).not.toContain(proibido);
     }
-    expect(within(d).queryByRole('button', { name: /DANFE|XML|Cancelar NF-e|Inutilizar/i })).toBeNull();
+    expect(within(d).queryByRole('button', { name: /Cancelar NF-e|Inutilizar/i })).toBeNull();
+  });
+});
+
+// ── 6E.6. DANFE e XML ────────────────────────────────────────────────────────
+describe('DANFE e XML', () => {
+  const liberado = () => autorizada({ acoes: acoes({ arquivos: { permitido: true, motivo: null } }) });
+  const BOTOES = ['Visualizar DANFE', 'Imprimir DANFE', 'Baixar DANFE', 'Baixar XML'];
+  let fetchFalso: ReturnType<typeof vi.fn>;
+  const respostaPdf = () => new Response(new Blob(['%PDF-1.7']), {
+    status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="DANFE-${CHAVE}.pdf"` },
+  });
+
+  beforeEach(() => {
+    fetchFalso = vi.fn();
+    vi.stubGlobal('fetch', fetchFalso);
+    URL.createObjectURL = vi.fn(() => 'blob:teste');
+    URL.revokeObjectURL = vi.fn();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('nota autorizada liberada pelo servidor: os quatro botões', async () => {
+    const d = await abreDetalhe([liberado()]);
+    for (const b of BOTOES) expect(within(d).getByRole('button', { name: b })).toBeEnabled();
+  });
+
+  it('sem liberação do servidor (ex.: não autorizada): nenhum botão, motivo explicado', async () => {
+    const d = await abreDetalhe([tentativa()]);
+    for (const b of BOTOES) expect(within(d).queryByRole('button', { name: b })).toBeNull();
+    expect(within(d).getByText(/DANFE e XML só existem para NF-e autorizada ou cancelada/)).toBeInTheDocument();
+  });
+
+  it('cancelada: botões e aviso da marca CANCELADA', async () => {
+    const d = await abreDetalhe([autorizada({ status: 'cancelled', situacao: 'CANCELADA', acoes: acoes({ arquivos: { permitido: true, motivo: null } }) })]);
+    expect(within(d).getByRole('button', { name: 'Baixar DANFE' })).toBeInTheDocument();
+    expect(within(d).getByText(/marca "NF-e CANCELADA"/)).toBeInTheDocument();
+  });
+
+  it('Baixar XML: pede SÓ à rota própria e relê o detalhe (o acesso entra nos eventos)', async () => {
+    const d = await abreDetalhe([liberado()]);
+    fetchFalso.mockResolvedValue(new Response(new Blob(['<nfeProc/>']), {
+      status: 200, headers: { 'content-type': 'application/xml', 'content-disposition': `attachment; filename="${CHAVE}-procNFe.xml"` },
+    }));
+    const chamadasAntes = acoesNfe.detalharNfe.mock.calls.length;
+    fireEvent.click(within(d).getByRole('button', { name: 'Baixar XML' }));
+    await waitFor(() => expect(acoesNfe.detalharNfe.mock.calls.length).toBeGreaterThan(chamadasAntes));
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+    expect(fetchFalso.mock.calls[0][0]).toBe(`/api/nfe/${DOC_ID}/xml?finalidade=baixar`);
+    expect(avisosToast.error).not.toHaveBeenCalled();
+  });
+
+  it('recusa da rota (ex.: sem permissão) vira a mensagem do servidor; nada é aberto', async () => {
+    const d = await abreDetalhe([liberado()]);
+    fetchFalso.mockResolvedValue(Response.json({ error: 'Seu perfil não tem acesso à NF-e.' }, { status: 403 }));
+    fireEvent.click(within(d).getByRole('button', { name: 'Baixar DANFE' }));
+    await waitFor(() => expect(avisosToast.error).toHaveBeenCalledWith('Seu perfil não tem acesso à NF-e.'));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('Visualizar: abre a aba no clique e mostra o PDF nela; erro fecha a aba', async () => {
+    const d = await abreDetalhe([liberado()]);
+    const aba = { location: { href: '' }, close: vi.fn() };
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(aba as unknown as Window);
+    fetchFalso.mockResolvedValueOnce(respostaPdf());
+    fireEvent.click(within(d).getByRole('button', { name: 'Visualizar DANFE' }));
+    await waitFor(() => expect(aba.location.href).toBe('blob:teste'));
+    expect(fetchFalso.mock.calls[0][0]).toBe(`/api/nfe/${DOC_ID}/danfe?finalidade=visualizar`);
+
+    fetchFalso.mockResolvedValueOnce(Response.json({ error: 'Falhou.' }, { status: 502 }));
+    fireEvent.click(within(d).getByRole('button', { name: 'Visualizar DANFE' }));
+    await waitFor(() => expect(aba.close).toHaveBeenCalled());
+    expect(avisosToast.error).toHaveBeenCalledWith('Falhou.');
+    abrir.mockRestore();
+  });
+
+  it('Visualizar com pop-up bloqueado: avisa e não busca nada', async () => {
+    const d = await abreDetalhe([liberado()]);
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(within(d).getByRole('button', { name: 'Visualizar DANFE' }));
+    expect(avisosToast.error).toHaveBeenCalledWith(expect.stringMatching(/bloqueou a nova aba/));
+    expect(fetchFalso).not.toHaveBeenCalled();
+    abrir.mockRestore();
+  });
+
+  it('enquanto gera, os botões ficam desabilitados (clique duplo não repete)', async () => {
+    const d = await abreDetalhe([liberado()]);
+    let libera!: (r: Response) => void;
+    fetchFalso.mockReturnValue(new Promise<Response>((r) => { libera = r; }));
+    fireEvent.click(within(d).getByRole('button', { name: 'Baixar DANFE' }));
+    await waitFor(() => expect(within(d).getByRole('button', { name: /Baixar XML/ })).toBeDisabled());
+    fireEvent.click(within(d).getByRole('button', { name: /Baixar DANFE/ }));
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+    await act(async () => { libera(respostaPdf()); });
+    await waitFor(() => expect(within(d).getByRole('button', { name: 'Baixar XML' })).toBeEnabled());
   });
 });
 

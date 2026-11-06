@@ -1,16 +1,14 @@
 // Edge Function: nfe-danfe
 //
-// Estrutura criada na Parte 1 da integração NF-e (Notaas). Destino final:
-// GET /nfe/invoices/{id}/danfe — PDF do DANFE.
-//
-// Por enquanto só autentica a chamada interna (header x-fiscal-secret, enviado
-// pelo servidor Next) e responde 501 — nenhuma requisição sai para a Notaas.
+// Recebe { documentoId } do servidor Next (header x-fiscal-secret) e devolve o
+// PDF do DANFE, gerado na hora a partir do XML autorizado (o mesmo que a
+// nfe-xml guarda e serve). Nada do PDF é guardado. Lógica em handler.ts.
 
-import { exigeChamadaInterna, naoImplementado } from '../_shared/fiscal.ts';
+import { criaHandlerDanfe } from './handler.ts';
+import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { TIMEOUT_XML_MS } from '../_shared/nfe-xml.ts';
 
-Deno.serve((req) => {
-  const barrada = exigeChamadaInterna(req);
-  if (barrada) return barrada;
-
-  return naoImplementado('nfe-danfe');
-});
+Deno.serve(criaHandlerDanfe({
+  sql: sqlDoAmbiente(),
+  notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_XML_MS', TIMEOUT_XML_MS),
+}));

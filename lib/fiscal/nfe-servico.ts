@@ -183,7 +183,7 @@ const IDX_ORIGEM_ATIVA = 'nfe_documentos_origem_ativa_idx';
 const UQ_CHAVE_IDEMPOTENCIA = 'nfe_documentos_chave_idempotencia_unique';
 const UQ_DOCUMENTO_ANTERIOR = 'nfe_documentos_documento_anterior_id_unique';
 
-function auditoria(ator: AtorNfe, acao: 'INSERT' | 'UPDATE', registroId: string, dadosAntigos: unknown, dadosNovos: Record<string, unknown>) {
+export function auditoria(ator: AtorNfe, acao: 'INSERT' | 'UPDATE', registroId: string, dadosAntigos: unknown, dadosNovos: Record<string, unknown>) {
   // audit_logs_acao_check (produção) aceita só INSERT/UPDATE/DELETE/LOGIN/LOGOFF;
   // o evento específico vai em dados_novos.evento. Nunca payload nem snapshot.
   return {

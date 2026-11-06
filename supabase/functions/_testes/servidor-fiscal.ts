@@ -2,7 +2,7 @@
 // Supabase). Sobe os MESMOS handlers e a MESMA fiação de Secrets dos index.ts
 // das funções fiscais numa porta local, roteando pelo nome da função como a
 // plataforma faz (/nfe-emitir, /nfe-status, /nfe-webhook, /nfe-conciliar,
-// /nfe-prontidao, /nfe-xml).
+// /nfe-prontidao, /nfe-xml, /nfe-danfe).
 //
 // Deve rodar com --allow-net=127.0.0.1,localhost: o Deno recusa qualquer
 // outro host antes de abrir conexão.
@@ -14,6 +14,7 @@ import { criaHandlerWebhook } from '../nfe-webhook/handler.ts';
 import { criaHandlerConciliar } from '../nfe-conciliar/handler.ts';
 import { criaHandlerProntidao } from '../nfe-prontidao/handler.ts';
 import { criaHandlerXml } from '../nfe-xml/handler.ts';
+import { criaHandlerDanfe } from '../nfe-danfe/handler.ts';
 import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
 import { exigeChamadaInterna, NOTAAS_API_KEY, NOTAAS_WEBHOOK_SECRET } from '../_shared/fiscal.ts';
 import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
@@ -34,6 +35,9 @@ const rotas: Record<string, (req: Request) => Promise<Response>> = {
     notaasConfigurada: NOTAAS_API_KEY !== '',
   }),
   '/nfe-xml': criaHandlerXml({
+    sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_XML_MS', TIMEOUT_XML_MS),
+  }),
+  '/nfe-danfe': criaHandlerDanfe({
     sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_XML_MS', TIMEOUT_XML_MS),
   }),
 };

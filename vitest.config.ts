@@ -12,6 +12,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, './'),
+      // Edge Functions importam pacotes npm como no Deno ("npm:pkg@versão").
+      'npm:pdf-lib@1.17.1': 'pdf-lib',
     },
   },
 });

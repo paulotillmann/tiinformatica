@@ -24,6 +24,7 @@ import {
   type ResultadoPreparacaoNfe,
 } from './nfe-servico';
 import { EMISSAO_DESABILITADA, type GatewayNfe } from './nfe-gateway';
+import { motivoRecusaArquivos } from './nfe-arquivos';
 
 // ── Tipos da tela ────────────────────────────────────────────────────────────
 
@@ -37,6 +38,8 @@ export interface AcoesDocumentoNfe {
   consultarStatus: AcaoDisponivel;
   conciliar: AcaoDisponivel;
   reenviar: AcaoDisponivel;
+  /** Visualizar/imprimir/baixar o DANFE e baixar o XML autorizado. */
+  arquivos: AcaoDisponivel;
 }
 
 export interface TentativaNfeVisao {
@@ -110,12 +113,15 @@ export type EventoNfe =
   | 'NFE_CONCILIACAO_NECESSARIA'
   | 'NFE_CONCILIACAO_RESOLVIDA'
   | 'NFE_WEBHOOK_REJEITADO'
-  | 'NFE_CONFIGURACAO_VALIDADA';
+  | 'NFE_CONFIGURACAO_VALIDADA'
+  | 'NFE_XML_ARMAZENADO'
+  | 'NFE_DANFE_GERADO'
+  | 'NFE_XML_BAIXADO';
 
 const EVENTOS_VISIVEIS = new Set<string>([
   'NFE_EMISSAO_INICIADA', 'NFE_NOVA_TENTATIVA', 'NFE_ENVIO_ACEITO', 'NFE_ALERTA_AMBIENTE_PRODUCAO', 'NFE_STATUS_ATUALIZADO',
   'NFE_DADOS_FISCAIS_COMPLEMENTADOS', 'NFE_ERRO', 'NFE_ENVIO_INCERTO', 'NFE_CONCILIACAO_NECESSARIA', 'NFE_CONCILIACAO_RESOLVIDA',
-  'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA',
+  'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA', 'NFE_XML_ARMAZENADO', 'NFE_DANFE_GERADO', 'NFE_XML_BAIXADO',
 ]);
 
 export interface EventoNfeVisao {
@@ -246,7 +252,13 @@ export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocu
   else if (!c.emissaoAutorizada) reenviar = nao(EMISSAO_DESABILITADA);
   else reenviar = ok;
 
-  return { consultarStatus, conciliar, reenviar };
+  let arquivos: AcaoDisponivel;
+  const recusaArquivos = motivoRecusaArquivos(doc);
+  if (recusaArquivos) arquivos = nao(recusaArquivos);
+  else if (c.gatewayModo === 'desativado') arquivos = nao(INTEGRACAO_DESATIVADA);
+  else arquivos = ok;
+
+  return { consultarStatus, conciliar, reenviar, arquivos };
 }
 
 function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaNfeVisao {

@@ -82,6 +82,7 @@
     "eslint": "^10.9.1",
     "eslint-config-next": "^16.3.2",
     "jsdom": "^30.0.1",
+    "pdf-lib": "1.17.1",
     "prettier": "^3.9.6",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "react-grab": "^0.2.0",

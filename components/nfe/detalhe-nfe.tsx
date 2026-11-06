@@ -5,10 +5,12 @@
 // (acoes.*.permitido, calculado pelas mesmas regras que as actions usam para
 // recusar); a action confere tudo de novo ao executar.
 //
-// Sem DANFE, XML ou cancelamento nesta etapa.
+// DANFE (visualizar, imprimir, baixar) e XML (baixar) só para NF-e autorizada
+// ou cancelada; a rota /api/nfe/... confere tudo de novo e audita. Sem
+// cancelamento nesta etapa.
 
 import * as React from 'react';
-import { AlertTriangle, CheckCircle2, Copy, FileText, HelpCircle, Loader2, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, Download, Eye, FileCode, FileText, HelpCircle, Loader2, Printer, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
 import { consultarStatusNfe, detalharNfe } from '@/app/actions/nfe';
@@ -18,6 +20,7 @@ import { ConciliacaoDialogo } from './conciliacao-dialogo';
 import { ReenvioDialogo } from './reenvio-dialogo';
 import { STATUS_ROTULO, SeloEnvioIncerto, SeloSituacao } from './situacao';
 import { chaveEmBlocos, dataHora, moeda, numeroSerie, numeroVenda } from './formato';
+import { buscarArquivoNfe, imprimirBlob, mostrarNaAba, salvarBlob, type AcaoArquivo } from './arquivos-nfe';
 
 const EVENTOS: Record<EventoNfe, string> = {
   NFE_EMISSAO_INICIADA: 'Emissão iniciada',
@@ -32,9 +35,19 @@ const EVENTOS: Record<EventoNfe, string> = {
   NFE_CONCILIACAO_RESOLVIDA: 'Conciliação resolvida',
   NFE_WEBHOOK_REJEITADO: 'Aviso da Notaas rejeitado (dados conflitantes)',
   NFE_CONFIGURACAO_VALIDADA: 'Configuração fiscal validada',
+  NFE_XML_ARMAZENADO: 'XML autorizado guardado',
+  NFE_DANFE_GERADO: 'DANFE gerado',
+  NFE_XML_BAIXADO: 'XML baixado',
 };
 
-const ACOES_ROTULO = { consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e' } as const;
+const ACOES_ROTULO = { consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e', arquivos: 'DANFE e XML' } as const;
+
+const BOTOES_ARQUIVO: Array<{ acao: AcaoArquivo; rotulo: string; Icone: typeof Eye }> = [
+  { acao: 'visualizar-danfe', rotulo: 'Visualizar DANFE', Icone: Eye },
+  { acao: 'imprimir-danfe', rotulo: 'Imprimir DANFE', Icone: Printer },
+  { acao: 'baixar-danfe', rotulo: 'Baixar DANFE', Icone: Download },
+  { acao: 'baixar-xml', rotulo: 'Baixar XML', Icone: FileCode },
+];
 
 interface Props {
   /** Montado com key={vendaId}: trocar de venda recria o painel. */
@@ -50,6 +63,7 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
   const [consultando, setConsultando] = React.useState(false);
   const [conciliando, setConciliando] = React.useState(false);
   const [reenviando, setReenviando] = React.useState(false);
+  const [arquivoEmAndamento, setArquivoEmAndamento] = React.useState<AcaoArquivo | null>(null);
 
   const carregar = React.useCallback(async (id: string) => {
     setErro(null);
@@ -95,6 +109,31 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
       toast.error('Não foi possível consultar o status agora. Tente novamente em instantes.');
     } finally {
       setConsultando(false);
+    }
+  };
+
+  const obterArquivo = async (acao: AcaoArquivo) => {
+    if (!atual || arquivoEmAndamento) return;
+    // A aba precisa abrir no clique; senão o navegador bloqueia o pop-up.
+    const aba = acao === 'visualizar-danfe' ? window.open('', '_blank') : null;
+    if (acao === 'visualizar-danfe' && !aba) {
+      toast.error('O navegador bloqueou a nova aba. Permita pop-ups deste site ou use "Baixar DANFE".');
+      return;
+    }
+    setArquivoEmAndamento(acao);
+    try {
+      const r = await buscarArquivoNfe(atual.id, acao);
+      if (!r.ok) {
+        aba?.close();
+        toast.error(r.erro);
+        return;
+      }
+      if (aba) mostrarNaAba(aba, r.blob);
+      else if (acao === 'imprimir-danfe') imprimirBlob(r.blob);
+      else salvarBlob(r.blob, r.nome);
+      await carregar(vendaId); // o acesso entra no histórico de eventos
+    } finally {
+      setArquivoEmAndamento(null);
     }
   };
 
@@ -157,6 +196,31 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
               </Button>
             )}
           </section>
+          {atual.acoes.arquivos.permitido && (
+            <section aria-labelledby="nfe-arquivos" className="space-y-2" data-secao="arquivos">
+              <h3 id="nfe-arquivos" className="text-sm font-bold text-fg-primary">DANFE e XML</h3>
+              <div className="flex flex-wrap gap-2">
+                {BOTOES_ARQUIVO.map(({ acao, rotulo, Icone }) => (
+                  <Button
+                    key={acao}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void obterArquivo(acao)}
+                    disabled={arquivoEmAndamento !== null}
+                    aria-busy={arquivoEmAndamento === acao}
+                    className="gap-1.5"
+                    data-acao={acao}
+                  >
+                    {arquivoEmAndamento === acao ? <Carregando rotulo="Gerando" /> : <Icone size={14} aria-hidden="true" />}
+                    {rotulo}
+                  </Button>
+                ))}
+              </div>
+              {atual.situacao === 'CANCELADA' && (
+                <p className="text-xs text-fg-muted">O DANFE desta nota sai com a marca &quot;NF-e CANCELADA&quot;.</p>
+              )}
+            </section>
+          )}
           {indisponiveis.length > 0 && (
             <details className="text-xs text-fg-muted">
               <summary className="cursor-pointer select-none">Por que algumas ações não aparecem?</summary>

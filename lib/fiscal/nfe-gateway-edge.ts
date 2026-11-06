@@ -15,6 +15,9 @@
 // nfe-conciliar. Nas duas, fora do contrato vira `falha` — nunca sucesso.
 // verificarEmissao chama a Edge nfe-prontidao (só lê a flag de emissão das
 // Edges); qualquer resposta fora do contrato bloqueia a emissão.
+//
+// obterXml (Edge nfe-xml) e gerarDanfe (Edge nfe-danfe) só leem: devolvem o
+// XML autorizado / o PDF, ou a falha como veio. Quem confere é nfe-arquivos.ts.
 
 import type { GatewayNfe } from './nfe-gateway';
 
@@ -28,6 +31,8 @@ export interface ConfigGatewayEdge {
   timeoutConsultaMs?: number;
   /** Prontidão: a Edge só lê um Secret; resposta lenta = bloqueado. */
   timeoutProntidaoMs?: number;
+  /** XML/DANFE: Notaas (15 s) na 1ª vez + geração do PDF. */
+  timeoutArquivoMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -103,6 +108,43 @@ export function criarGatewayEdge(cfg: ConfigGatewayEdge): GatewayNfe {
     },
     async verificarEmissao() {
       return chamaConsulta(`${cfg.urlFuncoes}/nfe-prontidao`, {}, cfg.timeoutProntidaoMs ?? 8_000);
+    },
+    async obterXml({ documentoId }) {
+      return chamaConsulta(`${cfg.urlFuncoes}/nfe-xml`, { documentoId }, cfg.timeoutArquivoMs ?? 30_000);
+    },
+    async gerarDanfe({ documentoId }) {
+      const controle = new AbortController();
+      const timer = setTimeout(() => controle.abort(), cfg.timeoutArquivoMs ?? 30_000);
+      try {
+        const resp = await f(`${cfg.urlFuncoes}/nfe-danfe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-fiscal-secret': cfg.segredo },
+          body: JSON.stringify({ documentoId }),
+          signal: controle.signal,
+        });
+        if (resp.status === 200 && (resp.headers.get('content-type') ?? '').startsWith('application/pdf')) {
+          return {
+            tipo: 'pdf',
+            pdf: new Uint8Array(await resp.arrayBuffer()),
+            xmlSha256: resp.headers.get('x-xml-sha256'),
+            folhas: Number(resp.headers.get('x-danfe-folhas')),
+          };
+        }
+        const texto = await resp.text();
+        try {
+          const lido = JSON.parse(texto);
+          if (lido && typeof lido === 'object' && 'tipo' in lido) return lido;
+        } catch {
+          // cai no retorno abaixo
+        }
+        return { tipo: 'falha', motivo: resp.status >= 500 ? 'erro_servidor' : 'recusada', mensagem: `Função fiscal respondeu HTTP ${resp.status}.` };
+      } catch {
+        return controle.signal.aborted
+          ? { tipo: 'falha', motivo: 'timeout', mensagem: 'Sem resposta da função fiscal.' }
+          : { tipo: 'falha', motivo: 'resposta_inesperada', mensagem: 'Falha de comunicação com a função fiscal.' };
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

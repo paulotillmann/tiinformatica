@@ -22,6 +22,7 @@ export const acoes = (extra: Partial<AcoesDocumentoNfe> = {}): AcoesDocumentoNfe
   consultarStatus: sim,
   conciliar: nao('Só uma tentativa enviada e ainda sem invoiceId pode ser conciliada.'),
   reenviar: nao('NF-e autorizada não pode ser reenviada.'),
+  arquivos: nao('DANFE e XML só existem para NF-e autorizada ou cancelada.'),
   ...extra,
 });
 
