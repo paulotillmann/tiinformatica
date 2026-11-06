@@ -89,7 +89,7 @@ describe('actions de NF-e', () => {
 
   it('toda action exportada confere sessão e permissão antes de qualquer coisa', () => {
     const todas = [...fonte.matchAll(/export async function (\w+)/g)].map((m) => m[1]);
-    expect(todas).toEqual(['prepararNfe', 'listarPainelNfe', 'detalharNfe', 'listarVendasParaNfe', 'emitirNfeHomologacao', 'consultarStatusNfe', 'reenviarNfeAposErro', 'conciliarNfe']);
+    expect(todas).toEqual(['prepararNfe', 'listarPainelNfe', 'detalharNfe', 'listarVendasParaNfe', 'emitirNfeHomologacao', 'consultarStatusNfe', 'reenviarNfeAposErro', 'conciliarNfe', 'cancelarNfe']);
     expect(exportadas).toEqual(todas);
   });
 
@@ -101,6 +101,10 @@ describe('actions de NF-e', () => {
   it('a conciliação exige também a permissão fiscal', () => {
     expect(fonte).toContain("const ROTA_FISCAL = '/admin/fiscal';");
     expect(fonte).toMatch(/export async function conciliarNfe\([^)]*\)[^{]*\{\s*try \{\s*const ator = await exigeAcessoNfe\(ROTA_FISCAL\);/);
+  });
+
+  it('o cancelamento exige também a permissão fiscal', () => {
+    expect(fonte).toMatch(/export async function cancelarNfe\([^)]*\)[^{]*\{\s*try \{\s*const ator = await exigeAcessoNfe\(ROTA_FISCAL\);/);
   });
 });
 

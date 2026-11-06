@@ -58,6 +58,8 @@ export interface ContextoNfe {
   regras: RegrasOperacaoNfe;
   /** Emitir/reenviar só com `true` (ver emissaoAutorizada em nfe-gateway.ts). */
   emissaoAutorizada: boolean;
+  /** Cancelar só com `true` (ver cancelamentoAutorizado em nfe-gateway.ts). */
+  cancelamentoAutorizado?: boolean;
 }
 
 export type CodigoErroNfe =
@@ -79,6 +81,10 @@ export type CodigoErroNfe =
   | 'EVIDENCIA_INSUFICIENTE'
   | 'EVENTOS_ORFAOS_PENDENTES'
   | 'ACESSO_NEGADO'
+  | 'CANCELAMENTO_NAO_AUTORIZADO'
+  | 'CONFIRMACAO_INVALIDA'
+  | 'CANCELAMENTO_RECUSADO'
+  | 'CANCELAMENTO_INCERTO'
   | 'FALHA_INTERNA';
 
 export type ResultadoNfe<T> =

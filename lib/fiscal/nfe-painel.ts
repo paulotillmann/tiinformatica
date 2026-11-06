@@ -23,7 +23,8 @@ import {
   type BancoNfe,
   type ResultadoPreparacaoNfe,
 } from './nfe-servico';
-import { EMISSAO_DESABILITADA, type GatewayNfe } from './nfe-gateway';
+import { CANCELAMENTO_DESABILITADO, EMISSAO_DESABILITADA, type GatewayNfe } from './nfe-gateway';
+import { prazoCancelamento, recusaCancelamento } from '@/supabase/functions/_shared/nfe-cancelamento';
 import { motivoRecusaArquivos } from './nfe-arquivos';
 
 // ── Tipos da tela ────────────────────────────────────────────────────────────
@@ -40,6 +41,8 @@ export interface AcoesDocumentoNfe {
   reenviar: AcaoDisponivel;
   /** Visualizar/imprimir/baixar o DANFE e baixar o XML autorizado. */
   arquivos: AcaoDisponivel;
+  /** Pedir o cancelamento à SEFAZ (Etapa 7). */
+  cancelar: AcaoDisponivel;
 }
 
 export interface TentativaNfeVisao {
@@ -64,6 +67,11 @@ export interface TentativaNfeVisao {
   criadoEm: string;
   atualizadoEm: string;
   statusConsultadoEm: string | null;
+  /** Fim do prazo legal de cancelamento (24 h após a autorização), se autorizada. */
+  prazoCancelamentoAte: string | null;
+  /** Pedido de cancelamento em aberto (aguardando a SEFAZ). */
+  cancelamentoSolicitadoEm: string | null;
+  canceladaEm: string | null;
   acoes: AcoesDocumentoNfe;
 }
 
@@ -116,12 +124,17 @@ export type EventoNfe =
   | 'NFE_CONFIGURACAO_VALIDADA'
   | 'NFE_XML_ARMAZENADO'
   | 'NFE_DANFE_GERADO'
-  | 'NFE_XML_BAIXADO';
+  | 'NFE_XML_BAIXADO'
+  | 'NFE_CANCELAMENTO_SOLICITADO'
+  | 'NFE_CANCELAMENTO_ACEITO'
+  | 'NFE_CANCELAMENTO_RECUSADO'
+  | 'NFE_CANCELAMENTO_INCERTO';
 
 const EVENTOS_VISIVEIS = new Set<string>([
   'NFE_EMISSAO_INICIADA', 'NFE_NOVA_TENTATIVA', 'NFE_ENVIO_ACEITO', 'NFE_ALERTA_AMBIENTE_PRODUCAO', 'NFE_STATUS_ATUALIZADO',
   'NFE_DADOS_FISCAIS_COMPLEMENTADOS', 'NFE_ERRO', 'NFE_ENVIO_INCERTO', 'NFE_CONCILIACAO_NECESSARIA', 'NFE_CONCILIACAO_RESOLVIDA',
   'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA', 'NFE_XML_ARMAZENADO', 'NFE_DANFE_GERADO', 'NFE_XML_BAIXADO',
+  'NFE_CANCELAMENTO_SOLICITADO', 'NFE_CANCELAMENTO_ACEITO', 'NFE_CANCELAMENTO_RECUSADO', 'NFE_CANCELAMENTO_INCERTO',
 ]);
 
 export interface EventoNfeVisao {
@@ -223,6 +236,10 @@ interface ContextoAcoes {
   podeConciliar: boolean;
   /** Autorização de emitir/reenviar; não afeta consultar nem conciliar. */
   emissaoAutorizada: boolean;
+  /** Trava NFE_CANCELAMENTO_AUTORIZADO do Worker. */
+  cancelamentoAutorizado?: boolean;
+  /** Relógio (testes). */
+  agora?: number;
   /** Esta é a última tentativa da venda. */
   ultima: boolean;
   /** A venda tem alguma tentativa em estado ativo. */
@@ -258,7 +275,16 @@ export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocu
   else if (c.gatewayModo === 'desativado') arquivos = nao(INTEGRACAO_DESATIVADA);
   else arquivos = ok;
 
-  return { consultarStatus, conciliar, reenviar, arquivos };
+  // Cancelar: mesmas regras da Edge, a trava do Worker e a tela fiscal (como conciliar).
+  let cancelar: AcaoDisponivel;
+  const recusaCancelar = recusaCancelamento(doc, c.agora ?? Date.now());
+  if (recusaCancelar) cancelar = nao(recusaCancelar.mensagem);
+  else if (c.gatewayModo === 'desativado') cancelar = nao(INTEGRACAO_DESATIVADA);
+  else if (c.cancelamentoAutorizado !== true) cancelar = nao(CANCELAMENTO_DESABILITADO);
+  else if (!c.podeConciliar) cancelar = nao('Seu perfil não tem acesso ao cancelamento fiscal.');
+  else cancelar = ok;
+
+  return { consultarStatus, conciliar, reenviar, arquivos, cancelar };
 }
 
 function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaNfeVisao {
@@ -282,6 +308,9 @@ function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaN
     criadoEm: doc.createdAt.toISOString(),
     atualizadoEm: doc.updatedAt.toISOString(),
     statusConsultadoEm: doc.statusConsultadoEm?.toISOString() ?? null,
+    prazoCancelamentoAte: doc.status === 'issued' ? prazoCancelamento(doc.emitidaEm)?.toISOString() ?? null : null,
+    cancelamentoSolicitadoEm: doc.status === 'issued' ? doc.cancelamentoSolicitadoEm?.toISOString() ?? null : null,
+    canceladaEm: doc.canceladaEm?.toISOString() ?? null,
     acoes,
   };
 }
@@ -301,6 +330,7 @@ export interface OpcoesPainel {
   gatewayModo: GatewayNfe['modo'];
   podeConciliar: boolean;
   emissaoAutorizada: boolean;
+  cancelamentoAutorizado?: boolean;
 }
 
 /** Limite de documentos carregados de uma vez (a tabela filtra no navegador). */

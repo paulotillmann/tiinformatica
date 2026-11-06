@@ -8,6 +8,11 @@
 //   GET  /api/v1/nfe/invoices/{id}/xml        conforme `cenarioXml`: nfeProc
 //                                             SINTÉTICO montado da nota do mock;
 //                                             cada pedido entra em `pedidosXml`.
+//   POST /api/v1/nfe/cancelar                 conforme `cenarioCancelamento`;
+//                                             cada pedido entra em
+//                                             `pedidosCancelamento`. 202 NÃO
+//                                             cancela: o teste confirma com
+//                                             muda(id, 'cancelled') (a SEFAZ).
 //
 // Cada 202 cria uma nota em `notas` (status queued, com o payload recebido).
 // O teste faz a nota andar (autoriza/rejeita/muda) e monta entregas de
@@ -64,6 +69,10 @@ export type CenarioXml =
   | 'tpamb1'
   | 'valor_diferente';
 
+export type CenarioCancelamento = 'normal' | '422_prazo' | '422_estado' | '404' | '401' | '429' | '500' | 'timeout';
+
+export interface PedidoCancelamentoMock { invoiceId: unknown; motivo: unknown; temApiKey: boolean; chaves: string[] }
+
 export type StatusNota = 'queued' | 'processing' | 'issued' | 'error' | 'cancelled' | 'inutilized';
 
 export interface ChamadaRecebida {
@@ -102,6 +111,9 @@ export interface NotaasMock {
   cenarioXml: CenarioXml;
   /** invoiceIds pedidos em GET /xml, em ordem. */
   pedidosXml: string[];
+  cenarioCancelamento: CenarioCancelamento;
+  /** Corpos recebidos em POST /nfe/cancelar, em ordem. */
+  pedidosCancelamento: PedidoCancelamentoMock[];
   /** Atraso antes de responder à emissão (ms). */
   atrasoMs: number;
   /** Atraso antes de responder ao status (ms). */
@@ -115,7 +127,8 @@ export interface NotaasMock {
   notas: Map<string, NotaMock>;
   /** Último invoiceId criado por um 202. */
   ultimoInvoice(): string;
-  autoriza(invoiceId: string): NotaMock;
+  /** dhRecbto padrão: 28/09/2026 (fora do prazo de cancelamento); passe outra para testar dentro dele. */
+  autoriza(invoiceId: string, dhRecbto?: string): NotaMock;
   rejeita(invoiceId: string): NotaMock;
   muda(invoiceId: string, status: StatusNota): NotaMock;
   /** Nota que existe na Notaas sem ter vindo de uma emissão deste teste. */
@@ -205,6 +218,8 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     cenarioStatus: 'normal',
     cenarioXml: 'normal',
     pedidosXml: [],
+    cenarioCancelamento: 'normal',
+    pedidosCancelamento: [],
     atrasoMs: 0,
     atrasoStatusMs: 0,
     aoReceber: null,
@@ -212,12 +227,12 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     filaStatus: [],
     notas,
     ultimoInvoice: () => ultimo,
-    autoriza(id) {
+    autoriza(id, dhRecbto = '2026-09-28T12:01:02-03:00') {
       const n = nota(id);
       const numero = ++seqNumero;
       Object.assign(n, {
         status: 'issued', numero, chaveAcesso: chaveDe(n.serie, numero), protocolo: `13126${String(numero).padStart(10, '0')}`,
-        cStat: 100, xMotivo: 'Autorizado o uso da NF-e', dhRecbto: '2026-09-28T12:01:02-03:00',
+        cStat: 100, xMotivo: 'Autorizado o uso da NF-e', dhRecbto,
       });
       return n;
     },
@@ -251,6 +266,8 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
       mock.cenarioStatus = 'normal';
       mock.cenarioXml = 'normal';
       mock.pedidosXml.length = 0;
+      mock.cenarioCancelamento = 'normal';
+      mock.pedidosCancelamento.length = 0;
       mock.atrasoMs = 0;
       mock.atrasoStatusMs = 0;
       mock.aoReceber = null;
@@ -330,6 +347,25 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     return responde(res, 200, corpo);
   }
 
+  function cancelar(req: IncomingMessage, res: ServerResponse, corpo: string) {
+    let c: Record<string, unknown> = {};
+    try { c = JSON.parse(corpo); } catch { c = {}; }
+    mock.pedidosCancelamento.push({ invoiceId: c.invoiceId, motivo: c.motivo, temApiKey: !!req.headers['x-api-key'], chaves: Object.keys(c).sort() });
+    switch (mock.cenarioCancelamento) {
+      case '422_prazo': return responde(res, 422, { error: { message: 'Prazo de cancelamento superior ao previsto na Legislação' } });
+      case '422_estado': return responde(res, 422, { error: { message: 'Nota não está autorizada' } });
+      case '404': return responde(res, 404, { error: { message: 'Invoice não encontrada' } });
+      case '401': return responde(res, 401, { error: { message: `x-api-key inválida: ${req.headers['x-api-key']}` } });
+      case '429': return responde(res, 429, { error: { message: 'Rate limit excedido' } }, { 'Retry-After': '30' });
+      case '500': return responde(res, 500, { error: { message: 'Erro interno' } });
+      case 'timeout': pendentes.add(res); return;
+    }
+    const n = typeof c.invoiceId === 'string' ? notas.get(c.invoiceId) : undefined;
+    if (!n) return responde(res, 404, { error: { message: 'Invoice não encontrada' } });
+    if (n.status !== 'issued') return responde(res, 422, { error: { message: 'Nota não está autorizada' } });
+    return responde(res, 202, { invoiceId: n.invoiceId, status: 'issued' });
+  }
+
   function xml(res: ServerResponse, invoiceId: string) {
     mock.pedidosXml.push(invoiceId);
     const comoXml = (corpo: string) => {
@@ -364,6 +400,7 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     req.on('data', (c) => (corpo += c));
     req.on('end', async () => {
       if (req.method === 'POST' && req.url === '/api/v1/nfe/emitir') return emitir(req, res, corpo);
+      if (req.method === 'POST' && req.url === '/api/v1/nfe/cancelar') return cancelar(req, res, corpo);
       const m = /^\/api\/v1\/nfe\/invoices\/([^/]+)\/status$/.exec(req.url ?? '');
       if (req.method === 'GET' && m) return status(req, res, decodeURIComponent(m[1]));
       const mx = /^\/api\/v1\/nfe\/invoices\/([^/]+)\/xml$/.exec(req.url ?? '');

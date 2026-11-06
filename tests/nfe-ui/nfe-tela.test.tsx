@@ -21,6 +21,7 @@ const acoesNfe = vi.hoisted(() => ({
   consultarStatusNfe: vi.fn(),
   reenviarNfeAposErro: vi.fn(),
   conciliarNfe: vi.fn(),
+  cancelarNfe: vi.fn(),
 }));
 vi.mock('@/app/actions/nfe', () => acoesNfe);
 
@@ -77,8 +78,8 @@ describe('1/36. código da tela', () => {
     }
   });
 
-  it('sem cancelamento/inutilização; DANFE e XML só pela rota /api/nfe; nada fala com a Notaas ou com as Edges direto', () => {
-    expect(fontes).not.toMatch(/nfe-danfe|nfe-xml|nfe-cancelar|cancelarNfe|inutilizarNfe/i);
+  it('sem inutilização; cancelar só pela action; DANFE e XML só pela rota /api/nfe; nada fala com a Notaas ou com as Edges direto', () => {
+    expect(fontes).not.toMatch(/nfe-danfe|nfe-xml|nfe-cancelar|inutilizarNfe/i);
     expect(fontes).not.toMatch(/fetch\(|notaas\.com|functions\/v1|x-fiscal-secret|x-api-key/i);
     // o único endereço de arquivo que a tela conhece é a rota própria
     expect([...fontes.matchAll(/`(\/api\/[^`]*)`/g)].map((x) => x[1])).toEqual(['/api/nfe/${encodeURIComponent(documentoId)}/${p.arquivo}?finalidade=${p.finalidade}']);
@@ -382,6 +383,80 @@ describe('detalhe', () => {
       expect(html).not.toContain(proibido);
     }
     expect(within(d).queryByRole('button', { name: /Cancelar NF-e|Inutilizar/i })).toBeNull();
+  });
+});
+
+// ── Etapa 7. Cancelamento ───────────────────────────────────────────────────
+describe('cancelamento', () => {
+  const MOTIVO = 'Venda desfeita a pedido do cliente';
+  const liberada = (extra: Partial<Parameters<typeof autorizada>[0]> = {}) => autorizada({
+    prazoCancelamentoAte: '2026-09-21T15:01:02.000Z',
+    acoes: acoes({ cancelar: { permitido: true, motivo: null } }),
+    ...extra,
+  });
+  const abreDialogo = async () => {
+    const d = await abreDetalhe([liberada()]);
+    fireEvent.click(within(d).getByRole('button', { name: 'Cancelar NF-e' }));
+    return screen.findByRole('dialog', { name: 'Cancelar NF-e' });
+  };
+
+  it('botão só quando o servidor libera; senão, o motivo aparece', async () => {
+    const d = await abreDetalhe([autorizada({ acoes: acoes({ cancelar: { permitido: false, motivo: 'O prazo legal de cancelamento (24 horas após a autorização) já terminou.' } }) })]);
+    expect(within(d).queryByRole('button', { name: 'Cancelar NF-e' })).toBeNull();
+    expect(within(d).getByText(/prazo legal de cancelamento/)).toBeInTheDocument();
+  });
+
+  it('autorizada dentro do prazo: botão e prazo nos dados da NF-e', async () => {
+    const d = await abreDetalhe([liberada()]);
+    expect(within(d).getByRole('button', { name: 'Cancelar NF-e' })).toBeEnabled();
+    expect(d.querySelector('[data-prazo-cancelamento]')).not.toBeNull();
+  });
+
+  it('etapa 1: motivo com menos de 15 caracteres não avança', async () => {
+    const c = await abreDialogo();
+    fireEvent.change(within(c).getByLabelText(/Motivo do cancelamento/), { target: { value: 'curto' } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Continuar' }));
+    expect(within(c).getByText(/entre 15 e 255 caracteres/)).toBeInTheDocument();
+    expect(acoesNfe.cancelarNfe).not.toHaveBeenCalled();
+  });
+
+  it('etapa 2: só libera com o número certo E a ciência; envia motivo e número', async () => {
+    acoesNfe.cancelarNfe.mockResolvedValue(ok({ resultado: 'SOLICITADO', documento: {} }));
+    const c = await abreDialogo();
+    fireEvent.change(within(c).getByLabelText(/Motivo do cancelamento/), { target: { value: MOTIVO } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Continuar' }));
+    const confirmar = within(c).getByRole('button', { name: /Cancelar NF-e definitivamente/ });
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(c).getByLabelText(/digite o número da NF-e/), { target: { value: '41' } });
+    fireEvent.click(within(c).getByRole('checkbox'));
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(c).getByLabelText(/digite o número da NF-e/), { target: { value: '42' } });
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(acoesNfe.cancelarNfe).toHaveBeenCalledWith(DOC_ID, MOTIVO, '42'));
+    await waitFor(() => expect(avisosToast.success).toHaveBeenCalledWith(expect.stringMatching(/Cancelamento solicitado/)));
+    expect(acoesNfe.cancelarNfe).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa do servidor aparece no diálogo; nada é dado como cancelado', async () => {
+    acoesNfe.cancelarNfe.mockResolvedValue(falha('Prazo de cancelamento superior ao previsto na Legislação', 'CANCELAMENTO_RECUSADO'));
+    const c = await abreDialogo();
+    fireEvent.change(within(c).getByLabelText(/Motivo do cancelamento/), { target: { value: MOTIVO } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Continuar' }));
+    fireEvent.change(within(c).getByLabelText(/digite o número da NF-e/), { target: { value: '42' } });
+    fireEvent.click(within(c).getByRole('checkbox'));
+    fireEvent.click(within(c).getByRole('button', { name: /Cancelar NF-e definitivamente/ }));
+    expect(await within(c).findByText(/Prazo de cancelamento superior/)).toBeInTheDocument();
+    expect(avisosToast.success).not.toHaveBeenCalled();
+  });
+
+  it('pedido em aberto: aviso "aguardando a SEFAZ"; cancelada: data do cancelamento', async () => {
+    let d = await abreDetalhe([autorizada({ cancelamentoSolicitadoEm: '2026-09-20T16:00:00.000Z' })]);
+    expect(within(d).getByText(/Cancelamento solicitado — aguardando a SEFAZ/)).toBeInTheDocument();
+    cleanup();
+    d = await abreDetalhe([autorizada({ status: 'cancelled', situacao: 'CANCELADA', canceladaEm: '2026-09-20T16:05:00.000Z' })]);
+    expect(within(d).getByText(/^NF-e cancelada em/)).toBeInTheDocument();
+    expect(d.querySelector('[data-cancelada-em]')).not.toBeNull();
   });
 });
 

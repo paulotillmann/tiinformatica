@@ -18,6 +18,10 @@
 //
 // obterXml (Edge nfe-xml) e gerarDanfe (Edge nfe-danfe) só leem: devolvem o
 // XML autorizado / o PDF, ou a falha como veio. Quem confere é nfe-arquivos.ts.
+//
+// cancelar (Edge nfe-cancelar) pede o cancelamento. Fora do contrato, 5xx ou
+// timeout = incerto (a Edge pode ter pedido); 400/401/404/405 sem contrato =
+// recusado antes de pedir.
 
 import type { GatewayNfe } from './nfe-gateway';
 
@@ -33,6 +37,8 @@ export interface ConfigGatewayEdge {
   timeoutProntidaoMs?: number;
   /** XML/DANFE: Notaas (15 s) na 1ª vez + geração do PDF. */
   timeoutArquivoMs?: number;
+  /** Cancelamento: maior que o timeout da Edge com a Notaas (25 s). */
+  timeoutCancelamentoMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -111,6 +117,33 @@ export function criarGatewayEdge(cfg: ConfigGatewayEdge): GatewayNfe {
     },
     async obterXml({ documentoId }) {
       return chamaConsulta(`${cfg.urlFuncoes}/nfe-xml`, { documentoId }, cfg.timeoutArquivoMs ?? 30_000);
+    },
+    async cancelar(pedido) {
+      const controle = new AbortController();
+      const timer = setTimeout(() => controle.abort(), cfg.timeoutCancelamentoMs ?? 40_000);
+      try {
+        const resp = await f(`${cfg.urlFuncoes}/nfe-cancelar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-fiscal-secret': cfg.segredo },
+          body: JSON.stringify(pedido),
+          signal: controle.signal,
+        });
+        const texto = await resp.text();
+        try {
+          const lido = JSON.parse(texto);
+          if (lido && typeof lido === 'object' && 'tipo' in lido) return lido;
+        } catch {
+          // cai nos retornos abaixo
+        }
+        if (RECUSA_ANTES_DE_ENVIAR.has(resp.status)) {
+          return { tipo: 'recusado', motivo: 'chamada_recusada', mensagem: 'A função de cancelamento recusou a chamada.' };
+        }
+        return { tipo: 'incerto', mensagem: `Função de cancelamento respondeu HTTP ${resp.status}.` };
+      } catch {
+        return { tipo: 'incerto', mensagem: controle.signal.aborted ? 'Sem resposta da função de cancelamento.' : 'Falha de comunicação com a função de cancelamento.' };
+      } finally {
+        clearTimeout(timer);
+      }
     },
     async gerarDanfe({ documentoId }) {
       const controle = new AbortController();

@@ -13,7 +13,8 @@ import { headers } from 'next/headers';
 import { db } from '@/lib/db/client';
 import { auth } from '@/lib/auth/server';
 import { userCanAccessRoute } from '@/lib/auth/permissions';
-import { emissaoAutorizada, obterGatewayNfe, verificarEmissaoPeloGateway } from '@/lib/fiscal/nfe-gateway';
+import { cancelamentoAutorizado, emissaoAutorizada, obterGatewayNfe, verificarEmissaoPeloGateway } from '@/lib/fiscal/nfe-gateway';
+import { cancelarNfeServico, type ResultadoCancelamentoNfe } from '@/lib/fiscal/nfe-cancelamento';
 import { regrasOperacaoNfe } from '@/lib/fiscal/nfe-regras';
 import {
   detalharNfeVenda,
@@ -73,7 +74,10 @@ async function exigeAcessoNfe(rotaExtra?: string): Promise<AtorNfe> {
 }
 
 function contexto(ator: AtorNfe): ContextoNfe {
-  return { db, gateway: obterGatewayNfe(), ator, regras: regrasOperacaoNfe(), emissaoAutorizada: emissaoAutorizada() };
+  return {
+    db, gateway: obterGatewayNfe(), ator, regras: regrasOperacaoNfe(),
+    emissaoAutorizada: emissaoAutorizada(), cancelamentoAutorizado: cancelamentoAutorizado(),
+  };
 }
 
 /**
@@ -86,7 +90,10 @@ async function opcoesPainel(ator: AtorNfe) {
   const emissaoAutorizada = ctx.emissaoAutorizada && ctx.gateway.modo !== 'desativado'
     ? (await verificarEmissaoPeloGateway(ctx.gateway)).habilitada
     : false;
-  return { gatewayModo: ctx.gateway.modo, emissaoAutorizada, podeConciliar: await podeConciliar(ator) };
+  return {
+    gatewayModo: ctx.gateway.modo, emissaoAutorizada, podeConciliar: await podeConciliar(ator),
+    cancelamentoAutorizado: ctx.cancelamentoAutorizado === true,
+  };
 }
 
 /** Nunca repassa ao navegador a mensagem crua do banco ou do gateway. */
@@ -195,5 +202,21 @@ export async function conciliarNfe(documentoId: string, decisao: DecisaoConcilia
     return await conciliarNfeServico(contexto(ator), documentoId, decisao, motivo);
   } catch (err) {
     return falha('conciliarNfe', err, 'Falha ao conciliar a NF-e.');
+  }
+}
+
+/**
+ * Pede o cancelamento de uma NF-e autorizada (Etapa 7). Exige a tela fiscal
+ * (como a conciliação), a trava NFE_CANCELAMENTO_AUTORIZADO, motivo de 15 a
+ * 255 caracteres e a confirmação dupla (`confirmacaoNumero` = número da NF-e,
+ * conferido aqui no servidor). O cancelamento só vale quando a SEFAZ
+ * confirmar (Consultar status / webhook).
+ */
+export async function cancelarNfe(documentoId: string, motivo: string, confirmacaoNumero: string): Promise<ResultadoNfe<ResultadoCancelamentoNfe>> {
+  try {
+    const ator = await exigeAcessoNfe(ROTA_FISCAL);
+    return await cancelarNfeServico(contexto(ator), documentoId, motivo, confirmacaoNumero);
+  } catch (err) {
+    return falha('cancelarNfe', err, 'Falha ao pedir o cancelamento da NF-e.');
   }
 }

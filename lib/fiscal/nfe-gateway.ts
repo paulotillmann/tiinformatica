@@ -159,6 +159,46 @@ export interface GatewayNfe {
   obterXml?(pedido: { documentoId: string }): Promise<unknown>;
   /** PDF do DANFE (Edge nfe-danfe). Só leitura; lido por nfe-arquivos.ts. */
   gerarDanfe?(pedido: { documentoId: string }): Promise<unknown>;
+  /** Pedido de cancelamento (Edge nfe-cancelar). Lido por nfe-cancelamento.ts. */
+  cancelar?(pedido: PedidoCancelamentoGateway): Promise<unknown>;
+}
+
+export interface PedidoCancelamentoGateway {
+  documentoId: string;
+  motivo: string;
+  usuarioId: string;
+}
+
+/**
+ * Resultado do pedido de cancelamento (Edge nfe-cancelar):
+ *   aceito    a Notaas aceitou o pedido; a SEFAZ responde depois (consulta de
+ *             status ou webhook nfe.cancelled confirmam);
+ *   recusado  nada foi pedido à SEFAZ (estado, prazo, Notaas recusou...);
+ *   incerto   não se sabe se a Notaas recebeu o pedido.
+ */
+export const resultadoCancelamentoSchema = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('aceito') }),
+  z.object({
+    tipo: z.literal('recusado'),
+    motivo: z.string().max(60),
+    mensagem: texto,
+    httpStatus: z.number().int().optional(),
+    retryAfterSegundos: z.number().int().nonnegative().nullable().optional(),
+  }),
+  z.object({ tipo: z.literal('incerto'), mensagem: texto }),
+]);
+export type ResultadoCancelamentoGateway = z.infer<typeof resultadoCancelamentoSchema>;
+
+/** Fora do contrato, erro ou timeout = incerto (a Edge pode ter pedido). Nunca "aceito" presumido. */
+export async function cancelarPeloGateway(gateway: GatewayNfe, pedido: PedidoCancelamentoGateway): Promise<ResultadoCancelamentoGateway> {
+  if (!gateway.cancelar) return { tipo: 'recusado', motivo: 'indisponivel', mensagem: 'Cancelamento indisponível neste ambiente.' };
+  try {
+    const lido = resultadoCancelamentoSchema.safeParse(await gateway.cancelar(pedido));
+    if (lido.success) return lido.data;
+    return { tipo: 'incerto', mensagem: 'Resposta da função de cancelamento fora do contrato.' };
+  } catch {
+    return { tipo: 'incerto', mensagem: 'Falha ao chamar a função de cancelamento.' };
+  }
 }
 
 /**
@@ -217,6 +257,9 @@ export async function verificarEmissaoPeloGateway(gateway: GatewayNfe): Promise<
   }
 }
 
+export const CANCELAMENTO_DESABILITADO =
+  'Cancelamento de NF-e não autorizado neste ambiente (trava NFE_CANCELAMENTO_AUTORIZADO).';
+
 const INDISPONIVEL = 'Integração de emissão com a Notaas ainda não habilitada.';
 
 /** Gateway das actions na E3: nenhum documento é criado, nada sai para a rede. */
@@ -259,6 +302,14 @@ export const EMISSAO_NAO_CONFIRMADA =
  * isso pergunta à Edge nfe-prontidao (verificarEmissaoPeloGateway). As duas
  * são conferidas ANTES de qualquer leitura ou gravação fiscal.
  */
+export function cancelamentoAutorizado(env: Record<string, string | undefined> = process.env): boolean {
+  try {
+    return env.NFE_CANCELAMENTO_AUTORIZADO === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function emissaoAutorizada(env: Record<string, string | undefined> = process.env): boolean {
   try {
     return env.NFE_EMISSAO_AUTORIZADA === 'true';

@@ -200,6 +200,12 @@ export const nfeDocumentos = pgTable(
 
     emitidaEm: timestamp('emitida_em', { withTimezone: true }),
     canceladaEm: timestamp('cancelada_em', { withTimezone: true }),
+    // Pedido de cancelamento em aberto (0018): os três juntos ou nenhum. Só
+    // mudam com a nota autorizada; cancelada_em é preenchida pelo gatilho na
+    // passagem issued → cancelled.
+    cancelamentoMotivo: text('cancelamento_motivo'),
+    cancelamentoSolicitadoEm: timestamp('cancelamento_solicitado_em', { withTimezone: true }),
+    cancelamentoSolicitadoPor: text('cancelamento_solicitado_por'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -219,6 +225,14 @@ export const nfeDocumentos = pgTable(
       sql`${table.status} IN ('submitting', 'queued', 'processing', 'issued', 'error', 'cancelled', 'inutilized')`,
     ),
     check('nfe_documentos_origem_tipo_check', sql`${table.origemTipo} IN ('venda')`),
+    check(
+      'nfe_documentos_cancelamento_motivo_check',
+      sql`${table.cancelamentoMotivo} IS NULL OR char_length(${table.cancelamentoMotivo}) BETWEEN 15 AND 255`,
+    ),
+    check(
+      'nfe_documentos_cancelamento_pedido_check',
+      sql`(${table.cancelamentoMotivo} IS NULL) = (${table.cancelamentoSolicitadoEm} IS NULL) AND (${table.cancelamentoMotivo} IS NULL) = (${table.cancelamentoSolicitadoPor} IS NULL)`,
+    ),
     // Primeira tentativa não tem anterior; da segunda em diante, tem.
     check(
       'nfe_documentos_tentativa_check',

@@ -70,6 +70,7 @@ export async function subirEdgeLocal(env: {
       NOTAAS_BASE_URL: env.notaasBaseUrl,
       NOTAAS_TIMEOUT_EMISSAO_MS: String(env.timeoutEmissaoMs ?? 1500),
       NOTAAS_TIMEOUT_STATUS_MS: String(env.timeoutStatusMs ?? 1500),
+      NOTAAS_TIMEOUT_CANCELAMENTO_MS: '1500',
       ...(env.segredoWebhook ? { NOTAAS_WEBHOOK_SECRET: env.segredoWebhook } : {}),
       ...(env.emissaoHabilitada === null ? {} : { NFE_EMISSAO_HABILITADA: env.emissaoHabilitada ?? 'true' }),
       SUPABASE_DB_URL: env.bancoUrl,

@@ -23,6 +23,7 @@ export const acoes = (extra: Partial<AcoesDocumentoNfe> = {}): AcoesDocumentoNfe
   conciliar: nao('Só uma tentativa enviada e ainda sem invoiceId pode ser conciliada.'),
   reenviar: nao('NF-e autorizada não pode ser reenviada.'),
   arquivos: nao('DANFE e XML só existem para NF-e autorizada ou cancelada.'),
+  cancelar: nao('Só NF-e autorizada pode ser cancelada.'),
   ...extra,
 });
 
@@ -46,6 +47,9 @@ export const tentativa = (extra: Partial<TentativaNfeVisao> = {}): TentativaNfeV
   criadoEm: '2026-09-20T13:00:00.000Z',
   atualizadoEm: '2026-09-20T13:05:00.000Z',
   statusConsultadoEm: null,
+  prazoCancelamentoAte: null,
+  cancelamentoSolicitadoEm: null,
+  canceladaEm: null,
   acoes: acoes(),
   ...extra,
 });

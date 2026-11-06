@@ -113,6 +113,13 @@
       "when": 1793900000000,
       "tag": "0017_nfe_xml_autorizado",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794000000000,
+      "tag": "0018_nfe_cancelamento",
+      "breakpoints": true
     }
   ]
 }

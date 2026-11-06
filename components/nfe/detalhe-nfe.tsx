@@ -6,11 +6,12 @@
 // recusar); a action confere tudo de novo ao executar.
 //
 // DANFE (visualizar, imprimir, baixar) e XML (baixar) só para NF-e autorizada
-// ou cancelada; a rota /api/nfe/... confere tudo de novo e audita. Sem
-// cancelamento nesta etapa.
+// ou cancelada; a rota /api/nfe/... confere tudo de novo e audita.
+// Cancelar NF-e (Etapa 7): só quando o servidor libera (prazo, trava, tela
+// fiscal); diálogo com motivo e confirmação dupla.
 
 import * as React from 'react';
-import { AlertTriangle, CheckCircle2, Copy, Download, Eye, FileCode, FileText, HelpCircle, Loader2, Printer, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, Eye, FileCode, FileText, HelpCircle, Loader2, Printer, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
 import { consultarStatusNfe, detalharNfe } from '@/app/actions/nfe';
@@ -18,6 +19,7 @@ import type { DetalheNfeVenda, EventoNfe, TentativaNfeVisao } from '@/lib/fiscal
 import { Alerta, Carregando, Dialogo } from './dialogo';
 import { ConciliacaoDialogo } from './conciliacao-dialogo';
 import { ReenvioDialogo } from './reenvio-dialogo';
+import { CancelamentoDialogo } from './cancelamento-dialogo';
 import { STATUS_ROTULO, SeloEnvioIncerto, SeloSituacao } from './situacao';
 import { chaveEmBlocos, dataHora, moeda, numeroSerie, numeroVenda } from './formato';
 import { buscarArquivoNfe, imprimirBlob, mostrarNaAba, salvarBlob, type AcaoArquivo } from './arquivos-nfe';
@@ -38,9 +40,15 @@ const EVENTOS: Record<EventoNfe, string> = {
   NFE_XML_ARMAZENADO: 'XML autorizado guardado',
   NFE_DANFE_GERADO: 'DANFE gerado',
   NFE_XML_BAIXADO: 'XML baixado',
+  NFE_CANCELAMENTO_SOLICITADO: 'Cancelamento solicitado',
+  NFE_CANCELAMENTO_ACEITO: 'Cancelamento aceito pela Notaas (aguardando SEFAZ)',
+  NFE_CANCELAMENTO_RECUSADO: 'Cancelamento recusado',
+  NFE_CANCELAMENTO_INCERTO: 'Cancelamento sem confirmação da Notaas',
 };
 
-const ACOES_ROTULO = { consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e', arquivos: 'DANFE e XML' } as const;
+const ACOES_ROTULO = {
+  consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e', arquivos: 'DANFE e XML', cancelar: 'Cancelar NF-e',
+} as const;
 
 const BOTOES_ARQUIVO: Array<{ acao: AcaoArquivo; rotulo: string; Icone: typeof Eye }> = [
   { acao: 'visualizar-danfe', rotulo: 'Visualizar DANFE', Icone: Eye },
@@ -64,6 +72,7 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
   const [conciliando, setConciliando] = React.useState(false);
   const [reenviando, setReenviando] = React.useState(false);
   const [arquivoEmAndamento, setArquivoEmAndamento] = React.useState<AcaoArquivo | null>(null);
+  const [cancelando, setCancelando] = React.useState(false);
 
   const carregar = React.useCallback(async (id: string) => {
     setErro(null);
@@ -195,6 +204,12 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
                 Reenviar NF-e
               </Button>
             )}
+            {atual.acoes.cancelar.permitido && (
+              <Button size="sm" variant="destructive" onClick={() => setCancelando(true)} className="gap-1.5" data-acao="cancelar">
+                <Ban size={14} aria-hidden="true" />
+                Cancelar NF-e
+              </Button>
+            )}
           </section>
           {atual.acoes.arquivos.permitido && (
             <section aria-labelledby="nfe-arquivos" className="space-y-2" data-secao="arquivos">
@@ -284,6 +299,15 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
           onConcluida={(msg) => { setConciliando(false); void depoisDeMudar(msg); }}
         />
       )}
+      {detalhe && atual && cancelando && (
+        <CancelamentoDialogo
+          aberto={cancelando}
+          onFechar={() => setCancelando(false)}
+          tentativa={atual}
+          rotuloVenda={rotuloVenda}
+          onConcluido={(msg) => { setCancelando(false); void depoisDeMudar(msg); }}
+        />
+      )}
       {detalhe && atual && reenviando && (
         <ReenvioDialogo
           aberto={reenviando}
@@ -306,7 +330,18 @@ function AlertasDaSituacao({ t }: { t: TentativaNfeVisao }) {
       </Alerta>
     );
   }
+  if (t.situacao === 'AUTORIZADA' && t.cancelamentoSolicitadoEm) {
+    return (
+      <Alerta tom="info" titulo="Cancelamento solicitado — aguardando a SEFAZ." icone={<Clock size={15} aria-hidden="true" />}>
+        Pedido feito em {dataHora(t.cancelamentoSolicitadoEm)}. A NF-e continua autorizada até a SEFAZ confirmar; use &quot;Consultar status&quot;.
+      </Alerta>
+    );
+  }
   switch (t.situacao) {
+    case 'CANCELADA':
+      return (
+        <Alerta tom="atencao" titulo={`NF-e cancelada${t.canceladaEm ? ` em ${dataHora(t.canceladaEm)}` : ''}.`} icone={<Ban size={15} aria-hidden="true" />} />
+      );
     case 'EM_PROCESSAMENTO_OU_CONCILIACAO':
       return (
         <Alerta tom="info" titulo="Envio em processamento" icone={<Loader2 size={15} aria-hidden="true" />}>
@@ -367,6 +402,12 @@ function DadosFiscais({ t, onCopiar }: { t: TentativaNfeVisao; onCopiar: (chave:
           </dd>
         </div>
         <div><dt className="text-fg-muted">Valor</dt><dd className="font-mono text-fg-primary">{moeda(t.valorTotal)}</dd></div>
+        {t.situacao === 'AUTORIZADA' && t.prazoCancelamentoAte && (
+          <div><dt className="text-fg-muted">Prazo para cancelar</dt><dd className="text-fg-primary" data-prazo-cancelamento>{dataHora(t.prazoCancelamentoAte)}</dd></div>
+        )}
+        {t.canceladaEm && (
+          <div><dt className="text-fg-muted">Cancelada em</dt><dd className="text-fg-primary" data-cancelada-em>{dataHora(t.canceladaEm)}</dd></div>
+        )}
         {t.motivo && <div className="sm:col-span-2"><dt className="text-fg-muted">xMotivo</dt><dd className="text-fg-primary">{t.motivo}</dd></div>}
       </dl>
       {semNumero && (

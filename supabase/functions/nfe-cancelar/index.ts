@@ -1,16 +1,15 @@
 // Edge Function: nfe-cancelar
 //
-// Estrutura criada na Parte 1 da integração NF-e (Notaas). Destino final:
-// POST /nfe/cancelar — cancelamento de nota autorizada.
-//
-// Por enquanto só autentica a chamada interna (header x-fiscal-secret, enviado
-// pelo servidor Next) e responde 501 — nenhuma requisição sai para a Notaas.
+// Recebe { documentoId, motivo, usuarioId } do servidor Next (header
+// x-fiscal-secret) e pede à Notaas o cancelamento da NF-e (POST
+// /nfe/cancelar). A confirmação vem depois, pela consulta de status ou pelo
+// webhook nfe.cancelled. Lógica em handler.ts.
 
-import { exigeChamadaInterna, naoImplementado } from '../_shared/fiscal.ts';
+import { criaHandlerCancelar } from './handler.ts';
+import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { TIMEOUT_CANCELAMENTO_MS } from '../_shared/nfe-cancelamento.ts';
 
-Deno.serve((req) => {
-  const barrada = exigeChamadaInterna(req);
-  if (barrada) return barrada;
-
-  return naoImplementado('nfe-cancelar');
-});
+Deno.serve(criaHandlerCancelar({
+  sql: sqlDoAmbiente(),
+  notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_CANCELAMENTO_MS', TIMEOUT_CANCELAMENTO_MS),
+}));

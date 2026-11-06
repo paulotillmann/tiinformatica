@@ -54,10 +54,11 @@ describe.skipIf(!temBancoDescartavel)('6E.3 — migration 0017: XML autorizado s
     expect(p).toEqual({ a: false, b: false });
   });
 
-  it('nfe_documentos não muda: nenhuma coluna nem trigger novo', async () => {
+  it('a 0017 não mexe em nfe_documentos: nenhuma coluna de XML nem trigger de XML', async () => {
     expect(await banco.sql`select column_name from information_schema.columns where table_name = 'nfe_documentos' and column_name like 'xml%'`).toEqual([]);
     const trg = await banco.sql`select tgname from pg_trigger where tgrelid = 'nfe_documentos'::regclass and not tgisinternal order by 1`;
-    expect(trg.map((r) => r.tgname)).toEqual(['nfe_documentos_protege_historico']);
+    // protege_historico (0012) e cancelamento (0018); nenhum da 0017.
+    expect(trg.map((r) => r.tgname)).toEqual(['nfe_documentos_cancelamento', 'nfe_documentos_protege_historico']);
   });
 
   it('grava os bytes exatos (inclusive BOM) de NF-e autorizada e de cancelada', async () => {
