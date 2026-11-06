@@ -106,6 +106,13 @@
       "when": 1793835361499,
       "tag": "0016_nfe_tp_amb",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793900000000,
+      "tag": "0017_nfe_xml_autorizado",
+      "breakpoints": true
     }
   ]
 }

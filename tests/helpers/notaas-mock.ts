@@ -5,6 +5,9 @@
 //                                             "uma única emissão" nos testes;
 //   GET  /api/v1/nfe/invoices/{id}/status     conforme `cenarioStatus`; cada
 //                                             consulta entra em `consultas`.
+//   GET  /api/v1/nfe/invoices/{id}/xml        conforme `cenarioXml`: nfeProc
+//                                             SINTÉTICO montado da nota do mock;
+//                                             cada pedido entra em `pedidosXml`.
 //
 // Cada 202 cria uma nota em `notas` (status queued, com o payload recebido).
 // O teste faz a nota andar (autoriza/rejeita/muda) e monta entregas de
@@ -45,6 +48,22 @@ export type CenarioStatus =
   | 'incompleto'
   | 'outro_invoice';
 
+export type CenarioXml =
+  | 'normal'
+  | '401'
+  | '404'
+  | '409'
+  | '429'
+  | '500'
+  | 'timeout'
+  | 'json'
+  | 'mal_formado'
+  | 'doctype'
+  | 'sem_protocolo'
+  | 'outra_chave'
+  | 'tpamb1'
+  | 'valor_diferente';
+
 export type StatusNota = 'queued' | 'processing' | 'issued' | 'error' | 'cancelled' | 'inutilized';
 
 export interface ChamadaRecebida {
@@ -80,6 +99,9 @@ export interface NotaasMock {
   consultas: string[];
   cenario: CenarioNotaas;
   cenarioStatus: CenarioStatus;
+  cenarioXml: CenarioXml;
+  /** invoiceIds pedidos em GET /xml, em ordem. */
+  pedidosXml: string[];
   /** Atraso antes de responder à emissão (ms). */
   atrasoMs: number;
   /** Atraso antes de responder ao status (ms). */
@@ -117,6 +139,29 @@ function responde(res: ServerResponse, status: number, corpo: unknown, headers: 
 /** 44 dígitos, única por nota: UF 31, AAMM, CNPJ do emitente de teste, modelo 55, série, número. */
 function chaveDe(serie: number, numero: number): string {
   return `312609114447770001615${'5'}${String(serie).padStart(3, '0')}${String(numero).padStart(9, '0')}1${String(numero).padStart(8, '0')}0`;
+}
+
+/** nfeProc sintético (layout 4.00) com os dados da nota do mock — nada real. */
+export function xmlDe(n: NotaMock, ajuste: { chave?: string; tpAmb?: number; vNF?: string; semProtocolo?: boolean } = {}): string {
+  const chave = ajuste.chave ?? n.chaveAcesso ?? '';
+  const tpAmb = ajuste.tpAmb ?? n.tpAmb;
+  const dest = (n.payload?.dest as { cnpj?: string; cpf?: string } | undefined) ?? {};
+  const doc = dest.cnpj ? `<CNPJ>${dest.cnpj}</CNPJ>` : dest.cpf ? `<CPF>${dest.cpf}</CPF>` : '';
+  const vNF = ajuste.vNF ?? reais(n.payload).toFixed(2);
+  const prot = ajuste.semProtocolo ? '' :
+    `<protNFe versao="4.00"><infProt Id="ID${n.protocolo}"><tpAmb>${tpAmb}</tpAmb><verAplic>SVRS-MOCK</verAplic>` +
+    `<chNFe>${chave}</chNFe><dhRecbto>${n.dhRecbto}</dhRecbto><nProt>${n.protocolo}</nProt><digVal>bW9jaw==</digVal>` +
+    `<cStat>${n.cStat}</cStat><xMotivo>${n.xMotivo}</xMotivo></infProt></protNFe>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">` +
+    `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${chave}" versao="4.00">` +
+    `<ide><cUF>31</cUF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>${n.serie}</serie><nNF>${n.numero}</nNF>` +
+    `<dhEmi>2026-09-28T12:00:00-03:00</dhEmi><tpNF>1</tpNF><tpAmb>${tpAmb}</tpAmb></ide>` +
+    `<emit><CNPJ>11444777000161</CNPJ><xNome>EMITENTE DE TESTE &amp; CIA</xNome></emit>` +
+    `<dest>${doc}<xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome></dest>` +
+    `<det nItem="1"><prod><cProd>1</cProd><xProd>ITEM DE TESTE</xProd></prod></det>` +
+    `<total><ICMSTot><vProd>${vNF}</vProd><vNF>${vNF}</vNF></ICMSTot></total>` +
+    `</infNFe><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>bW9jaw==</SignatureValue></Signature></NFe>` +
+    prot + `</nfeProc>`;
 }
 
 const reais = (payload: Record<string, unknown> | null) => {
@@ -158,6 +203,8 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     consultas: [],
     cenario: '202',
     cenarioStatus: 'normal',
+    cenarioXml: 'normal',
+    pedidosXml: [],
     atrasoMs: 0,
     atrasoStatusMs: 0,
     aoReceber: null,
@@ -202,6 +249,8 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
       mock.consultas.length = 0;
       mock.cenario = cenario;
       mock.cenarioStatus = 'normal';
+      mock.cenarioXml = 'normal';
+      mock.pedidosXml.length = 0;
       mock.atrasoMs = 0;
       mock.atrasoStatusMs = 0;
       mock.aoReceber = null;
@@ -281,6 +330,35 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     return responde(res, 200, corpo);
   }
 
+  function xml(res: ServerResponse, invoiceId: string) {
+    mock.pedidosXml.push(invoiceId);
+    const comoXml = (corpo: string) => {
+      res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Content-Disposition': 'attachment; filename=nfe.xml' });
+      res.end(corpo);
+    };
+    switch (mock.cenarioXml) {
+      case '401': return responde(res, 401, { error: { message: 'x-api-key inválida' } });
+      case '404': return responde(res, 404, { error: { message: 'Invoice não encontrada' } });
+      case '409': return responde(res, 409, { error: { message: 'Status incompatível' } });
+      case '429': return responde(res, 429, { error: { message: 'Rate limit' } }, { 'Retry-After': '21' });
+      case '500': return responde(res, 500, { error: { message: 'Erro interno' } });
+      case 'timeout': pendentes.add(res); return;
+      case 'json': return responde(res, 200, { xmlUrl: 'https://exemplo.invalido/xml' });
+    }
+    const n = notas.get(invoiceId);
+    if (!n) return responde(res, 404, { error: { message: 'Invoice não encontrada' } });
+    if (n.status !== 'issued' && n.status !== 'cancelled') return responde(res, 409, { error: { message: 'Status incompatível' } });
+    switch (mock.cenarioXml) {
+      case 'mal_formado': return comoXml(xmlDe(n).replace('</nfeProc>', ''));
+      case 'doctype': return comoXml(`<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]>${xmlDe(n)}`);
+      case 'sem_protocolo': return comoXml(xmlDe(n, { semProtocolo: true }));
+      case 'outra_chave': return comoXml(xmlDe(n, { chave: '3'.repeat(44) }));
+      case 'tpamb1': return comoXml(xmlDe(n, { tpAmb: 1 }));
+      case 'valor_diferente': return comoXml(xmlDe(n, { vNF: '0.01' }));
+      default: return comoXml(xmlDe(n));
+    }
+  }
+
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let corpo = '';
     req.on('data', (c) => (corpo += c));
@@ -288,6 +366,8 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
       if (req.method === 'POST' && req.url === '/api/v1/nfe/emitir') return emitir(req, res, corpo);
       const m = /^\/api\/v1\/nfe\/invoices\/([^/]+)\/status$/.exec(req.url ?? '');
       if (req.method === 'GET' && m) return status(req, res, decodeURIComponent(m[1]));
+      const mx = /^\/api\/v1\/nfe\/invoices\/([^/]+)\/xml$/.exec(req.url ?? '');
+      if (req.method === 'GET' && mx) return xml(res, decodeURIComponent(mx[1]));
       return responde(res, 404, { error: 'rota do mock' });
     });
   });

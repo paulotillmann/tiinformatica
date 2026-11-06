@@ -1,16 +1,16 @@
 // Edge Function: nfe-xml
 //
-// Estrutura criada na Parte 1 da integração NF-e (Notaas). Destino final:
-// GET /nfe/invoices/{id}/xml — XML fiscal.
-//
-// Por enquanto só autentica a chamada interna (header x-fiscal-secret, enviado
-// pelo servidor Next) e responde 501 — nenhuma requisição sai para a Notaas.
+// Recebe { documentoId } do servidor Next (header x-fiscal-secret) e devolve o
+// XML autorizado (nfeProc) do documento: da cópia principal no banco
+// (nfe_xml_autorizados, só inserção) quando já existe, ou da Notaas na primeira
+// vez (valida e grava os bytes originais).
+// Lógica em handler.ts.
 
-import { exigeChamadaInterna, naoImplementado } from '../_shared/fiscal.ts';
+import { criaHandlerXml } from './handler.ts';
+import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { TIMEOUT_XML_MS } from '../_shared/nfe-xml.ts';
 
-Deno.serve((req) => {
-  const barrada = exigeChamadaInterna(req);
-  if (barrada) return barrada;
-
-  return naoImplementado('nfe-xml');
-});
+Deno.serve(criaHandlerXml({
+  sql: sqlDoAmbiente(),
+  notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_XML_MS', TIMEOUT_XML_MS),
+}));

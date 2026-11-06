@@ -60,3 +60,6 @@ certificadoA1/
 *.p12
 *.pem
 *.key
+
+# Referências locais (ex.: DANFE de terceiro usado só como modelo visual) — nunca versionar
+docs/*.pdf

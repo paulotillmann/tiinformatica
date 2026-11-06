@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
   check,
+  customType,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -279,8 +280,38 @@ export const nfeEventos = pgTable(
   ],
 );
 
+// ── XML autorizado (migration 0017) ──────────────────────────
+// Cópia PRINCIPAL do nfeProc devolvido pela Notaas: os BYTES originais, com o
+// SHA-256 conferido pelo próprio banco (CHECK com sha256(xml)). Só inserção:
+// triggers recusam UPDATE, DELETE e TRUNCATE; o INSERT só aceita NF-e
+// autorizada/cancelada, com invoice_id e chave, do mesmo ambiente. RLS ligado
+// sem políticas (só o backend). Entra em todo pg_dump (backup leva os XMLs).
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => 'bytea' });
+
+export const nfeXmlAutorizados = pgTable(
+  'nfe_xml_autorizados',
+  {
+    documentoId: uuid('documento_id')
+      .primaryKey()
+      .references(() => nfeDocumentos.id, { onDelete: 'restrict' }),
+    ambiente: text('ambiente').notNull(),
+    xml: bytea('xml').notNull(),
+    sha256: text('sha256').notNull().unique(),
+    bytes: integer('bytes').notNull(),
+    origem: text('origem').notNull().default('notaas'),
+    obtidoEm: timestamp('obtido_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('nfe_xml_autorizados_ambiente_check', sql`${table.ambiente} IN ('homologacao', 'producao')`),
+    check('nfe_xml_autorizados_origem_check', sql`${table.origem} IN ('notaas')`),
+    check('nfe_xml_autorizados_bytes_check', sql`${table.bytes} = octet_length(${table.xml}) AND ${table.bytes} BETWEEN 1 AND 5000000`),
+    check('nfe_xml_autorizados_sha256_check', sql`${table.sha256} = encode(sha256(${table.xml}), 'hex')`),
+  ],
+);
+
 // ── Tipos inferidos ──────────────────────────────────────────────────────────
 export type FiscalConfiguracao = typeof fiscalConfiguracoes.$inferSelect;
 export type NewFiscalConfiguracao = typeof fiscalConfiguracoes.$inferInsert;
 export type NfeDocumento = typeof nfeDocumentos.$inferSelect;
 export type NfeEvento = typeof nfeEventos.$inferSelect;
+export type NfeXmlAutorizado = typeof nfeXmlAutorizados.$inferSelect;

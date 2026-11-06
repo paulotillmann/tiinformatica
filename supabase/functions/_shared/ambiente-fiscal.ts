@@ -6,6 +6,7 @@
 //   NOTAAS_BASE_URL             opcional (padrão em _shared/fiscal.ts)
 //   NOTAAS_TIMEOUT_EMISSAO_MS   opcional, 1000–60000 (padrão 25000)
 //   NOTAAS_TIMEOUT_STATUS_MS    opcional, 1000–60000 (padrão 10000)
+//   NOTAAS_TIMEOUT_XML_MS       opcional, 1000–60000 (padrão 15000)
 //   NOTAAS_WEBHOOK_SECRET       lido em _shared/fiscal.ts
 //   FISCAL_EDGE_SECRET          lido em _shared/fiscal.ts (exigeChamadaInterna)
 
