@@ -78,7 +78,7 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
     async emitir() { return { tipo: 'ignorada', motivo: 'nao_reivindicado', mensagem: 'teste: não envia' }; },
     async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'teste' }; },
     // 6D.10: dublê da Edge também responde à nfe-prontidao (emissão habilitada)
-    async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true }; },
+    async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false }; },
   };
 
   async function documentoReivindicado(opcoes?: Parameters<typeof criarVenda>[1]) {
@@ -283,7 +283,7 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       for (const [flag, esperado] of [['true', true], [null, false], ['false', false], ['TRUE', false], [' true', false]] as const) {
         const edge = await subirEdge(flag);
         try {
-          expect(await chamaProntidao(edge.url)).toEqual({ status: 200, corpo: { tipo: 'prontidao', emissaoHabilitada: esperado } });
+          expect(await chamaProntidao(edge.url)).toEqual({ status: 200, corpo: { tipo: 'prontidao', emissaoHabilitada: esperado, producaoHabilitada: false, conferenciaAmbienteNotaas: false } });
           expect((await chamaProntidao(edge.url, {})).status).toBe(401);
           expect((await chamaProntidao(edge.url, { 'x-fiscal-secret': 'errado' })).status).toBe(401);
         } finally {
@@ -308,24 +308,16 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
 
   // ── Validações antes do envio ──────────────────────────────────────────────
   describe('validações antes do envio (nada sai para a Notaas)', () => {
-    it('5. documento fora de homologação → rejeitada, error', async () => {
+    it('5. documento de produção com a configuração em homologação → rejeitada, error', async () => {
       const { doc } = await documentoReivindicado();
-      await banco.sql`ALTER TABLE nfe_documentos DROP CONSTRAINT nfe_documentos_trava_homologacao`;
-      try {
-        await banco.sql.begin(async (tx) => {
-          await tx`set local session_replication_role = replica`;
-          await tx`update nfe_documentos set ambiente = 'producao' where id = ${doc.id}`;
-        });
-        expect(await chamaEdge({ documentoId: doc.id })).toMatchObject({ status: 200, corpo: { tipo: 'rejeitada', codigo: 'EDGE_AMBIENTE' } });
-        expect(mock.chamadas).toHaveLength(0);
-        expect((await linha(doc.id)).status).toBe('error');
-      } finally {
-        await banco.sql.begin(async (tx) => {
-          await tx`set local session_replication_role = replica`;
-          await tx`update nfe_documentos set ambiente = 'homologacao' where id = ${doc.id}`;
-        });
-        await banco.sql`ALTER TABLE nfe_documentos ADD CONSTRAINT nfe_documentos_trava_homologacao CHECK (ambiente = 'homologacao')`;
-      }
+      // Forçado por fora dos gatilhos (o banco recusa isso desde a 0019).
+      await banco.sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`update nfe_documentos set ambiente = 'producao' where id = ${doc.id}`;
+      });
+      expect(await chamaEdge({ documentoId: doc.id })).toMatchObject({ status: 200, corpo: { tipo: 'rejeitada', codigo: 'EDGE_AMBIENTE' } });
+      expect(mock.chamadas).toHaveLength(0);
+      expect((await linha(doc.id)).status).toBe('error');
     });
 
     it('6. configuração fiscal inativa → rejeitada, error', async () => {
@@ -448,6 +440,20 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
       expect(d.tpAmb).toBe(1);
       expect((await eventos(id)).map((e) => e[1])).toEqual(['NFE_EMISSAO_INICIADA', 'NFE_ALERTA_AMBIENTE_PRODUCAO']);
       expect(logsEdge).toMatch(/ALERTA documento=[0-9a-f-]{36} tpAmb=1/);
+
+      // Etapa 9: com a divergência registrada, nenhuma emissão nova sai.
+      const outra = await criarVenda(banco.db);
+      const prep2 = await prepararNfeServico(ctx(gatewayEdge()), outra.vendaId);
+      const r2 = await emitirNfeHomologacaoServico(ctx(gatewayEdge()), outra.vendaId, prep2.success ? prep2.data.payloadHash! : '');
+      expect(r2).toMatchObject({ success: false, codigo: 'AMBIENTE_DIVERGENTE' });
+      expect(mock.chamadas).toHaveLength(1);
+
+      // Só neste banco de teste: desfaz a divergência para os próximos casos
+      // (por fora dos gatilhos — em produção isso exige análise humana).
+      await banco.sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`update nfe_documentos set tp_amb = null where id = ${id}`;
+      });
     });
 
     it('17b. 6D.10 — tpAmb ausente no 202: "não informado", SEM alerta de produção', async () => {
@@ -771,7 +777,7 @@ describe.skipIf(!habilitado)('E4.1 — Edge nfe-emitir real (Deno) + mock local 
         },
         async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'x' }; },
         // 6D.10: dublê da Edge também responde à nfe-prontidao (emissão habilitada)
-        async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true }; },
+        async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false }; },
       };
       const { vendaId } = await criarVenda(banco.db);
       const prep = await prepararNfeServico(ctx(edgeSemBanco), vendaId);

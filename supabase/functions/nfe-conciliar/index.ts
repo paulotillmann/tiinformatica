@@ -6,7 +6,11 @@
 // documento. Nunca emite. Lógica em handler.ts.
 
 import { criaHandlerConciliar } from './handler.ts';
-import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { flagProducao, notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
 import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
 
-Deno.serve(criaHandlerConciliar({ sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS) }));
+Deno.serve(criaHandlerConciliar({
+  sql: sqlDoAmbiente(),
+  notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS),
+  flagProducao,
+}));

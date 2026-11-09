@@ -3,6 +3,7 @@
 
 import type { StatusNotaasOk } from '../_shared/notaas.ts';
 import { limpaExterno } from '../_shared/nfe-estado.ts';
+import { tpAmbEsperado } from '../_shared/ambiente-nfe.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID = /^[A-Za-z0-9_-]{8,100}$/;
@@ -43,7 +44,7 @@ export function confereEvidencia(doc: DocConciliacao, r: StatusNotaasOk): string
   const falhas: string[] = [];
   if (r.status !== 'issued' && r.status !== 'cancelled') falhas.push(`status_${r.status}`);
   if (r.modelo !== 55) falhas.push('modelo');
-  if (r.tpAmb !== 2) falhas.push('ambiente');
+  if (r.tpAmb === null || r.tpAmb !== tpAmbEsperado(doc.ambiente)) falhas.push('ambiente');
   const dest = (doc.destinatarioDocumento ?? '').replace(/\D/g, '');
   if (!dest || r.destCpfCnpj !== dest) falhas.push('destinatario');
   if (centavos(doc.valorTotal) === null || centavos(r.valorTotal) !== centavos(doc.valorTotal)) falhas.push('valor_total');

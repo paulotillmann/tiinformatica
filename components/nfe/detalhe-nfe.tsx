@@ -8,7 +8,10 @@
 // DANFE (visualizar, imprimir, baixar) e XML (baixar) só para NF-e autorizada
 // ou cancelada; a rota /api/nfe/... confere tudo de novo e audita.
 // Cancelar NF-e (Etapa 7): só quando o servidor libera (prazo, trava, tela
-// fiscal); diálogo com motivo e confirmação dupla.
+// fiscal); diálogo com motivo e confirmação dupla. XML do cancelamento (Etapa
+// 9): só para nota cancelada; na 1ª vez a Edge busca na Notaas e guarda.
+// O ambiente do documento (homologação/produção) fica sempre visível, e
+// tpAmb diferente dele aparece como alerta.
 
 import * as React from 'react';
 import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, Eye, FileCode, FileText, HelpCircle, Loader2, Printer, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
@@ -28,7 +31,8 @@ const EVENTOS: Record<EventoNfe, string> = {
   NFE_EMISSAO_INICIADA: 'Emissão iniciada',
   NFE_NOVA_TENTATIVA: 'Nova tentativa criada',
   NFE_ENVIO_ACEITO: 'Envio aceito pela Notaas',
-  NFE_ALERTA_AMBIENTE_PRODUCAO: 'Envio aceito — alerta de ambiente',
+  NFE_ALERTA_AMBIENTE_PRODUCAO: 'Envio aceito — alerta de ambiente (Notaas em produção)',
+  NFE_ALERTA_AMBIENTE_HOMOLOGACAO: 'Envio aceito — alerta de ambiente (Notaas em homologação)',
   NFE_STATUS_ATUALIZADO: 'Status atualizado',
   NFE_DADOS_FISCAIS_COMPLEMENTADOS: 'Dados fiscais complementados',
   NFE_ERRO: 'Erro',
@@ -40,6 +44,8 @@ const EVENTOS: Record<EventoNfe, string> = {
   NFE_XML_ARMAZENADO: 'XML autorizado guardado',
   NFE_DANFE_GERADO: 'DANFE gerado',
   NFE_XML_BAIXADO: 'XML baixado',
+  NFE_XML_CANCELAMENTO_ARMAZENADO: 'XML do cancelamento guardado',
+  NFE_XML_CANCELAMENTO_BAIXADO: 'XML do cancelamento baixado',
   NFE_CANCELAMENTO_SOLICITADO: 'Cancelamento solicitado',
   NFE_CANCELAMENTO_ACEITO: 'Cancelamento aceito pela Notaas (aguardando SEFAZ)',
   NFE_CANCELAMENTO_RECUSADO: 'Cancelamento recusado',
@@ -48,6 +54,7 @@ const EVENTOS: Record<EventoNfe, string> = {
 
 const ACOES_ROTULO = {
   consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e', arquivos: 'DANFE e XML', cancelar: 'Cancelar NF-e',
+  xmlCancelamento: 'XML do cancelamento',
 } as const;
 
 const BOTOES_ARQUIVO: Array<{ acao: AcaoArquivo; rotulo: string; Icone: typeof Eye }> = [
@@ -179,6 +186,7 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <h3 id="nfe-situacao" className="text-sm font-bold text-fg-primary">Tentativa {atual.tentativa}</h3>
               <SeloSituacao situacao={atual.situacao} />
+              <SeloAmbiente ambiente={atual.ambiente} />
               {atual.envioIncerto && <SeloEnvioIncerto />}
             </div>
             <AlertasDaSituacao t={atual} />
@@ -231,6 +239,20 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
                   </Button>
                 ))}
               </div>
+              {atual.acoes.xmlCancelamento.permitido && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void obterArquivo('baixar-xml-cancelamento')}
+                  disabled={arquivoEmAndamento !== null}
+                  aria-busy={arquivoEmAndamento === 'baixar-xml-cancelamento'}
+                  className="gap-1.5"
+                  data-acao="baixar-xml-cancelamento"
+                >
+                  {arquivoEmAndamento === 'baixar-xml-cancelamento' ? <Carregando rotulo="Obtendo" /> : <FileCode size={14} aria-hidden="true" />}
+                  Baixar XML do cancelamento
+                </Button>
+              )}
               {atual.situacao === 'CANCELADA' && (
                 <p className="text-xs text-fg-muted">O DANFE desta nota sai com a marca &quot;NF-e CANCELADA&quot;.</p>
               )}
@@ -257,6 +279,7 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-fg-primary">Tentativa {t.tentativa}</span>
                     <SeloSituacao situacao={t.situacao} />
+                    <SeloAmbiente ambiente={t.ambiente} />
                     {t.envioIncerto && <SeloEnvioIncerto />}
                     <span className="text-fg-muted">· {STATUS_ROTULO[t.status]} · {dataHora(t.criadoEm)}</span>
                   </div>
@@ -322,7 +345,34 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
   );
 }
 
+/** Ambiente do DOCUMENTO: produção sempre em destaque (nota com valor fiscal). */
+function SeloAmbiente({ ambiente }: { ambiente: string }) {
+  const producao = ambiente === 'producao';
+  return (
+    <span
+      data-ambiente={ambiente}
+      className={producao
+        ? 'rounded-full border border-danger/30 bg-danger-bg px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-danger'
+        : 'rounded-full border border-border bg-brand-100 px-2 py-0.5 text-xs font-semibold text-fg-secondary'}
+    >
+      {producao ? 'Produção' : 'Homologação'}
+    </span>
+  );
+}
+
+/** tpAmb informado pela Notaas diferente do ambiente do documento. */
+const ambienteDivergente = (t: TentativaNfeVisao) =>
+  t.tpAmb !== null && t.tpAmb !== (t.ambiente === 'producao' ? 1 : 2);
+
 function AlertasDaSituacao({ t }: { t: TentativaNfeVisao }) {
+  if (ambienteDivergente(t)) {
+    return (
+      <Alerta tom="perigo" titulo="Ambiente divergente: novas emissões bloqueadas." icone={<ShieldAlert size={15} aria-hidden="true" />}>
+        A Notaas informou {t.tpAmb === 1 ? 'PRODUÇÃO (tpAmb 1)' : 'homologação (tpAmb 2)'} para um documento de {t.ambiente === 'producao' ? 'produção' : 'homologação'}.
+        Confira o ambiente do projeto no painel da Notaas e a configuração fiscal antes de qualquer nova emissão.
+      </Alerta>
+    );
+  }
   if (t.envioIncerto) {
     return (
       <Alerta tom="atencao" titulo="Não foi possível confirmar o resultado do envio." icone={<HelpCircle size={15} aria-hidden="true" />}>
@@ -361,7 +411,9 @@ function AlertasDaSituacao({ t }: { t: TentativaNfeVisao }) {
         </Alerta>
       );
     case 'AUTORIZADA':
-      return <Alerta tom="sucesso" titulo="NF-e autorizada pela SEFAZ (homologação, sem valor fiscal)." icone={<CheckCircle2 size={15} aria-hidden="true" />} />;
+      return t.ambiente === 'producao'
+        ? <Alerta tom="sucesso" titulo="NF-e autorizada pela SEFAZ (PRODUÇÃO, com valor fiscal)." icone={<CheckCircle2 size={15} aria-hidden="true" />} />
+        : <Alerta tom="sucesso" titulo="NF-e autorizada pela SEFAZ (homologação, sem valor fiscal)." icone={<CheckCircle2 size={15} aria-hidden="true" />} />;
     default:
       return null;
   }
@@ -397,7 +449,7 @@ function DadosFiscais({ t, onCopiar }: { t: TentativaNfeVisao; onCopiar: (chave:
         <div><dt className="text-fg-muted">cStat</dt><dd className="font-mono text-fg-primary">{t.codigoStatus ?? '—'}</dd></div>
         <div>
           <dt className="text-fg-muted">Ambiente (Notaas)</dt>
-          <dd className={t.tpAmb === 1 ? 'font-semibold text-rose-600' : 'text-fg-primary'} data-tp-amb={t.tpAmb ?? 'nao-informado'}>
+          <dd className={ambienteDivergente(t) ? 'font-semibold text-danger' : 'text-fg-primary'} data-tp-amb={t.tpAmb ?? 'nao-informado'}>
             {t.tpAmb === 2 ? 'Homologação (tpAmb 2)' : t.tpAmb === 1 ? 'PRODUÇÃO (tpAmb 1)' : 'Não informado — use "Consultar status"'}
           </dd>
         </div>

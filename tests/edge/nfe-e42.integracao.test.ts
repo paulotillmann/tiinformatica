@@ -512,7 +512,7 @@ describe.skipIf(!habilitado)('E4.2 — status, webhook e conciliação (Edges re
         async emitir() { return { tipo: 'ignorada', motivo: 'nao_reivindicado', mensagem: 'teste: não envia' }; },
         async consultarStatus() { return { tipo: 'falha', motivo: 'recusada', mensagem: 'teste' }; },
         // 6D.10: dublê da Edge também responde à nfe-prontidao (emissão habilitada)
-        async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true }; },
+        async verificarEmissao() { return { tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false }; },
       };
       const { vendaId } = await criarVenda(banco.db);
       const prep = await prepararNfeServico(ctx(semEnvio), vendaId);

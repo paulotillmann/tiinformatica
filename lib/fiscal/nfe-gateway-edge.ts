@@ -13,11 +13,12 @@
 // consultarStatus chama a Edge nfe-status só com { documentoId }: o invoiceId
 // consultado é o gravado no banco. conciliarInvoice chama a Edge
 // nfe-conciliar. Nas duas, fora do contrato vira `falha` — nunca sucesso.
-// verificarEmissao chama a Edge nfe-prontidao (só lê a flag de emissão das
-// Edges); qualquer resposta fora do contrato bloqueia a emissão.
+// verificarEmissao chama a Edge nfe-prontidao (só lê as travas de emissão e
+// de produção das Edges); qualquer resposta fora do contrato bloqueia a emissão.
 //
-// obterXml (Edge nfe-xml) e gerarDanfe (Edge nfe-danfe) só leem: devolvem o
-// XML autorizado / o PDF, ou a falha como veio. Quem confere é nfe-arquivos.ts.
+// obterXml / obterXmlCancelamento (Edge nfe-xml) e gerarDanfe (Edge nfe-danfe)
+// só leem: devolvem o XML autorizado, o XML do evento de cancelamento ou o
+// PDF, ou a falha como veio. Quem confere é nfe-arquivos.ts.
 //
 // cancelar (Edge nfe-cancelar) pede o cancelamento. Fora do contrato, 5xx ou
 // timeout = incerto (a Edge pode ter pedido); 400/401/404/405 sem contrato =
@@ -117,6 +118,9 @@ export function criarGatewayEdge(cfg: ConfigGatewayEdge): GatewayNfe {
     },
     async obterXml({ documentoId }) {
       return chamaConsulta(`${cfg.urlFuncoes}/nfe-xml`, { documentoId }, cfg.timeoutArquivoMs ?? 30_000);
+    },
+    async obterXmlCancelamento({ documentoId }) {
+      return chamaConsulta(`${cfg.urlFuncoes}/nfe-xml`, { documentoId, tipo: 'cancelamento' }, cfg.timeoutArquivoMs ?? 30_000);
     },
     async cancelar(pedido) {
       const controle = new AbortController();

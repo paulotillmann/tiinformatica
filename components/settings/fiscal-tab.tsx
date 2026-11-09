@@ -20,11 +20,13 @@ import { dateTimeBR, dateBR } from '@/lib/utils/format';
 import { maskCNPJ, maskCEP, maskPhone } from '@/lib/utils/masks-and-validators';
 import { CRT_OPCOES, UFS } from '@/lib/validators/fiscal';
 import {
+  alterarAmbienteFiscalAction,
   getConfiguracaoFiscalAction,
   salvarConfiguracaoFiscalAction,
   testarConfiguracaoFiscalAction,
 } from '@/app/actions/fiscal';
 import {
+  CONFIRMACAO_AMBIENTE,
   FORM_FISCAL_VAZIO,
   type ConfiguracaoFiscalForm,
   type ConfiguracaoFiscalView,
@@ -111,6 +113,159 @@ function Selo({ tom, children }: { tom: 'ok' | 'alerta' | 'erro' | 'neutro'; chi
   );
 }
 
+/**
+ * Ambiente da configuração fiscal (Etapa 9). A troca é uma ação própria,
+ * separada do "Salvar": a pessoa digita a palavra de confirmação e o servidor
+ * confere de novo (trava de produção, NF-e em andamento, auditoria). O
+ * ambiente do projeto na Notaas é trocado no painel da Notaas — os dois têm de
+ * ficar iguais.
+ */
+function AmbienteFiscal({
+  view,
+  bloqueado,
+  onAlterado,
+}: {
+  view: ConfiguracaoFiscalView;
+  bloqueado: boolean;
+  onAlterado: (v: ConfiguracaoFiscalView) => void;
+}) {
+  const atual = view.ambiente;
+  const destino = atual === 'producao' ? 'homologacao' : 'producao';
+  const [aberto, setAberto] = React.useState(false);
+  const [confirmacao, setConfirmacao] = React.useState('');
+  const [notaasConferida, setNotaasConferida] = React.useState(false);
+  const [trocando, setTrocando] = React.useState(false);
+  const [erro, setErro] = React.useState<string | null>(null);
+
+  const palavra = CONFIRMACAO_AMBIENTE[destino];
+  const indoParaProducao = destino === 'producao';
+  const semTrava = indoParaProducao && !view.producaoAutorizada;
+  const pronto = confirmacao.trim().toUpperCase() === palavra && (!indoParaProducao || notaasConferida);
+
+  const fechar = () => {
+    setAberto(false);
+    setConfirmacao('');
+    setNotaasConferida(false);
+    setErro(null);
+  };
+
+  const trocar = async () => {
+    if (!pronto || trocando) return;
+    setTrocando(true);
+    setErro(null);
+    const res = await alterarAmbienteFiscalAction(destino, confirmacao);
+    setTrocando(false);
+    if (res.success) {
+      onAlterado(res.data);
+      fechar();
+      toast.success(indoParaProducao ? 'Ambiente alterado para PRODUÇÃO.' : 'Ambiente alterado para homologação.', {
+        description: 'Confira se o projeto na Notaas está no mesmo ambiente e rode "Testar configuração".',
+      });
+    } else {
+      setErro(res.error);
+    }
+  };
+
+  return (
+    <div className="space-y-2" data-secao="ambiente-fiscal">
+      <p className={labelCls}>Ambiente:</p>
+      <div
+        className={cn(
+          'flex flex-col gap-3 rounded-3 border p-3 sm:flex-row sm:items-center sm:justify-between',
+          atual === 'producao' ? 'border-danger/30 bg-danger-bg' : 'border-border bg-brand-50',
+        )}
+        data-ambiente={atual}
+      >
+        <div>
+          <p className={cn('font-bold', atual === 'producao' ? 'text-danger' : 'text-fg-primary')}>
+            {atual === 'producao' ? 'PRODUÇÃO — notas com valor fiscal' : 'Homologação — notas sem valor fiscal'}
+          </p>
+          <p className="text-[8.5pt] text-fg-muted">
+            O projeto na Notaas tem de estar no mesmo ambiente (troca feita no painel da Notaas).
+          </p>
+        </div>
+        {!aberto && (
+          <button
+            type="button"
+            onClick={() => setAberto(true)}
+            disabled={bloqueado || semTrava}
+            title={semTrava ? 'Produção não autorizada neste ambiente (trava NFE_PRODUCAO_AUTORIZADA)' : bloqueado ? 'Salve as alterações antes de trocar o ambiente' : undefined}
+            className="inline-flex shrink-0 items-center gap-2 rounded-3 border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-fg-primary hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-9/40"
+            data-acao="trocar-ambiente"
+          >
+            {semTrava && <Lock size={13} aria-hidden="true" />}
+            {indoParaProducao ? 'Mudar para produção' : 'Voltar para homologação'}
+          </button>
+        )}
+      </div>
+      {semTrava && (
+        <p className="flex items-start gap-2 text-[8.5pt] text-fg-muted">
+          <Lock size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+          A produção só pode ser ligada com a trava NFE_PRODUCAO_AUTORIZADA ativa no servidor.
+        </p>
+      )}
+
+      {aberto && (
+        <div
+          className={cn('space-y-3 rounded-3 border p-3', indoParaProducao ? 'border-danger/30 bg-danger-bg' : 'border-border bg-brand-50')}
+          data-confirmacao="ambiente"
+        >
+          {indoParaProducao ? (
+            <p className="flex items-start gap-2 font-semibold text-danger">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              A partir da troca, toda NF-e emitida por este sistema terá valor fiscal e será transmitida à SEFAZ.
+            </p>
+          ) : (
+            <p className="text-fg-primary">As próximas NF-e serão de homologação (sem valor fiscal). As notas de produção já emitidas não mudam.</p>
+          )}
+          {erro && <p className="font-semibold text-danger" role="alert">{erro}</p>}
+          {indoParaProducao && (
+            <label className="flex items-start gap-2 text-fg-primary">
+              <input type="checkbox" checked={notaasConferida} onChange={(e) => setNotaasConferida(e.target.checked)} className="mt-0.5" />
+              <span>Conferi no painel da Notaas que o projeto está em <strong>Produção</strong>.</span>
+            </label>
+          )}
+          <div>
+            <label htmlFor="confirmacao-ambiente" className={labelCls}>
+              Para confirmar, digite {palavra}:
+            </label>
+            <input
+              id="confirmacao-ambiente"
+              className={cn(inputCls, 'font-mono uppercase sm:max-w-xs')}
+              value={confirmacao}
+              onChange={(e) => setConfirmacao(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={fechar}
+              disabled={trocando}
+              className="rounded-3 border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-fg-primary hover:bg-brand-100 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-9/40"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={trocar}
+              disabled={!pronto || trocando}
+              aria-busy={trocando}
+              className={cn(
+                'inline-flex items-center gap-2 rounded-3 px-3.5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-9/40',
+                indoParaProducao ? 'bg-danger text-white hover:bg-danger/90' : 'bg-accent-9 text-white hover:bg-accent-10',
+              )}
+              data-acao="confirmar-troca-ambiente"
+            >
+              {trocando ? 'Trocando…' : indoParaProducao ? 'Mudar para PRODUÇÃO' : 'Voltar para homologação'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function FiscalTab() {
   const [view, setView] = React.useState<ConfiguracaoFiscalView | null>(null);
   const [form, setForm] = React.useState<ConfiguracaoFiscalForm>(FORM_FISCAL_VAZIO);
@@ -166,7 +321,7 @@ export function FiscalTab() {
   const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     setSalvando(true);
-    const res = await salvarConfiguracaoFiscalAction({ ...form, ambiente: 'homologacao' });
+    const res = await salvarConfiguracaoFiscalAction(form);
     setSalvando(false);
     if (res.success) {
       aplicaView(res.data);
@@ -317,9 +472,9 @@ export function FiscalTab() {
           </div>
         )}
         <p className="text-[8.5pt] text-fg-muted">
-          &quot;Testar configuração&quot; é uma pré-validação: confere os dados do emitente e a autenticação básica com a
-          Notaas, sem emitir NF-e. Ela não comprova emitente, certificado nem regras fiscais — a validação completa será
-          feita por uma emissão controlada em homologação, na próxima etapa.
+          &quot;Testar configuração&quot; é uma pré-validação: confere os dados do emitente, o ambiente e a autenticação
+          básica com a Notaas, sem emitir NF-e. Ela não comprova emitente, certificado nem regras fiscais — a configuração
+          só fica &quot;Validada&quot; com a primeira NF-e autorizada no ambiente atual.
         </p>
       </Secao>
 
@@ -421,22 +576,7 @@ export function FiscalTab() {
           </Campo>
         </div>
 
-        <fieldset>
-          <legend className={labelCls}>Ambiente:</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label className="flex items-center gap-2.5 rounded-3 border border-accent-9/60 bg-accent-9/5 p-2.5 font-semibold text-fg-primary">
-              <input type="radio" name="ambiente" checked readOnly className="h-4 w-4" />
-              Homologação
-              <span className="font-normal text-fg-muted">— notas sem valor fiscal</span>
-            </label>
-            <label className="flex items-center gap-2.5 rounded-3 border border-border bg-brand-50 p-2.5 text-fg-muted cursor-not-allowed">
-              <input type="radio" name="ambiente" disabled className="h-4 w-4" />
-              <Lock size={13} />
-              Produção
-              <span className="font-normal">— liberada em etapa posterior, após validação e confirmação explícita</span>
-            </label>
-          </div>
-        </fieldset>
+        <AmbienteFiscal view={view} bloqueado={salvando || testando || alterado} onAlterado={aplicaView} />
       </Secao>
 
       {/* Certificado A1 */}
@@ -459,8 +599,8 @@ export function FiscalTab() {
         </div>
         <p className="flex items-start gap-2 text-[8.5pt] text-fg-muted">
           <KeyRound size={13} className="mt-0.5 shrink-0" />
-          Cadastre ou renove o certificado A1 (.pfx/.p12) no painel da Notaas, no projeto usado pela API key de
-          homologação. Este sistema não recebe nem armazena o certificado.
+          Cadastre ou renove o certificado A1 (.pfx/.p12) no painel da Notaas, no projeto usado pela API key. Este
+          sistema não recebe nem armazena o certificado.
         </p>
       </Secao>
     </form>

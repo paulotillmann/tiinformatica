@@ -17,8 +17,8 @@ import { criaHandlerXml } from '../nfe-xml/handler.ts';
 import { criaHandlerDanfe } from '../nfe-danfe/handler.ts';
 import { criaHandlerCancelar } from '../nfe-cancelar/handler.ts';
 import { TIMEOUT_CANCELAMENTO_MS } from '../_shared/nfe-cancelamento.ts';
-import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
-import { exigeChamadaInterna, NOTAAS_API_KEY, NOTAAS_WEBHOOK_SECRET } from '../_shared/fiscal.ts';
+import { flagProducao, notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { exigeChamadaInterna, NOTAAS_API_KEY, NOTAAS_ORG_TOKEN, NOTAAS_PROJECT_ID, NOTAAS_WEBHOOK_SECRET } from '../_shared/fiscal.ts';
 import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
 import { TIMEOUT_XML_MS } from '../_shared/nfe-xml.ts';
 
@@ -30,11 +30,13 @@ const rotas: Record<string, (req: Request) => Promise<Response>> = {
   '/nfe-emitir': criaHandlerEmitir(depsDoAmbiente()),
   '/nfe-status': criaHandlerStatus({ sql: sqlDoAmbiente(), notaas: statusNotaas }),
   '/nfe-webhook': criaHandlerWebhook({ sql: sqlDoAmbiente(), segredo: NOTAAS_WEBHOOK_SECRET }),
-  '/nfe-conciliar': criaHandlerConciliar({ sql: sqlDoAmbiente(), notaas: statusNotaas }),
+  '/nfe-conciliar': criaHandlerConciliar({ sql: sqlDoAmbiente(), notaas: statusNotaas, flagProducao }),
   '/nfe-prontidao': criaHandlerProntidao({
     exigeChamadaInterna,
     flagEmissao: () => Deno.env.get('NFE_EMISSAO_HABILITADA'),
+    flagProducao,
     notaasConfigurada: NOTAAS_API_KEY !== '',
+    conferenciaAmbienteConfigurada: NOTAAS_ORG_TOKEN !== '' && NOTAAS_PROJECT_ID !== '',
   }),
   '/nfe-xml': criaHandlerXml({
     sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_XML_MS', TIMEOUT_XML_MS),
@@ -43,7 +45,7 @@ const rotas: Record<string, (req: Request) => Promise<Response>> = {
     sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_XML_MS', TIMEOUT_XML_MS),
   }),
   '/nfe-cancelar': criaHandlerCancelar({
-    sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_CANCELAMENTO_MS', TIMEOUT_CANCELAMENTO_MS),
+    sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_CANCELAMENTO_MS', TIMEOUT_CANCELAMENTO_MS), flagProducao,
   }),
 };
 

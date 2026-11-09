@@ -3,13 +3,14 @@
 // vira mensagem para a tela; nada é guardado no navegador além do blob
 // temporário (revogado em seguida).
 
-export type AcaoArquivo = 'visualizar-danfe' | 'imprimir-danfe' | 'baixar-danfe' | 'baixar-xml';
+export type AcaoArquivo = 'visualizar-danfe' | 'imprimir-danfe' | 'baixar-danfe' | 'baixar-xml' | 'baixar-xml-cancelamento';
 
-const PEDIDO: Record<AcaoArquivo, { arquivo: 'danfe' | 'xml'; finalidade: 'visualizar' | 'imprimir' | 'baixar' }> = {
+const PEDIDO: Record<AcaoArquivo, { arquivo: 'danfe' | 'xml' | 'xml-cancelamento'; finalidade: 'visualizar' | 'imprimir' | 'baixar' }> = {
   'visualizar-danfe': { arquivo: 'danfe', finalidade: 'visualizar' },
   'imprimir-danfe': { arquivo: 'danfe', finalidade: 'imprimir' },
   'baixar-danfe': { arquivo: 'danfe', finalidade: 'baixar' },
   'baixar-xml': { arquivo: 'xml', finalidade: 'baixar' },
+  'baixar-xml-cancelamento': { arquivo: 'xml-cancelamento', finalidade: 'baixar' },
 };
 
 export const urlArquivoNfe = (documentoId: string, acao: AcaoArquivo) => {
@@ -34,7 +35,8 @@ export async function buscarArquivoNfe(documentoId: string, acao: AcaoArquivo, f
       }
       return { ok: false, erro };
     }
-    const padrao = PEDIDO[acao].arquivo === 'xml' ? 'NFe.xml' : 'DANFE.pdf';
+    const arquivo = PEDIDO[acao].arquivo;
+    const padrao = arquivo === 'xml' ? 'NFe.xml' : arquivo === 'xml-cancelamento' ? 'NFe-cancelamento.xml' : 'DANFE.pdf';
     return { ok: true, blob: await resp.blob(), nome: nomeDe(resp.headers.get('content-disposition'), padrao) };
   } catch {
     return { ok: false, erro: 'Falha de conexão ao obter o arquivo. Verifique a internet e tente novamente.' };

@@ -46,7 +46,7 @@ function bancoIntocavel() {
 }
 
 /** prontidao = resposta da Edge nfe-prontidao (padrão: Supabase habilitado). */
-function gatewayEdgeFalso(prontidao: () => Promise<unknown> = async () => ({ tipo: 'prontidao', emissaoHabilitada: true })) {
+function gatewayEdgeFalso(prontidao: () => Promise<unknown> = async () => ({ tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false })) {
   const emitir = vi.fn(async () => {
     throw new Error('a emissão não pode ser chamada');
   });
@@ -120,7 +120,7 @@ describe('servidor: emissão sem autorização para antes de qualquer persistên
 
 describe('servidor: flag NFE_EMISSAO_HABILITADA do Supabase conferida antes de qualquer escrita', () => {
   it('Worker autoriza, Supabase desabilitado: recusa sem tocar no banco nem emitir', async () => {
-    const { ctx, banco, g } = contexto(true, async () => ({ tipo: 'prontidao', emissaoHabilitada: false }));
+    const { ctx, banco, g } = contexto(true, async () => ({ tipo: 'prontidao', emissaoHabilitada: false, producaoHabilitada: false, conferenciaAmbienteNotaas: false }));
     expect(await emitirNfeHomologacaoServico(ctx, VENDA_ID, HASH)).toEqual({ success: false, codigo: 'EMISSAO_NAO_AUTORIZADA', error: EMISSAO_DESABILITADA });
     expect(await reenviarNfeAposErroServico(ctx, DOC_ID, 'motivo do reenvio', HASH)).toEqual({ success: false, codigo: 'EMISSAO_NAO_AUTORIZADA', error: EMISSAO_DESABILITADA });
     expect(banco.acessos).toEqual([]);
@@ -155,8 +155,8 @@ describe('verificarEmissaoPeloGateway (leitura defensiva, fail-closed)', () => {
   const com = (r: () => Promise<unknown>): GatewayNfe => ({ modo: 'edge', emitir: async () => null, consultarStatus: async () => null, verificarEmissao: r });
 
   it('só { tipo: "prontidao", emissaoHabilitada: true } habilita', async () => {
-    expect(await verificarEmissaoPeloGateway(com(async () => ({ tipo: 'prontidao', emissaoHabilitada: true })))).toEqual({ habilitada: true });
-    expect(await verificarEmissaoPeloGateway(com(async () => ({ tipo: 'prontidao', emissaoHabilitada: false })))).toEqual({ habilitada: false, motivo: 'desabilitada' });
+    expect(await verificarEmissaoPeloGateway(com(async () => ({ tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false })))).toEqual({ habilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false });
+    expect(await verificarEmissaoPeloGateway(com(async () => ({ tipo: 'prontidao', emissaoHabilitada: false, producaoHabilitada: false, conferenciaAmbienteNotaas: false })))).toEqual({ habilitada: false, motivo: 'desabilitada' });
   });
 
   it('campo extra, tipo errado, exceção ou gateway sem o método: indisponível', async () => {
@@ -167,8 +167,8 @@ describe('verificarEmissaoPeloGateway (leitura defensiva, fail-closed)', () => {
   });
 
   it('mock dos testes: habilitado por padrão, configurável', async () => {
-    expect(await verificarEmissaoPeloGateway(criarGatewayMock())).toEqual({ habilitada: true });
-    expect(await verificarEmissaoPeloGateway(criarGatewayMock({ prontidao: { tipo: 'prontidao', emissaoHabilitada: false } }))).toEqual({ habilitada: false, motivo: 'desabilitada' });
+    expect(await verificarEmissaoPeloGateway(criarGatewayMock())).toEqual({ habilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false });
+    expect(await verificarEmissaoPeloGateway(criarGatewayMock({ prontidao: { tipo: 'prontidao', emissaoHabilitada: false, producaoHabilitada: false, conferenciaAmbienteNotaas: false } }))).toEqual({ habilitada: false, motivo: 'desabilitada' });
   });
 });
 
@@ -176,9 +176,9 @@ describe('gateway edge: chamada à Edge nfe-prontidao', () => {
   const URL_FUNCOES = 'http://127.0.0.1:1/functions/v1';
 
   it('POST em /nfe-prontidao com x-fiscal-secret e corpo vazio; resposta no contrato é repassada', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ tipo: 'prontidao', emissaoHabilitada: true }), { status: 200 }));
+    const f = vi.fn(async () => new Response(JSON.stringify({ tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false }), { status: 200 }));
     const gw = criarGatewayEdge({ urlFuncoes: URL_FUNCOES, segredo: 'segredo-teste', fetch: f as unknown as typeof fetch });
-    expect(await verificarEmissaoPeloGateway(gw)).toEqual({ habilitada: true });
+    expect(await verificarEmissaoPeloGateway(gw)).toEqual({ habilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false });
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`${URL_FUNCOES}/nfe-prontidao`);
     expect(init.method).toBe('POST');
@@ -215,7 +215,7 @@ describe('Edge nfe-prontidao (handler puro)', () => {
     ];
     for (const [flag, notaas, esperado] of casos) {
       const h = criaHandlerProntidao({ exigeChamadaInterna: livre, flagEmissao: () => flag, notaasConfigurada: notaas });
-      expect(await corpo(await h(req()))).toEqual({ status: 200, corpo: { tipo: 'prontidao', emissaoHabilitada: esperado } });
+      expect(await corpo(await h(req()))).toEqual({ status: 200, corpo: { tipo: 'prontidao', emissaoHabilitada: esperado, producaoHabilitada: false, conferenciaAmbienteNotaas: false } });
     }
   });
 

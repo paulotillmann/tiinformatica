@@ -28,6 +28,8 @@ import type postgres from 'npm:postgres@3.4.9';
 import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import { jsonCanonico, sha256Hex } from '../_shared/json-canonico.ts';
 import { emitirNaNotaas, limpaTexto, type ConfigNotaas, type ResultadoEmissaoNotaas } from '../_shared/notaas.ts';
+import { consultarAmbienteNotaas, type ConfigNotaasOrg } from '../_shared/notaas-org.ts';
+import { ambienteDiverge, producaoAutorizada, rotuloAmbiente, SQL_DOCUMENTO_COM_AMBIENTE_DIVERGENTE, tpAmbEsperado } from '../_shared/ambiente-nfe.ts';
 import { emissaoHabilitada, leCorpo, vereditoConteudo, vereditoEstado, type DocumentoParaEnvio, type Veredito } from './regras.ts';
 
 export interface DepsEmitir {
@@ -35,8 +37,14 @@ export interface DepsEmitir {
   notaas: ConfigNotaas | null;
   /** Valor CRU de NFE_EMISSAO_HABILITADA, lido a cada pedido (ver emissaoHabilitada). */
   flagEmissao: () => string | undefined;
+  /** Valor CRU de NFE_PRODUCAO_AUTORIZADA, lido a cada pedido. Ausente = só homologação. */
+  flagProducao?: () => string | undefined;
+  /** Org API da Notaas (opcional): confere o ambiente do projeto antes de enviar. */
+  notaasOrg?: ConfigNotaasOrg | null;
   log?: (linha: string) => void;
 }
+
+type AmbienteNotaas = 'conferido' | 'nao_configurado';
 
 type Ignorada = Extract<Veredito, { acao: 'ignorar' }>;
 
@@ -87,35 +95,63 @@ export function criaHandlerEmitir(deps: DepsEmitir) {
     }
 
     const [config] = await sql<{ ambiente: string }[]>`select ambiente from fiscal_configuracoes where ativo = true limit 1`;
+    const [{ divergente }] = await sql<{ divergente: boolean }[]>`
+      select exists (select 1 from nfe_documentos where ${sql.unsafe(SQL_DOCUMENTO_COM_AMBIENTE_DIVERGENTE)}) as divergente`;
     const payloadValido = doc.payload_envio !== null && typeof doc.payload_envio === 'object' && !Array.isArray(doc.payload_envio);
     const corpoJson = payloadValido ? jsonCanonico(doc.payload_envio) : null;
     const hash = corpoJson ? await sha256Hex(corpoJson) : null;
-    const conteudo = vereditoConteudo(doc, config ?? null, hash, deps.notaas !== null);
-    if (conteudo.acao === 'falhar') {
-      // Certeza de que nada foi enviado: documento vai para error (reenvio explícito liberado).
+
+    // Certeza de que nada foi enviado: documento vai para error (reenvio explícito liberado).
+    const recusaComoErro = async (codigo: string, mensagem: string) => {
       const gravou = await registra(sql, doc, {
-        set: { status: 'error', envio_incerto: false, motivo: conteudo.mensagem },
-        detalhes: { origem: 'edge', codigo: conteudo.codigo, mensagem: conteudo.mensagem },
+        set: { status: 'error', envio_incerto: false, motivo: mensagem },
+        detalhes: { origem: 'edge', codigo, mensagem },
         evento: 'NFE_ERRO',
         marcador: null,
       });
-      log(`[nfe-emitir] documento=${doc.id} recusado=${conteudo.codigo}`);
+      log(`[nfe-emitir] documento=${doc.id} recusado=${codigo}`);
       if (!gravou) return ignorada({ motivo: 'ja_processado', mensagem: 'Documento mudou de estado durante a validação.' });
-      return json({ tipo: 'rejeitada', httpStatus: 422, codigo: conteudo.codigo, mensagem: conteudo.mensagem, campos: [] });
+      return json({ tipo: 'rejeitada', httpStatus: 422, codigo, mensagem, campos: [] });
+    };
+
+    const conteudo = vereditoConteudo(doc, config ?? null, hash, deps.notaas !== null, {
+      producaoLiberada: producaoAutorizada(deps.flagProducao?.()),
+      divergenciaPendente: divergente,
+    });
+    if (conteudo.acao === 'falhar') return recusaComoErro(conteudo.codigo, conteudo.mensagem);
+
+    // Conferência do ambiente do projeto na Notaas (opcional: só com o token
+    // de organização). Configurada, é obrigatória: sem resposta segura, nada
+    // é enviado.
+    let ambienteNotaas: AmbienteNotaas = 'nao_configurado';
+    if (deps.notaasOrg) {
+      const amb = await consultarAmbienteNotaas(deps.notaasOrg);
+      if (amb.tipo === 'falha') {
+        return recusaComoErro('EDGE_AMBIENTE_NAO_CONFERIDO', `Não foi possível conferir o ambiente do projeto na Notaas (${amb.mensagem}); nada foi enviado.`);
+      }
+      if (amb.tpAmb !== tpAmbEsperado(doc.ambiente)) {
+        return recusaComoErro(
+          'EDGE_AMBIENTE_NOTAAS_DIVERGENTE',
+          `O projeto na Notaas está em ${amb.tpAmb === 1 ? 'PRODUÇÃO' : 'homologação'}, mas o documento é de ${rotuloAmbiente(doc.ambiente)}; nada foi enviado. Ajuste o ambiente na Notaas ou na configuração fiscal.`,
+        );
+      }
+      ambienteNotaas = 'conferido';
     }
 
     // Aquisição do processamento: só UM pedido passa daqui por documento. As
     // condições de envio são repetidas no WHERE (estado, reivindicação, hash,
-    // ambiente, config ativa) para valerem no instante da aquisição.
+    // ambiente = o da config ativa, nenhuma divergência de ambiente pendente)
+    // para valerem no instante da aquisição.
     const [adquirido] = await sql<{ marcador: string }[]>`
       update nfe_documentos set envio_processando_em = now(), updated_at = now()
        where id = ${doc.id}
          and status = 'submitting' and invoice_id is null
          and envio_iniciado_em is not null
          and envio_processando_em is null and envio_incerto = false
-         and origem_tipo = 'venda' and ambiente = 'homologacao'
+         and origem_tipo = 'venda' and ambiente = ${doc.ambiente}
          and payload_envio is not null and payload_hash = ${hash}
-         and exists (select 1 from fiscal_configuracoes where ativo = true and ambiente = 'homologacao')
+         and exists (select 1 from fiscal_configuracoes where ativo = true and ambiente = ${doc.ambiente})
+         and not exists (select 1 from nfe_documentos where ${sql.unsafe(SQL_DOCUMENTO_COM_AMBIENTE_DIVERGENTE)})
       returning envio_processando_em::text as marcador`; // texto: um Date do JS perderia os microssegundos
     if (!adquirido) {
       const [atual] = await sql<DocumentoParaEnvio[]>`
@@ -131,7 +167,7 @@ export function criaHandlerEmitir(deps: DepsEmitir) {
     }
 
     const r = await emitirNaNotaas(deps.notaas!, corpoJson!);
-    const resposta = await persisteResultado(sql, doc, adquirido.marcador, r, segredos, log);
+    const resposta = await persisteResultado(sql, { ...doc, ambienteNotaas }, adquirido.marcador, r, segredos, log);
     log(`[nfe-emitir] documento=${doc.id} resultado=${resposta.tipo} http=${r.httpStatus ?? '-'} ms=${Date.now() - inicio}`);
     return json(resposta);
   };
@@ -205,7 +241,7 @@ async function registra(sql: postgres.Sql, doc: { id: string; tentativa: number;
 
 async function persisteResultado(
   sql: postgres.Sql,
-  doc: { id: string; tentativa: number; solicitado_por: string | null },
+  doc: { id: string; tentativa: number; solicitado_por: string | null; ambiente: string; ambienteNotaas: AmbienteNotaas },
   marcador: string,
   r: ResultadoEmissaoNotaas,
   segredos: string[],
@@ -213,18 +249,19 @@ async function persisteResultado(
 ): Promise<Record<string, unknown>> {
   switch (r.tipo) {
     case 'aceita': {
-      // Só tpAmb 1 é produção. O 202 costuma vir sem tpAmb: isso é "não
-      // informado" (a consulta de status confirma depois), nunca alerta.
-      const alerta = r.tpAmb === 1;
-      if (alerta) log(`[nfe-emitir] ALERTA documento=${doc.id} tpAmb=1 (esperado 2 = homologação)`);
+      // tpAmb diferente do ambiente do documento é alerta. O 202 costuma vir
+      // sem tpAmb: isso é "não informado" (a consulta de status confirma
+      // depois), nunca alerta.
+      const alerta = ambienteDiverge(doc.ambiente, r.tpAmb);
+      if (alerta) log(`[nfe-emitir] ALERTA documento=${doc.id} tpAmb=${r.tpAmb} (esperado ${tpAmbEsperado(doc.ambiente)})`);
       const retorno = { tipo: 'aceita', status: r.status, tpAmb: r.tpAmb, criadaEm: r.criadaEm, httpStatus: r.httpStatus, alertaAmbiente: alerta };
       try {
         const gravou = await registra(sql, doc, {
           set: { invoice_id: r.invoiceId, status: 'queued', envio_incerto: false, retorno_api: retorno, ...(r.tpAmb !== null ? { tp_amb: r.tpAmb } : {}) },
           detalhes: null,
-          evento: alerta ? 'NFE_ALERTA_AMBIENTE_PRODUCAO' : 'NFE_ENVIO_ACEITO',
+          evento: alerta ? (r.tpAmb === 1 ? 'NFE_ALERTA_AMBIENTE_PRODUCAO' : 'NFE_ALERTA_AMBIENTE_HOMOLOGACAO') : 'NFE_ENVIO_ACEITO',
           marcador,
-          auditoriaExtra: { tp_amb: r.tpAmb, http_status: r.httpStatus },
+          auditoriaExtra: { tp_amb: r.tpAmb, http_status: r.httpStatus, ambiente: doc.ambiente, ambiente_notaas: doc.ambienteNotaas },
         });
         if (!gravou) {
           // A Notaas criou a nota, mas o documento já não esperava por ela

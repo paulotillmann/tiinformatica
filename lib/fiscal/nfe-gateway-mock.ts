@@ -76,7 +76,7 @@ export function criarGatewayMock(roteiro: RoteiroMock = {}): GatewayMock {
       return resolve(roteiro.status, chamadas.status.length, () => respostas.status('queued'));
     },
     async verificarEmissao() {
-      return resolve(roteiro.prontidao, 1, () => ({ tipo: 'prontidao', emissaoHabilitada: true }));
+      return resolve(roteiro.prontidao, 1, () => ({ tipo: 'prontidao', emissaoHabilitada: true, producaoHabilitada: false, conferenciaAmbienteNotaas: false }));
     },
   };
 }

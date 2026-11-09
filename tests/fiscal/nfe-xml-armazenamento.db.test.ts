@@ -48,7 +48,8 @@ describe.skipIf(!temBancoDescartavel)('6E.3 — migration 0017: XML autorizado s
 
   it('cria a tabela com RLS ligado e sem privilégios para anon/authenticated (e nenhuma tabela de cópia externa)', async () => {
     const t = await banco.sql`select relname, relrowsecurity from pg_class where relname like 'nfe_xml%' and relkind = 'r' order by 1`;
-    expect(t).toEqual([{ relname: 'nfe_xml_autorizados', relrowsecurity: true }]);
+    // nfe_xml_eventos é da 0020 (XML do cancelamento, Etapa 9), com as mesmas garantias.
+    expect(t).toEqual([{ relname: 'nfe_xml_autorizados', relrowsecurity: true }, { relname: 'nfe_xml_eventos', relrowsecurity: true }]);
     const [p] = await banco.sql`select has_table_privilege('anon', 'nfe_xml_autorizados', 'SELECT') a,
       has_table_privilege('authenticated', 'nfe_xml_autorizados', 'INSERT') b`;
     expect(p).toEqual({ a: false, b: false });
@@ -57,8 +58,8 @@ describe.skipIf(!temBancoDescartavel)('6E.3 — migration 0017: XML autorizado s
   it('a 0017 não mexe em nfe_documentos: nenhuma coluna de XML nem trigger de XML', async () => {
     expect(await banco.sql`select column_name from information_schema.columns where table_name = 'nfe_documentos' and column_name like 'xml%'`).toEqual([]);
     const trg = await banco.sql`select tgname from pg_trigger where tgrelid = 'nfe_documentos'::regclass and not tgisinternal order by 1`;
-    // protege_historico (0012) e cancelamento (0018); nenhum da 0017.
-    expect(trg.map((r) => r.tgname)).toEqual(['nfe_documentos_cancelamento', 'nfe_documentos_protege_historico']);
+    // protege_historico (0012), cancelamento (0018) e ambiente da configuração (0019); nenhum da 0017.
+    expect(trg.map((r) => r.tgname)).toEqual(['nfe_documentos_ambiente_da_configuracao', 'nfe_documentos_cancelamento', 'nfe_documentos_protege_historico']);
   });
 
   it('grava os bytes exatos (inclusive BOM) de NF-e autorizada e de cancelada', async () => {
@@ -124,8 +125,10 @@ describe.skipIf(!temBancoDescartavel)('6E.3 — migration 0017: XML autorizado s
     try {
       const antes = await outro.sql`select count(*)::int n from information_schema.columns where table_name = 'nfe_documentos'`;
       // O script tem BEGIN/COMMIT próprios: roda numa conexão reservada, como no psql.
+      // Rollbacks em ordem inversa: a 0020 usa a função de imutabilidade da 0017.
       const conexao = await outro.sql.reserve();
       try {
+        await conexao.unsafe(readFileSync(resolve(__dirname, '../../db/rollbacks/0020_nfe_xml_eventos.down.sql'), 'utf8'));
         await conexao.unsafe(readFileSync(resolve(__dirname, '../../db/rollbacks/0017_nfe_xml_autorizado.down.sql'), 'utf8'));
       } finally {
         conexao.release();

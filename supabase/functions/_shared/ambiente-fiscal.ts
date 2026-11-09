@@ -9,10 +9,17 @@
 //   NOTAAS_TIMEOUT_XML_MS       opcional, 1000–60000 (padrão 15000)
 //   NOTAAS_WEBHOOK_SECRET       lido em _shared/fiscal.ts
 //   FISCAL_EDGE_SECRET          lido em _shared/fiscal.ts (exigeChamadaInterna)
+//   NFE_PRODUCAO_AUTORIZADA     trava de produção (Etapa 9): só "true" libera.
+//                               Lida a cada pedido, sem valor padrão.
+//   NOTAAS_ORG_TOKEN            opcional: token de organização (ntaas_org_,
+//   NOTAAS_PROJECT_ID           escopo projects:read) + id do projeto, para
+//                               conferir o ambiente na Notaas antes de emitir
+//                               (_shared/notaas-org.ts). Os dois ou nenhum.
 
 import postgres from 'npm:postgres@3.4.9';
-import { NOTAAS_API_KEY, NOTAAS_BASE_URL } from './fiscal.ts';
+import { NOTAAS_API_KEY, NOTAAS_BASE_URL, NOTAAS_ORG_TOKEN, NOTAAS_PROJECT_ID } from './fiscal.ts';
 import type { ConfigNotaas } from './notaas.ts';
+import { TIMEOUT_ORG_MS, type ConfigNotaasOrg } from './notaas-org.ts';
 
 let pool: postgres.Sql | null | undefined;
 
@@ -33,3 +40,13 @@ function timeout(variavel: string, padrao: number): number {
 export function notaasDoAmbiente(variavelTimeout: string, padrao: number): ConfigNotaas | null {
   return NOTAAS_API_KEY ? { baseUrl: NOTAAS_BASE_URL, apiKey: NOTAAS_API_KEY, timeoutMs: timeout(variavelTimeout, padrao) } : null;
 }
+
+/** Conferência do ambiente na Notaas: só com token de organização E id do projeto. */
+export function notaasOrgDoAmbiente(): ConfigNotaasOrg | null {
+  return NOTAAS_ORG_TOKEN && NOTAAS_PROJECT_ID
+    ? { baseUrl: NOTAAS_BASE_URL, token: NOTAAS_ORG_TOKEN, projetoId: NOTAAS_PROJECT_ID, timeoutMs: timeout('NOTAAS_TIMEOUT_ORG_MS', TIMEOUT_ORG_MS) }
+    : null;
+}
+
+/** Valor CRU de NFE_PRODUCAO_AUTORIZADA, lido a cada pedido (ver producaoAutorizada). */
+export const flagProducao = (): string | undefined => Deno.env.get('NFE_PRODUCAO_AUTORIZADA');

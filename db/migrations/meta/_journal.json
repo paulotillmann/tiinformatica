@@ -120,6 +120,20 @@
       "when": 1794000000000,
       "tag": "0018_nfe_cancelamento",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0019_nfe_producao",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794200000000,
+      "tag": "0020_nfe_xml_eventos",
+      "breakpoints": true
     }
   ]
 }

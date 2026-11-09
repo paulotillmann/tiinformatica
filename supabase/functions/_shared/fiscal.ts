@@ -8,9 +8,11 @@
 // funções). Exceção: `nfe-webhook`, que é público e autentica por HMAC.
 //
 // Secrets lidos (Supabase → Edge Functions → Secrets):
-//   NOTAAS_API_KEY          chave do projeto na Notaas (homologação nesta fase)
+//   NOTAAS_API_KEY          chave do projeto na Notaas (o ambiente é do projeto)
 //   NOTAAS_BASE_URL         opcional; padrão https://platform.notaas.com.br/api/v1
 //   NOTAAS_WEBHOOK_SECRET   segredo configurado no webhook da Notaas
+//   NOTAAS_ORG_TOKEN        opcional; token de organização (conferência de ambiente)
+//   NOTAAS_PROJECT_ID       opcional; id do projeto na Notaas (idem)
 //   FISCAL_EDGE_SECRET      segredo compartilhado com o servidor Next
 // Nenhum deles pode ir para log, resposta HTTP ou mensagem de erro.
 
@@ -21,6 +23,8 @@ export const NOTAAS_BASE_URL = (
 ).replace(/\/+$/, '');
 export const NOTAAS_API_KEY = Deno.env.get('NOTAAS_API_KEY') ?? '';
 export const NOTAAS_WEBHOOK_SECRET = Deno.env.get('NOTAAS_WEBHOOK_SECRET') ?? '';
+export const NOTAAS_ORG_TOKEN = Deno.env.get('NOTAAS_ORG_TOKEN') ?? '';
+export const NOTAAS_PROJECT_ID = Deno.env.get('NOTAAS_PROJECT_ID') ?? '';
 const FISCAL_EDGE_SECRET = Deno.env.get('FISCAL_EDGE_SECRET') ?? '';
 
 export function json(corpo: unknown, status = 200): Response {
@@ -63,7 +67,7 @@ export function mascaraChave(chave: string): string | null {
  */
 export function sanitiza(texto: string): string {
   let limpo = texto;
-  for (const segredo of [NOTAAS_API_KEY, NOTAAS_WEBHOOK_SECRET, FISCAL_EDGE_SECRET]) {
+  for (const segredo of [NOTAAS_API_KEY, NOTAAS_WEBHOOK_SECRET, NOTAAS_ORG_TOKEN, FISCAL_EDGE_SECRET]) {
     if (segredo) limpo = limpo.split(segredo).join('[redacted]');
   }
   return limpo.replace(/ntaas_[A-Za-z0-9_-]+/g, 'ntaas_[redacted]').slice(0, 500);

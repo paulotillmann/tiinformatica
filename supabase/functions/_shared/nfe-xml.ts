@@ -56,12 +56,18 @@ export function interpretaXml(
 }
 
 /**
- * GET {baseUrl}/nfe/invoices/{invoiceId}/xml (XML de emissão = nfeProc).
+ * GET {baseUrl}/nfe/invoices/{invoiceId}/xml (XML de emissão = nfeProc) ou,
+ * com `tipo` 'cancelamento', ?type=cancel (XML do evento = procEventoNFe).
  * Só leitura na Notaas; nunca repete a chamada.
  */
-export async function baixarXmlNaNotaas(cfg: ConfigNotaas, invoiceId: string): Promise<ResultadoXmlNotaas> {
+export async function baixarXmlNaNotaas(
+  cfg: ConfigNotaas,
+  invoiceId: string,
+  tipo: 'autorizado' | 'cancelamento' = 'autorizado',
+): Promise<ResultadoXmlNotaas> {
   const f = cfg.fetch ?? fetch;
-  const url = `${cfg.baseUrl.replace(/\/+$/, '')}/nfe/invoices/${encodeURIComponent(invoiceId)}/xml`;
+  const consulta = tipo === 'cancelamento' ? '?type=cancel' : '';
+  const url = `${cfg.baseUrl.replace(/\/+$/, '')}/nfe/invoices/${encodeURIComponent(invoiceId)}/xml${consulta}`;
   const controle = new AbortController();
   const timer = setTimeout(() => controle.abort(), cfg.timeoutMs);
   try {

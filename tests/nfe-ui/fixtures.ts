@@ -24,6 +24,7 @@ export const acoes = (extra: Partial<AcoesDocumentoNfe> = {}): AcoesDocumentoNfe
   reenviar: nao('NF-e autorizada não pode ser reenviada.'),
   arquivos: nao('DANFE e XML só existem para NF-e autorizada ou cancelada.'),
   cancelar: nao('Só NF-e autorizada pode ser cancelada.'),
+  xmlCancelamento: nao('O XML do cancelamento só existe para NF-e cancelada.'),
   ...extra,
 });
 
@@ -31,6 +32,7 @@ export const tentativa = (extra: Partial<TentativaNfeVisao> = {}): TentativaNfeV
   id: DOC_ID,
   tentativa: 1,
   status: 'queued',
+  ambiente: 'homologacao',
   situacao: 'NA_FILA_NOTAAS',
   envioProcessando: false,
   envioIncerto: false,

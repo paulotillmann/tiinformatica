@@ -6,10 +6,11 @@
 // webhook nfe.cancelled. Lógica em handler.ts.
 
 import { criaHandlerCancelar } from './handler.ts';
-import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { flagProducao, notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
 import { TIMEOUT_CANCELAMENTO_MS } from '../_shared/nfe-cancelamento.ts';
 
 Deno.serve(criaHandlerCancelar({
   sql: sqlDoAmbiente(),
   notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_CANCELAMENTO_MS', TIMEOUT_CANCELAMENTO_MS),
+  flagProducao,
 }));

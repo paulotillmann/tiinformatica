@@ -1,19 +1,30 @@
 'use server';
 
-// Actions da emissão de NF-e (homologação). Camada fina: confere sessão e
-// perfil, monta o contexto e delega a regra para lib/fiscal/nfe-servico.ts.
+// Actions da emissão de NF-e. Camada fina: confere sessão e perfil, monta o
+// contexto e delega a regra para lib/fiscal/nfe-servico.ts.
 //
 // O gateway vem de obterGatewayNfe(): sem NFE_EMISSAO_HABILITADA=true é o
 // `gatewayDesativado` — preparar funciona; emitir, reenviar e conciliar por
 // invoiceId recusam sem criar nada e nada sai para a Notaas. Emitir e
 // reenviar exigem também NFE_EMISSAO_AUTORIZADA=true no Worker e a flag
-// NFE_EMISSAO_HABILITADA das Edges, confirmada pela Edge nfe-prontidao.
+// NFE_EMISSAO_HABILITADA das Edges, confirmada pela Edge nfe-prontidao. Em
+// PRODUÇÃO (configuração fiscal ativa em produção, Etapa 9), tudo isso e
+// mais a trava NFE_PRODUCAO_AUTORIZADA no Worker e nas Edges, e a confirmação
+// do ambiente por quem emite.
 
 import { headers } from 'next/headers';
+import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
+import { fiscalConfiguracoes } from '@/db/schema/fiscal';
 import { auth } from '@/lib/auth/server';
 import { userCanAccessRoute } from '@/lib/auth/permissions';
-import { cancelamentoAutorizado, emissaoAutorizada, obterGatewayNfe, verificarEmissaoPeloGateway } from '@/lib/fiscal/nfe-gateway';
+import {
+  cancelamentoAutorizado,
+  emissaoAutorizada,
+  obterGatewayNfe,
+  producaoAutorizadaNoWorker,
+  verificarEmissaoPeloGateway,
+} from '@/lib/fiscal/nfe-gateway';
 import { cancelarNfeServico, type ResultadoCancelamentoNfe } from '@/lib/fiscal/nfe-cancelamento';
 import { regrasOperacaoNfe } from '@/lib/fiscal/nfe-regras';
 import {
@@ -77,6 +88,7 @@ function contexto(ator: AtorNfe): ContextoNfe {
   return {
     db, gateway: obterGatewayNfe(), ator, regras: regrasOperacaoNfe(),
     emissaoAutorizada: emissaoAutorizada(), cancelamentoAutorizado: cancelamentoAutorizado(),
+    producaoAutorizada: producaoAutorizadaNoWorker(),
   };
 }
 
@@ -87,12 +99,18 @@ function contexto(ator: AtorNfe): ContextoNfe {
  */
 async function opcoesPainel(ator: AtorNfe) {
   const ctx = contexto(ator);
-  const emissaoAutorizada = ctx.emissaoAutorizada && ctx.gateway.modo !== 'desativado'
-    ? (await verificarEmissaoPeloGateway(ctx.gateway)).habilitada
-    : false;
+  const prontidao = ctx.emissaoAutorizada && ctx.gateway.modo !== 'desativado'
+    ? await verificarEmissaoPeloGateway(ctx.gateway)
+    : null;
+  const [cfg] = await db.select({ ambiente: fiscalConfiguracoes.ambiente }).from(fiscalConfiguracoes).where(eq(fiscalConfiguracoes.ativo, true)).limit(1);
   return {
-    gatewayModo: ctx.gateway.modo, emissaoAutorizada, podeConciliar: await podeConciliar(ator),
+    gatewayModo: ctx.gateway.modo,
+    emissaoAutorizada: prontidao?.habilitada === true,
+    podeConciliar: await podeConciliar(ator),
     cancelamentoAutorizado: ctx.cancelamentoAutorizado === true,
+    producaoAutorizada: ctx.producaoAutorizada === true,
+    producaoLiberada: ctx.producaoAutorizada === true && prontidao?.habilitada === true && prontidao.producaoHabilitada,
+    ambienteAtivo: cfg?.ambiente ?? null,
   };
 }
 
@@ -160,10 +178,15 @@ export async function listarVendasParaNfe(): Promise<ResultadoNfe<VendaElegivelN
   }
 }
 
-export async function emitirNfeHomologacao(vendaId: string, payloadHash: string): Promise<ResultadoNfe<ResultadoEmissaoNfe>> {
+/**
+ * Emite no ambiente da configuração ativa. `ambienteConfirmado` é o ambiente
+ * que a pessoa viu e confirmou na prévia: obrigatório ('producao') para
+ * emitir em produção. O nome ficou da fase em que só havia homologação.
+ */
+export async function emitirNfeHomologacao(vendaId: string, payloadHash: string, ambienteConfirmado?: string): Promise<ResultadoNfe<ResultadoEmissaoNfe>> {
   try {
     const ator = await exigeAcessoNfe();
-    return await emitirNfeHomologacaoServico(contexto(ator), vendaId, payloadHash);
+    return await emitirNfeHomologacaoServico(contexto(ator), vendaId, payloadHash, ambienteConfirmado);
   } catch (err) {
     return falha('emitirNfeHomologacao', err, 'Falha ao emitir a NF-e.');
   }
@@ -182,10 +205,15 @@ export async function consultarStatusNfe(documentoId: string): Promise<Resultado
  * `payloadHash` é o da preparação que a pessoa conferiu no diálogo de reenvio;
  * o servidor recalcula e só cria a nova tentativa se for igual.
  */
-export async function reenviarNfeAposErro(documentoId: string, motivo: string, payloadHash: string): Promise<ResultadoNfe<ResultadoReenvioNfe>> {
+export async function reenviarNfeAposErro(
+  documentoId: string,
+  motivo: string,
+  payloadHash: string,
+  ambienteConfirmado?: string,
+): Promise<ResultadoNfe<ResultadoReenvioNfe>> {
   try {
     const ator = await exigeAcessoNfe();
-    return await reenviarNfeAposErroServico(contexto(ator), documentoId, motivo, payloadHash);
+    return await reenviarNfeAposErroServico(contexto(ator), documentoId, motivo, payloadHash, ambienteConfirmado);
   } catch (err) {
     return falha('reenviarNfeAposErro', err, 'Falha ao reenviar a NF-e.');
   }

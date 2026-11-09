@@ -31,13 +31,15 @@ const doc = (extra: Partial<NfeDocumento>) =>
   ({ ambiente: 'homologacao', status: 'issued', invoiceId: 'inv-1', chaveAcesso: '3'.repeat(44), ...extra }) as NfeDocumento;
 
 describe('quando DANFE e XML existem (sem banco)', () => {
-  it('só homologação, autorizada ou cancelada, com invoiceId e chave', () => {
+  it('homologação ou produção, autorizada ou cancelada, com invoiceId e chave', () => {
     expect(motivoRecusaArquivos(doc({}))).toBeNull();
     expect(motivoRecusaArquivos(doc({ status: 'cancelled' }))).toBeNull();
     for (const status of ['draft', 'submitting', 'queued', 'processing', 'error', 'denied']) {
       expect(motivoRecusaArquivos(doc({ status }))).toMatch(/autorizada ou cancelada/);
     }
-    expect(motivoRecusaArquivos(doc({ ambiente: 'producao' }))).toMatch(/fora de homologação/);
+    // Etapa 9: ler não depende da trava de produção — a nota existe.
+    expect(motivoRecusaArquivos(doc({ ambiente: 'producao' }))).toBeNull();
+    expect(motivoRecusaArquivos(doc({ ambiente: 'xyz' }))).toMatch(/ambiente desconhecido/);
     expect(motivoRecusaArquivos(doc({ invoiceId: null }))).toMatch(/identificação completa/);
     expect(motivoRecusaArquivos(doc({ chaveAcesso: null }))).toMatch(/identificação completa/);
   });

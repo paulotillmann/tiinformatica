@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
   check,
+  primaryKey,
   customType,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -323,9 +324,46 @@ export const nfeXmlAutorizados = pgTable(
   ],
 );
 
+// ── XML de evento da NF-e (migration 0020) ───────────────────
+// Cópia PRINCIPAL do XML de um EVENTO da nota (hoje só o cancelamento:
+// procEventoNFe, tpEvento 110111), com as mesmas garantias de
+// nfe_xml_autorizados: bytes originais, SHA-256 conferido pelo banco, só
+// inserção, um por documento e tipo. O INSERT só aceita nota cancelada, do
+// mesmo ambiente do documento.
+export const TIPOS_EVENTO_XML = ['cancelamento'] as const;
+export type TipoEventoXml = (typeof TIPOS_EVENTO_XML)[number];
+
+export const nfeXmlEventos = pgTable(
+  'nfe_xml_eventos',
+  {
+    documentoId: uuid('documento_id')
+      .notNull()
+      .references(() => nfeDocumentos.id, { onDelete: 'restrict' }),
+    tipo: text('tipo').notNull(),
+    ambiente: text('ambiente').notNull(),
+    xml: bytea('xml').notNull(),
+    sha256: text('sha256').notNull().unique(),
+    bytes: integer('bytes').notNull(),
+    // nProt do retorno do evento (registro do cancelamento na SEFAZ).
+    protocolo: text('protocolo').notNull(),
+    origem: text('origem').notNull().default('notaas'),
+    obtidoEm: timestamp('obtido_em', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.documentoId, table.tipo] }),
+    check('nfe_xml_eventos_tipo_check', sql`${table.tipo} IN ('cancelamento')`),
+    check('nfe_xml_eventos_ambiente_check', sql`${table.ambiente} IN ('homologacao', 'producao')`),
+    check('nfe_xml_eventos_origem_check', sql`${table.origem} IN ('notaas')`),
+    check('nfe_xml_eventos_bytes_check', sql`${table.bytes} = octet_length(${table.xml}) AND ${table.bytes} BETWEEN 1 AND 5000000`),
+    check('nfe_xml_eventos_sha256_check', sql`${table.sha256} = encode(sha256(${table.xml}), 'hex')`),
+    check('nfe_xml_eventos_protocolo_check', sql`${table.protocolo} ~ '^[0-9]{1,30}$'`),
+  ],
+);
+
 // ── Tipos inferidos ──────────────────────────────────────────────────────────
 export type FiscalConfiguracao = typeof fiscalConfiguracoes.$inferSelect;
 export type NewFiscalConfiguracao = typeof fiscalConfiguracoes.$inferInsert;
 export type NfeDocumento = typeof nfeDocumentos.$inferSelect;
 export type NfeEvento = typeof nfeEventos.$inferSelect;
 export type NfeXmlAutorizado = typeof nfeXmlAutorizados.$inferSelect;
+export type NfeXmlEvento = typeof nfeXmlEventos.$inferSelect;

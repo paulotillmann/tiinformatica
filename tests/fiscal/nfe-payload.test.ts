@@ -509,8 +509,9 @@ describe('operação', () => {
     expect(codigos(prep((o) => { o.venda.ativo = false; }))).toContain('VENDA_INATIVA');
   });
 
-  it('emitente fora de homologação, com CRT diferente de 1 ou ausente bloqueia', () => {
-    expect(codigos(prep((o) => { o.emitente!.ambiente = 'producao'; }))).toContain('AMBIENTE_BLOQUEADO');
+  it('emitente com ambiente desconhecido, com CRT diferente de 1 ou ausente bloqueia (produção não bloqueia: Etapa 9)', () => {
+    expect(codigos(prep((o) => { o.emitente!.ambiente = 'xyz'; }))).toContain('AMBIENTE_BLOQUEADO');
+    expect(codigos(prep((o) => { o.emitente!.ambiente = 'producao'; }))).not.toContain('AMBIENTE_BLOQUEADO');
     expect(codigos(prep((o) => { o.emitente!.crt = 3; }))).toContain('EMITENTE_CRT');
     expect(codigos(prep((o) => { o.emitente = null; }))).toContain('EMITENTE_AUSENTE');
   });
@@ -529,6 +530,23 @@ describe('homologação', () => {
     const r = prep((o) => { o.cliente!.nomeRazaoSocial = 'N'.repeat(61); });
     expect(r.bloqueios).toEqual([]);
     expect(r.avisos.map((a) => a.codigo)).toContain('DEST_NOME_LONGO');
+  });
+});
+
+describe('produção (Etapa 9)', () => {
+  it('nome REAL do destinatário no payload; snapshot e hash distintos dos de homologação', () => {
+    const homolog = prep();
+    const r = prep((o) => { o.emitente!.ambiente = 'producao'; });
+    expect(r.bloqueios).toEqual([]);
+    expect(r.payload?.dest.nome).toBe('CLIENTE TESTE LTDA');
+    expect(r.snapshot.emitente?.ambiente).toBe('producao');
+    expect(r.payloadHash).not.toBe(homolog.payloadHash);
+  });
+
+  it('nome acima de 60 caracteres BLOQUEIA em produção', () => {
+    const r = prep((o) => { o.emitente!.ambiente = 'producao'; o.cliente!.nomeRazaoSocial = 'N'.repeat(61); });
+    expect(r.bloqueios.map((b) => b.codigo)).toContain('DEST_NOME');
+    expect(r.payload).toBeNull();
   });
 });
 

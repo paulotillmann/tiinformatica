@@ -1,7 +1,7 @@
 // Regra ÚNICA de como um informe da Notaas (consulta de status, webhook ou
-// conciliação) muda um documento de NF-e. Pura, sem imports e sem Deno: roda
-// nas Edge Functions (nfe-status, nfe-webhook, nfe-conciliar) e no Next
-// (lib/fiscal), que aplicam o mesmo plano cada um com seu driver.
+// conciliação) muda um documento de NF-e. Pura, sem dependências externas e
+// sem Deno: roda nas Edge Functions (nfe-status, nfe-webhook, nfe-conciliar)
+// e no Next (lib/fiscal), que aplicam o mesmo plano cada um com seu driver.
 //
 // Princípios:
 //   - status só anda para a frente (PARA_FRENTE). Informe antigo, repetido ou
@@ -10,6 +10,8 @@
 //     gravados uma vez. Informe posterior com valor diferente não sobrescreve:
 //     vira divergência para análise;
 //   - nada aqui autoriza envio. Este módulo nunca decide reemitir.
+
+import { ambienteDiverge, ehAmbienteNfe, tpAmbEsperado } from './ambiente-nfe.ts';
 
 export const STATUS_NFE = ['submitting', 'queued', 'processing', 'issued', 'error', 'cancelled', 'inutilized'] as const;
 export type StatusNfe = (typeof STATUS_NFE)[number];
@@ -156,7 +158,7 @@ export interface PlanoInforme {
   divergencias: string[];
   avisos: { codigo: string; mensagem: string }[];
   alertaAmbiente: boolean;
-  /** Autorização em homologação comprovada: pode marcar configuracao_validada. */
+  /** Autorização comprovada no ambiente do documento: pode marcar configuracao_validada. */
   autorizacaoConfirmada: boolean;
 }
 
@@ -207,18 +209,22 @@ export function planejaInforme(doc: DocumentoParaInforme, inf: InformeNotaas): P
     divergencias: [], avisos: [], alertaAmbiente: false, autorizacaoConfirmada: false,
   };
 
-  if (doc.ambiente !== 'homologacao') {
+  if (!ehAmbienteNfe(doc.ambiente)) {
     plano.decisao = 'recusar';
-    plano.avisos.push({ codigo: 'AMBIENTE_INCOMPATIVEL', mensagem: 'Documento fora de homologação; informe não aplicado.' });
+    plano.avisos.push({ codigo: 'AMBIENTE_INCOMPATIVEL', mensagem: 'Documento com ambiente desconhecido; informe não aplicado.' });
     return plano;
   }
 
-  // tpAmb nulo é "não informado", nunca alerta: só tpAmb 1 é produção.
+  // tpAmb nulo é "não informado", nunca alerta. Divergência (tpAmb diferente
+  // do ambiente do documento) é alerta: a nota existe e o estado real é
+  // registrado, mas as emissões novas ficam bloqueadas (ambiente-nfe.ts).
   const tpAmbGravado = doc.tpAmb === 1 || doc.tpAmb === 2 ? doc.tpAmb : null;
   const tpAmb = inf.tpAmb ?? tpAmbGravado ?? doc.tpAmbConhecido;
-  if (inf.tpAmb === 1) {
+  if (ambienteDiverge(doc.ambiente, inf.tpAmb)) {
     plano.alertaAmbiente = true;
-    plano.avisos.push({ codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: 'A Notaas informou tpAmb = 1 (produção) para um documento de homologação.' });
+    plano.avisos.push(inf.tpAmb === 1
+      ? { codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: 'A Notaas informou tpAmb = 1 (produção) para um documento de homologação.' }
+      : { codigo: 'ALERTA_AMBIENTE_HOMOLOGACAO', mensagem: 'A Notaas informou tpAmb = 2 (homologação) para um documento de produção.' });
   }
 
   const decisao = decideTransicao(atual, inf.status);
@@ -302,6 +308,6 @@ export function planejaInforme(doc: DocumentoParaInforme, inf: InformeNotaas): P
 
   const cStatFinal = m.codigoStatus ?? doc.codigoStatus;
   const chaveFinal = m.chaveAcesso ?? doc.chaveAcesso;
-  plano.autorizacaoConfirmada = efetivo === 'issued' && tpAmb === 2 && cStatFinal !== null && CSTAT_AUTORIZADA.has(cStatFinal) && chaveFinal !== null;
+  plano.autorizacaoConfirmada = efetivo === 'issued' && tpAmb !== null && tpAmb === tpAmbEsperado(doc.ambiente) && cStatFinal !== null && CSTAT_AUTORIZADA.has(cStatFinal) && chaveFinal !== null;
   return plano;
 }

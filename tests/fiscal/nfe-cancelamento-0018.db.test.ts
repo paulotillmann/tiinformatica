@@ -107,9 +107,12 @@ describe.skipIf(!temBancoDescartavel)('Etapa 7 — migration 0018: cancelamento'
   it('rollback (db/rollbacks/0018) remove colunas, gatilho e função; o resto fica', async () => {
     const outro = await criarBancoDescartavel();
     try {
+      // Rollbacks em ordem inversa (0020 → 0019 → 0018), como num rollback real.
       const conexao = await outro.sql.reserve();
       try {
-        await conexao.unsafe(readFileSync(resolve(__dirname, '../../db/rollbacks/0018_nfe_cancelamento.down.sql'), 'utf8'));
+        for (const r of ['0020_nfe_xml_eventos', '0019_nfe_producao', '0018_nfe_cancelamento']) {
+          await conexao.unsafe(readFileSync(resolve(__dirname, `../../db/rollbacks/${r}.down.sql`), 'utf8'));
+        }
       } finally {
         conexao.release();
       }

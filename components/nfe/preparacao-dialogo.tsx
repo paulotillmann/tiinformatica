@@ -4,9 +4,14 @@
 // gravado). A prévia mostra resumo, bloqueios e avisos como o servidor os
 // devolveu. O botão de emitir só fica disponível quando o servidor diz que a
 // emissão é possível — e a action confere tudo de novo ao emitir.
+//
+// PRODUÇÃO (Etapa 9): a prévia mostra o ambiente em destaque e o botão só
+// libera depois que a pessoa marca que entende que a NF-e tem valor fiscal.
+// O ambiente visto vai para o servidor (ambienteConfirmado), que recusa se
+// não for o da configuração ativa.
 
 import * as React from 'react';
-import { ArrowLeft, FilePlus2, Search, Send } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, FilePlus2, Search, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { emitirNfeHomologacao, listarVendasParaNfe, prepararNfe } from '@/app/actions/nfe';
@@ -32,6 +37,7 @@ export function PreparacaoDialogo({ aberto, onFechar, onEmitida }: Props) {
   const [preparando, setPreparando] = React.useState<string | null>(null);
   const [emitindo, setEmitindo] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
+  const [producaoConfirmada, setProducaoConfirmada] = React.useState(false);
 
   // Montado só enquanto aberto: o estado nasce limpo a cada abertura.
   React.useEffect(() => {
@@ -46,6 +52,7 @@ export function PreparacaoDialogo({ aberto, onFechar, onEmitida }: Props) {
     if (preparando) return;
     setPreparando(vendaId);
     setErro(null);
+    setProducaoConfirmada(false);
     try {
       const r = await prepararNfe(vendaId);
       if (r.success) setPrevia(r.data);
@@ -57,12 +64,15 @@ export function PreparacaoDialogo({ aberto, onFechar, onEmitida }: Props) {
     }
   };
 
+  const producao = previa?.ambiente === 'producao';
+  const podeEmitir = !!previa?.payloadHash && previa.emissao.permitido && (!producao || producaoConfirmada);
+
   const emitir = async () => {
-    if (!previa?.payloadHash || !previa.emissao.permitido || emitindo) return;
+    if (!previa?.payloadHash || !podeEmitir || emitindo) return;
     setEmitindo(true);
     setErro(null);
     try {
-      const r = await emitirNfeHomologacao(previa.venda.id, previa.payloadHash);
+      const r = await emitirNfeHomologacao(previa.venda.id, previa.payloadHash, previa.ambiente ?? undefined);
       if (r.success) onEmitida(previa.venda.id);
       else setErro(r.error);
     } catch {
@@ -90,9 +100,16 @@ export function PreparacaoDialogo({ aberto, onFechar, onEmitida }: Props) {
             <ArrowLeft size={14} aria-hidden="true" />
             Escolher outra venda
           </Button>
-          <Button onClick={emitir} disabled={!previa.emissao.permitido || emitindo} aria-busy={emitindo} className="gap-1.5" data-acao="emitir">
+          <Button
+            onClick={emitir}
+            variant={producao ? 'destructive' : 'primary'}
+            disabled={!podeEmitir || emitindo}
+            aria-busy={emitindo}
+            className="gap-1.5"
+            data-acao="emitir"
+          >
             {emitindo ? <Carregando rotulo="Emitindo" /> : <Send size={14} aria-hidden="true" />}
-            Emitir NF-e em homologação
+            {producao ? 'Emitir NF-e em PRODUÇÃO' : 'Emitir NF-e em homologação'}
           </Button>
         </>
       ) : undefined}
@@ -136,9 +153,33 @@ export function PreparacaoDialogo({ aberto, onFechar, onEmitida }: Props) {
           )}
         </div>
       ) : (
-        <PreviaPreparacao previa={previa} />
+        <div className="space-y-4">
+          <PreviaPreparacao previa={previa} />
+          {producao && previa.emissao.permitido && (
+            <ConfirmacaoProducao marcado={producaoConfirmada} onMudar={setProducaoConfirmada} />
+          )}
+        </div>
       )}
     </Dialogo>
+  );
+}
+
+/** Produção: confirmação explícita antes de emitir/reenviar (usado também no reenvio). */
+export function ConfirmacaoProducao({ marcado, onMudar }: { marcado: boolean; onMudar: (v: boolean) => void }) {
+  return (
+    <div className="space-y-2 rounded-4 border border-danger/30 bg-danger-bg p-4" data-confirmacao="producao">
+      <p className="flex items-center gap-2 text-sm font-bold text-danger">
+        <AlertTriangle size={16} aria-hidden="true" />
+        PRODUÇÃO: esta NF-e terá valor fiscal.
+      </p>
+      <p className="text-xs text-fg-secondary">
+        Será transmitida à SEFAZ em nome do emitente e ao destinatário real. Depois de autorizada, só pode ser desfeita por cancelamento, em até 24 horas.
+      </p>
+      <label className="flex items-start gap-2 text-sm text-fg-primary">
+        <input type="checkbox" checked={marcado} onChange={(e) => onMudar(e.target.checked)} className="mt-0.5" data-acao="confirmar-producao" />
+        <span>Conferi os dados e entendo que esta NF-e será emitida em PRODUÇÃO, com valor fiscal.</span>
+      </label>
+    </div>
   );
 }
 
@@ -151,7 +192,11 @@ export function PreviaPreparacao({ previa, mostrarEmissao = true }: { previa: Pr
     ['Valor', moeda(previa.venda.valorTotal)],
     ['Itens', String(previa.venda.quantidadeItens)],
     ['Forma de pagamento', previa.formaPagamento ?? '—'],
-    ['Ambiente', previa.ambiente === 'homologacao' ? 'Homologação (sem valor fiscal)' : previa.ambiente ?? '—'],
+    ['Ambiente', previa.ambiente === 'homologacao'
+      ? 'Homologação (sem valor fiscal)'
+      : previa.ambiente === 'producao'
+        ? <span key="amb" className="font-bold text-danger" data-ambiente="producao">PRODUÇÃO (com valor fiscal)</span>
+        : previa.ambiente ?? '—'],
     ['Natureza da operação', previa.naturezaOperacao ?? '—'],
   ];
   return (
@@ -172,7 +217,9 @@ export function PreviaPreparacao({ previa, mostrarEmissao = true }: { previa: Pr
       ) : mostrarEmissao && !previa.emissao.permitido && previa.emissao.motivo ? (
         <Alerta tom="info" titulo="Emissão indisponível">{previa.emissao.motivo}</Alerta>
       ) : (
-        <Alerta tom="sucesso" titulo="Nenhuma pendência encontrada.">A emissão será feita em homologação, sem valor fiscal.</Alerta>
+        <Alerta tom="sucesso" titulo="Nenhuma pendência encontrada.">
+          {previa.ambiente === 'producao' ? 'A emissão será feita em PRODUÇÃO, com valor fiscal.' : 'A emissão será feita em homologação, sem valor fiscal.'}
+        </Alerta>
       )}
 
       <ListaPendencias tipo="bloqueio" ocorrencias={previa.bloqueios} />

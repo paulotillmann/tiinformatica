@@ -2,11 +2,13 @@
 //
 // Antes de pedir qualquer coisa à Edge nfe-cancelar:
 //   - trava NFE_CANCELAMENTO_AUTORIZADO=true no Worker (ausente = bloqueado);
+//   - nota de produção: também a trava NFE_PRODUCAO_AUTORIZADA (Worker aqui;
+//     a das Edges, na nfe-cancelar);
 //   - integração com as Edges ligada;
 //   - motivo de 15 a 255 caracteres;
 //   - confirmação dupla: a pessoa digita o NÚMERO da NF-e que está cancelando
 //     (o servidor confere com o documento — não basta o navegador);
-//   - as mesmas regras da Edge (_shared/nfe-cancelamento.ts): homologação,
+//   - as mesmas regras da Edge (_shared/nfe-cancelamento.ts): ambiente,
 //     autorizada, prazo legal de 24 h, sem pedido em andamento.
 // A Edge confere tudo de novo com a linha travada, grava o pedido e audita.
 // O cancelamento só vale quando a SEFAZ confirmar (consulta de status ou
@@ -44,7 +46,7 @@ export async function cancelarNfeServico(
 
   const [doc] = await ctx.db.select().from(nfeDocumentos).where(eq(nfeDocumentos.id, documentoId));
   if (!doc) return erro('DOCUMENTO_NAO_ENCONTRADO', 'Documento fiscal não encontrado.');
-  const recusa = recusaCancelamento(doc, agora);
+  const recusa = recusaCancelamento(doc, agora, ctx.producaoAutorizada === true);
   if (recusa) return erro('ESTADO_NAO_PERMITE', recusa.mensagem);
   if (doc.numero === null || String(confirmacaoNumero ?? '').trim() !== String(doc.numero)) {
     return erro('CONFIRMACAO_INVALIDA', 'Confirmação não confere: digite o número desta NF-e para confirmar o cancelamento.');

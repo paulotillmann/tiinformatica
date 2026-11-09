@@ -8,7 +8,7 @@
 // documento:
 //   - status issued ou cancelled (as respostas em fila/erro não trazem
 //     destinatário nem valor para conferir);
-//   - modelo 55 e tpAmb 2 (homologação);
+//   - modelo 55 e tpAmb do ambiente do documento (2 homologação, 1 produção);
 //   - mesmo CPF/CNPJ do destinatário e mesmo valor total do documento;
 //   - criada na janela do nosso envio;
 //   - invoiceId que não pertence a outro documento.
@@ -21,11 +21,14 @@ import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import { consultarStatusNaNotaas, informeDoStatus, type ConfigNotaas } from '../_shared/notaas.ts';
 import { LIMITE_EXECUCAO_EDGE_MS } from '../_shared/nfe-estado.ts';
 import { aplicaInforme } from '../_shared/persistencia-nfe.ts';
+import { producaoAutorizada, recusaAmbiente } from '../_shared/ambiente-nfe.ts';
 import { confereEvidencia, lePedidoConciliacao, type DocConciliacao } from './regras.ts';
 
 export interface DepsConciliar {
   sql: postgres.Sql | null;
   notaas: ConfigNotaas | null;
+  /** Valor CRU de NFE_PRODUCAO_AUTORIZADA, lido a cada pedido. Ausente = só homologação. */
+  flagProducao?: () => string | undefined;
   log?: (linha: string) => void;
 }
 
@@ -55,7 +58,8 @@ export function criaHandlerConciliar(deps: DepsConciliar) {
              destinatario_documento as "destinatarioDocumento", valor_total as "valorTotal"
         from nfe_documentos where id = ${p.documentoId}`;
     if (!doc) return recusa(404, 'nao_encontrado', 'Documento não encontrado.');
-    if (doc.ambiente !== 'homologacao') return recusa(422, 'ambiente', 'Documento fora de homologação.');
+    const recusaAmb = recusaAmbiente(doc.ambiente, producaoAutorizada(deps.flagProducao?.()));
+    if (recusaAmb) return recusa(422, 'ambiente', recusaAmb);
     if (doc.status !== 'submitting' || doc.invoiceId !== null || doc.envioIniciadoEm === null) {
       return recusa(409, 'estado', 'Só documento enviado e sem invoiceId (incerto ou abandonado) é conciliado.');
     }

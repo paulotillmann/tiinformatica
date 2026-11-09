@@ -6,13 +6,15 @@ import { db } from '@/lib/db/client';
 import { auth } from '@/lib/auth/server';
 import { userCanAccessRoute } from '@/lib/auth/permissions';
 import { auditLogs } from '@/db/schema/audit-logs';
-import { fiscalConfiguracoes, type FiscalConfiguracao } from '@/db/schema/fiscal';
+import { fiscalConfiguracoes, type AmbienteFiscal, type FiscalConfiguracao } from '@/db/schema/fiscal';
+import { producaoAutorizadaNoWorker } from '@/lib/fiscal/nfe-gateway';
 import {
   fiscalConfiguracaoSchema,
   errosPorCampo,
   type FiscalConfiguracaoDados,
 } from '@/lib/validators/fiscal';
 import {
+  CONFIRMACAO_AMBIENTE,
   FORM_FISCAL_VAZIO,
   type AcaoFiscalResultado,
   type ConfiguracaoFiscalForm,
@@ -126,6 +128,7 @@ function paraView(cfg: FiscalConfiguracao | undefined): ConfiguracaoFiscalView {
     ultimoTesteResultado: (cfg?.ultimoTesteResultado as ResultadoTesteFiscal | null) ?? null,
     updatedAt: cfg?.updatedAt?.toISOString() ?? null,
     integracaoConfigurada: Boolean(process.env.FISCAL_EDGE_SECRET && process.env.NEXT_PUBLIC_SUPABASE_URL),
+    producaoAutorizada: producaoAutorizadaNoWorker(),
   };
 }
 
@@ -151,19 +154,16 @@ export async function getConfiguracaoFiscalAction(): Promise<AcaoFiscalResultado
 
 // ── Gravação ─────────────────────────────────────────────────────────────────
 
+/**
+ * Grava os dados do emitente. O AMBIENTE não muda por aqui: só por
+ * alterarAmbienteFiscalAction (trava, confirmação e auditoria próprias). Uma
+ * configuração nova nasce sempre em homologação.
+ */
 export async function salvarConfiguracaoFiscalAction(
-  input: ConfiguracaoFiscalForm & { ambiente?: string },
+  input: ConfiguracaoFiscalForm,
 ): Promise<AcaoFiscalResultado<ConfiguracaoFiscalView>> {
   try {
     const ator = await exigeAcessoFiscal();
-
-    // Parte 1: produção fica bloqueada no servidor, não só no botão da tela.
-    if (input.ambiente && input.ambiente !== 'homologacao') {
-      return {
-        success: false,
-        error: 'O ambiente de produção será liberado em etapa posterior, após a validação em homologação.',
-      };
-    }
 
     const parsed = fiscalConfiguracaoSchema.safeParse(input);
     if (!parsed.success) {
@@ -220,6 +220,72 @@ export async function salvarConfiguracaoFiscalAction(
   }
 }
 
+// ── Ambiente (Etapa 9) ───────────────────────────────────────────────────────
+
+/**
+ * Troca o ambiente da configuração fiscal ativa. Ir para PRODUÇÃO exige a
+ * trava NFE_PRODUCAO_AUTORIZADA no Worker; voltar para homologação é sempre
+ * permitido (é o lado seguro). Nos dois sentidos, a pessoa digita a palavra
+ * de confirmação (CONFIRMACAO_AMBIENTE) — conferida aqui, no servidor.
+ *
+ * O banco (gatilho da 0019) recusa a troca com NF-e em andamento e zera a
+ * validação da configuração (ela vale para um ambiente). O resultado da
+ * última pré-validação também deixa de valer. O ambiente do projeto na
+ * Notaas é trocado no painel da Notaas: os dois precisam ficar iguais.
+ */
+export async function alterarAmbienteFiscalAction(
+  ambiente: string,
+  confirmacao: string,
+): Promise<AcaoFiscalResultado<ConfiguracaoFiscalView>> {
+  try {
+    const ator = await exigeAcessoFiscal();
+    if (ambiente !== 'homologacao' && ambiente !== 'producao') return { success: false, error: 'Ambiente inválido.' };
+    const novo = ambiente as AmbienteFiscal;
+    if (String(confirmacao ?? '').trim().toUpperCase() !== CONFIRMACAO_AMBIENTE[novo]) {
+      return { success: false, error: `Confirmação não confere: digite ${CONFIRMACAO_AMBIENTE[novo]} para trocar o ambiente.` };
+    }
+    if (novo === 'producao' && !producaoAutorizadaNoWorker()) {
+      return { success: false, error: 'Produção não autorizada neste ambiente (trava NFE_PRODUCAO_AUTORIZADA).' };
+    }
+
+    type Troca = { erro: string; cfg?: undefined } | { erro?: undefined; cfg: FiscalConfiguracao };
+    const r = await db.transaction(async (tx): Promise<Troca> => {
+      const [anterior] = await tx
+        .select()
+        .from(fiscalConfiguracoes)
+        .where(eq(fiscalConfiguracoes.ativo, true))
+        .limit(1)
+        .for('update');
+      if (!anterior) return { erro: 'Salve a configuração fiscal antes de trocar o ambiente.' };
+      if (anterior.ambiente === novo) return { cfg: anterior };
+      const [atualizado] = await tx
+        .update(fiscalConfiguracoes)
+        .set({ ambiente: novo, ultimoTesteEm: null, ultimoTesteResultado: null, updatedAt: new Date() })
+        .where(eq(fiscalConfiguracoes.id, anterior.id))
+        .returning();
+      await tx.insert(auditLogs).values(
+        registroAuditoria(
+          ator,
+          'UPDATE',
+          atualizado.id,
+          { ambiente: anterior.ambiente, configuracao_validada: anterior.configuracaoValidada },
+          { evento: 'AMBIENTE_FISCAL_ALTERADO', ambiente: novo, configuracao_validada: atualizado.configuracaoValidada },
+          ['ambiente'],
+        ),
+      );
+      return { cfg: atualizado };
+    });
+    if (r.erro !== undefined) return { success: false, error: r.erro };
+    return { success: true, data: paraView(r.cfg) };
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.message} ${(err as { cause?: { message?: string } }).cause?.message ?? ''}` : '';
+    if (/ambiente não muda com NF-e em andamento/.test(msg)) {
+      return { success: false, error: 'Há NF-e em envio, na fila ou em processamento. Aguarde o resultado (ou concilie) antes de trocar o ambiente.' };
+    }
+    return falha('alterarAmbienteFiscalAction', err, 'Falha ao trocar o ambiente fiscal.');
+  }
+}
+
 // ── Teste ────────────────────────────────────────────────────────────────────
 
 interface RespostaEdgeTeste {
@@ -227,6 +293,7 @@ interface RespostaEdgeTeste {
   verificacoes?: VerificacaoFiscal[];
   apiKeyMascarada?: string | null;
   webhookSecretConfigurado?: boolean;
+  conferenciaAmbienteNotaas?: boolean;
 }
 
 async function chamaEdgeTeste(): Promise<{ verificacoes: VerificacaoFiscal[]; extra: RespostaEdgeTeste }> {
@@ -305,12 +372,13 @@ export async function testarConfiguracaoFiscalAction(): Promise<AcaoFiscalResult
       verificacoes,
       apiKeyMascarada: edge.extra.apiKeyMascarada ?? null,
       webhookSecretConfigurado: edge.extra.webhookSecretConfigurado ?? null,
+      conferenciaAmbienteNotaas: edge.extra.conferenciaAmbienteNotaas ?? null,
       testadoEm: new Date().toISOString(),
     };
 
     // O teste é só uma pré-validação (dados locais + autenticação básica). Ele
-    // NÃO marca `configuracao_validada`: essa flag, que vai liberar produção,
-    // fica reservada à emissão controlada em homologação da Parte 2.
+    // NÃO marca `configuracao_validada`: essa flag só vira com a 1ª NF-e
+    // autorizada no ambiente da configuração.
     const agora = new Date();
     const [atualizado] = await db.transaction(async (tx) => {
       const linhas = await tx

@@ -131,13 +131,21 @@ export const resultadoConciliacaoSchema = z.discriminatedUnion('tipo', [
 export type ResultadoConciliacaoGateway = z.infer<typeof resultadoConciliacaoSchema>;
 
 /**
- * Resposta da Edge nfe-prontidao: só diz se a emissão está habilitada no
- * ambiente das Edge Functions (Secret NFE_EMISSAO_HABILITADA no Supabase).
- * Não lê banco nem fala com a Notaas.
+ * Resposta da Edge nfe-prontidao: o que só os Secrets do Supabase sabem —
+ * emissão habilitada (NFE_EMISSAO_HABILITADA), produção autorizada
+ * (NFE_PRODUCAO_AUTORIZADA) e se a nfe-emitir confere o ambiente do projeto
+ * na Notaas (token de organização). Não lê banco nem fala com a Notaas.
  */
-export const resultadoProntidaoSchema = z.object({ tipo: z.literal('prontidao'), emissaoHabilitada: z.boolean() }).strict();
+export const resultadoProntidaoSchema = z.object({
+  tipo: z.literal('prontidao'),
+  emissaoHabilitada: z.boolean(),
+  producaoHabilitada: z.boolean(),
+  conferenciaAmbienteNotaas: z.boolean(),
+}).strict();
 
-export type ProntidaoEmissao = { habilitada: true } | { habilitada: false; motivo: 'desabilitada' | 'indisponivel' };
+export type ProntidaoEmissao =
+  | { habilitada: true; producaoHabilitada: boolean; conferenciaAmbienteNotaas: boolean }
+  | { habilitada: false; motivo: 'desabilitada' | 'indisponivel' };
 
 export interface PedidoConciliacao {
   documentoId: string;
@@ -161,6 +169,8 @@ export interface GatewayNfe {
   gerarDanfe?(pedido: { documentoId: string }): Promise<unknown>;
   /** Pedido de cancelamento (Edge nfe-cancelar). Lido por nfe-cancelamento.ts. */
   cancelar?(pedido: PedidoCancelamentoGateway): Promise<unknown>;
+  /** XML do evento de cancelamento (Edge nfe-xml, tipo 'cancelamento'). Lido por nfe-arquivos.ts. */
+  obterXmlCancelamento?(pedido: { documentoId: string }): Promise<unknown>;
 }
 
 export interface PedidoCancelamentoGateway {
@@ -251,7 +261,9 @@ export async function verificarEmissaoPeloGateway(gateway: GatewayNfe): Promise<
   try {
     const lido = resultadoProntidaoSchema.safeParse(await gateway.verificarEmissao());
     if (!lido.success) return { habilitada: false, motivo: 'indisponivel' };
-    return lido.data.emissaoHabilitada ? { habilitada: true } : { habilitada: false, motivo: 'desabilitada' };
+    return lido.data.emissaoHabilitada
+      ? { habilitada: true, producaoHabilitada: lido.data.producaoHabilitada, conferenciaAmbienteNotaas: lido.data.conferenciaAmbienteNotaas }
+      : { habilitada: false, motivo: 'desabilitada' };
   } catch {
     return { habilitada: false, motivo: 'indisponivel' };
   }
@@ -313,6 +325,20 @@ export function cancelamentoAutorizado(env: Record<string, string | undefined> =
 export function emissaoAutorizada(env: Record<string, string | undefined> = process.env): boolean {
   try {
     return env.NFE_EMISSAO_AUTORIZADA === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Trava de PRODUÇÃO no Worker (Etapa 9), separada das de emitir e cancelar:
+ * sem NFE_PRODUCAO_AUTORIZADA = "true", nada é emitido, reenviado, conciliado
+ * ou cancelado em produção, mesmo com as outras travas abertas. A mesma
+ * trava existe nas Edge Functions (perguntada à nfe-prontidao).
+ */
+export function producaoAutorizadaNoWorker(env: Record<string, string | undefined> = process.env): boolean {
+  try {
+    return env.NFE_PRODUCAO_AUTORIZADA === 'true';
   } catch {
     return false;
   }

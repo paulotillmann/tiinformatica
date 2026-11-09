@@ -1,6 +1,7 @@
-// GET /api/nfe/{documentoId}/{danfe|xml}?finalidade=visualizar|imprimir|baixar
+// GET /api/nfe/{documentoId}/{danfe|xml|xml-cancelamento}?finalidade=visualizar|imprimir|baixar
 //
-// Entrega o DANFE (PDF, gerado na hora) ou o XML autorizado de uma NF-e.
+// Entrega o DANFE (PDF, gerado na hora), o XML autorizado ou o XML do evento
+// de cancelamento de uma NF-e.
 // Exige sessão e acesso à tela /nfe, conferidos AQUI (o middleware só vê se há
 // cookie). Regras, conferência e auditoria em lib/fiscal/nfe-arquivos.ts.
 // Erros voltam em JSON { error } sem detalhe interno.
@@ -34,7 +35,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ document
 
     const { documentoId, arquivo } = await params;
     const finalidade = new URL(req.url).searchParams.get('finalidade') ?? 'baixar';
-    if (arquivo !== 'danfe' && arquivo !== 'xml') return erro(400, 'Pedido inválido.');
+    if (arquivo !== 'danfe' && arquivo !== 'xml' && arquivo !== 'xml-cancelamento') return erro(400, 'Pedido inválido.');
 
     const r = await obterArquivoNfeServico(
       {

@@ -6,6 +6,8 @@
 // payloadHash DESTA prévia: o servidor prepara de novo, recalcula e só cria
 // a nova tentativa se os dados forem os mesmos. Se mudaram, a prévia vista é
 // descartada e é preciso revisar de novo — nada é atualizado em silêncio.
+// A nova tentativa nasce no ambiente da configuração ATIVA; em PRODUÇÃO
+// (Etapa 9) exige a mesma confirmação explícita da emissão.
 
 import * as React from 'react';
 import { RefreshCw, RotateCcw } from 'lucide-react';
@@ -13,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { prepararNfe, reenviarNfeAposErro } from '@/app/actions/nfe';
 import type { PreparacaoNfeVisao, TentativaNfeVisao } from '@/lib/fiscal/nfe-painel';
 import { Alerta, Carregando, Dialogo } from './dialogo';
-import { PreviaPreparacao } from './preparacao-dialogo';
+import { ConfirmacaoProducao, PreviaPreparacao } from './preparacao-dialogo';
 
 interface Props {
   aberto: boolean;
@@ -33,6 +35,7 @@ export function ReenvioDialogo({ aberto, onFechar, vendaId, rotuloVenda, anterio
   const [enviando, setEnviando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const [dadosAlterados, setDadosAlterados] = React.useState(false);
+  const [producaoConfirmada, setProducaoConfirmada] = React.useState(false);
 
   // Prepara a venda com os dados atuais (só nos callbacks da promessa).
   const buscarPrevia = React.useCallback(() => {
@@ -52,20 +55,23 @@ export function ReenvioDialogo({ aberto, onFechar, vendaId, rotuloVenda, anterio
     setDadosAlterados(false);
     setErro(null);
     setMotivo('');
+    setProducaoConfirmada(false);
     setPrevia(null);
     setPreparando(true);
     buscarPrevia();
   };
 
   const semBloqueios = !!previa && previa.bloqueios.length === 0 && !!previa.payloadHash;
+  const producao = previa?.ambiente === 'producao';
+  const podeConfirmar = semBloqueios && (!producao || producaoConfirmada);
 
   const confirmar = async () => {
-    if (enviando || !semBloqueios || !previa?.payloadHash) return;
+    if (enviando || !podeConfirmar || !previa?.payloadHash) return;
     if (!motivo.trim()) { setErro('Informe o motivo do reenvio.'); return; }
     setEnviando(true);
     setErro(null);
     try {
-      const r = await reenviarNfeAposErro(anterior.id, motivo.trim(), previa.payloadHash);
+      const r = await reenviarNfeAposErro(anterior.id, motivo.trim(), previa.payloadHash, previa.ambiente ?? undefined);
       if (r.success) {
         onConcluido(r.data.resultado === 'ANTERIOR_AUTORIZADA'
           ? 'A Notaas informou que a tentativa anterior foi autorizada; nenhuma nova tentativa foi criada.'
@@ -74,6 +80,7 @@ export function ReenvioDialogo({ aberto, onFechar, vendaId, rotuloVenda, anterio
         // A prévia que a pessoa viu não vale mais: descarta e pede revisão.
         setPrevia(null);
         setMotivo('');
+        setProducaoConfirmada(false);
         setDadosAlterados(true);
       } else {
         setErro(r.error);
@@ -97,9 +104,16 @@ export function ReenvioDialogo({ aberto, onFechar, vendaId, rotuloVenda, anterio
       rodape={
         <>
           <Button variant="outline" onClick={onFechar} disabled={enviando}>Cancelar</Button>
-          <Button onClick={confirmar} disabled={!semBloqueios || enviando || preparando} aria-busy={enviando} className="gap-1.5" data-acao="confirmar-reenvio">
+          <Button
+            onClick={confirmar}
+            variant={producao ? 'destructive' : 'primary'}
+            disabled={!podeConfirmar || enviando || preparando}
+            aria-busy={enviando}
+            className="gap-1.5"
+            data-acao="confirmar-reenvio"
+          >
             {enviando && <Carregando rotulo="Reenviando" />}
-            Confirmar reenvio
+            {producao ? 'Confirmar reenvio em PRODUÇÃO' : 'Confirmar reenvio'}
           </Button>
         </>
       }
@@ -140,6 +154,7 @@ export function ReenvioDialogo({ aberto, onFechar, vendaId, rotuloVenda, anterio
                 />
               </div>
             )}
+            {semBloqueios && producao && <ConfirmacaoProducao marcado={producaoConfirmada} onMudar={setProducaoConfirmada} />}
           </>
         ) : null}
       </div>

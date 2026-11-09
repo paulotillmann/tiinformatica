@@ -93,7 +93,17 @@ describe('planejaInforme', () => {
     expect(planejaInforme(doc(), issued({ chaveAcesso: null })).autorizacaoConfirmada).toBe(false);
     // webhook sem tpAmb: vale o tpAmb 2 do 202 da emissão
     expect(planejaInforme(doc(), issued({ origem: 'webhook', tpAmb: null })).autorizacaoConfirmada).toBe(true);
-    expect(planejaInforme(doc({ ambiente: 'producao' }), issued())).toMatchObject({ decisao: 'recusar', autorizacaoConfirmada: false });
+    // Etapa 9: produção é aplicada; a validação exige o tpAmb de produção (1).
+    expect(planejaInforme(doc({ ambiente: 'producao', tpAmbConhecido: null }), issued({ tpAmb: 2 }))).toMatchObject({ decisao: 'aplicar', alertaAmbiente: true, autorizacaoConfirmada: false });
+    expect(planejaInforme(doc({ ambiente: 'producao', tpAmbConhecido: null }), issued({ tpAmb: 1 }))).toMatchObject({ decisao: 'aplicar', alertaAmbiente: false, autorizacaoConfirmada: true });
+    expect(planejaInforme(doc({ ambiente: 'xyz' }), issued())).toMatchObject({ decisao: 'recusar', autorizacaoConfirmada: false });
+  });
+
+  it('Etapa 9 — documento de produção com tpAmb 2: aplica o fato, alerta (homologação) e não valida', () => {
+    const p = planejaInforme(doc({ ambiente: 'producao', tpAmbConhecido: null }), issued({ tpAmb: 2 }));
+    expect(p.avisos.map((a) => a.codigo)).toContain('ALERTA_AMBIENTE_HOMOLOGACAO');
+    expect(p.avisos.map((a) => a.codigo)).not.toContain('ALERTA_AMBIENTE_PRODUCAO');
+    expect(p.mudanca.tpAmb).toBe(2);
   });
 
   describe('6D.10 — tpAmb: 1 produção, 2 homologação, null não informado', () => {

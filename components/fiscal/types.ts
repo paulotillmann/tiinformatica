@@ -39,6 +39,8 @@ export interface ResultadoTesteFiscal {
   verificacoes: VerificacaoFiscal[];
   apiKeyMascarada: string | null;
   webhookSecretConfigurado: boolean | null;
+  /** A Edge confere o ambiente do projeto na Notaas (token de organização). */
+  conferenciaAmbienteNotaas?: boolean | null;
   testadoEm: string;
 }
 
@@ -56,7 +58,15 @@ export interface ConfiguracaoFiscalView {
   updatedAt: string | null;
   /** O servidor tem FISCAL_EDGE_SECRET para falar com as Edge Functions. */
   integracaoConfigurada: boolean;
+  /** Trava NFE_PRODUCAO_AUTORIZADA do Worker (sem ela, não se muda para produção). */
+  producaoAutorizada: boolean;
 }
+
+/** Texto que a pessoa digita para confirmar a troca de ambiente. */
+export const CONFIRMACAO_AMBIENTE: Record<AmbienteFiscal, string> = {
+  producao: 'PRODUCAO',
+  homologacao: 'HOMOLOGACAO',
+};
 
 export type AcaoFiscalResultado<T = undefined> =
   | ({ success: true } & (T extends undefined ? object : { data: T }))

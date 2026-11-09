@@ -52,6 +52,10 @@ export async function subirEdgeLocal(env: {
    * aqui, no teste local contra o mock; null = variável ausente.
    */
   emissaoHabilitada?: string | null;
+  /** NFE_PRODUCAO_AUTORIZADA da Edge (Etapa 9). Padrão: ausente (só homologação). */
+  producaoAutorizada?: string | null;
+  /** NOTAAS_ORG_TOKEN + NOTAAS_PROJECT_ID (conferência de ambiente). Padrão: ausentes. */
+  org?: { token: string; projetoId: string } | null;
 }): Promise<EdgeLocal> {
   // Nada de apontar a Edge para fora da máquina, nem por engano.
   exigeHostLocal(env.notaasBaseUrl);
@@ -73,6 +77,8 @@ export async function subirEdgeLocal(env: {
       NOTAAS_TIMEOUT_CANCELAMENTO_MS: '1500',
       ...(env.segredoWebhook ? { NOTAAS_WEBHOOK_SECRET: env.segredoWebhook } : {}),
       ...(env.emissaoHabilitada === null ? {} : { NFE_EMISSAO_HABILITADA: env.emissaoHabilitada ?? 'true' }),
+      ...(env.producaoAutorizada ? { NFE_PRODUCAO_AUTORIZADA: env.producaoAutorizada } : {}),
+      ...(env.org ? { NOTAAS_ORG_TOKEN: env.org.token, NOTAAS_PROJECT_ID: env.org.projetoId, NOTAAS_TIMEOUT_ORG_MS: '1500' } : {}),
       SUPABASE_DB_URL: env.bancoUrl,
       NO_COLOR: '1',
     }),

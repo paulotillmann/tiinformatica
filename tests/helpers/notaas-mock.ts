@@ -13,6 +13,17 @@
 //                                             `pedidosCancelamento`. 202 NÃO
 //                                             cancela: o teste confirma com
 //                                             muda(id, 'cancelled') (a SEFAZ).
+//   GET  /api/v1/nfe/invoices/{id}/xml?type=cancel
+//                                             procEventoNFe SINTÉTICO do
+//                                             cancelamento (só nota cancelled),
+//                                             conforme `cenarioXmlEvento`.
+//   GET  /api/v1/org/projects/{id}            Org API (Etapa 9): devolve o
+//                                             `ambienteProjeto` (1 produção,
+//                                             2 homologação), conforme
+//                                             `cenarioOrg`; cada pedido entra
+//                                             em `pedidosOrg`.
+//
+// `ambienteProjeto` também é o tpAmb das notas criadas pelo cenário '202'.
 //
 // Cada 202 cria uma nota em `notas` (status queued, com o payload recebido).
 // O teste faz a nota andar (autoriza/rejeita/muda) e monta entregas de
@@ -71,6 +82,12 @@ export type CenarioXml =
 
 export type CenarioCancelamento = 'normal' | '422_prazo' | '422_estado' | '404' | '401' | '429' | '500' | 'timeout';
 
+export type CenarioXmlEvento = 'normal' | '404' | '409' | 'outra_chave' | 'outro_protocolo' | 'tpamb_trocado' | 'cstat_rejeitado' | 'raiz_errada';
+
+export type CenarioOrg = 'normal' | '401' | '404' | '500' | 'sem_ambiente' | 'timeout';
+
+export const PROJETO_ID = 'proj_teste_0001';
+
 export interface PedidoCancelamentoMock { invoiceId: unknown; motivo: unknown; temApiKey: boolean; chaves: string[] }
 
 export type StatusNota = 'queued' | 'processing' | 'issued' | 'error' | 'cancelled' | 'inutilized';
@@ -114,6 +131,14 @@ export interface NotaasMock {
   cenarioCancelamento: CenarioCancelamento;
   /** Corpos recebidos em POST /nfe/cancelar, em ordem. */
   pedidosCancelamento: PedidoCancelamentoMock[];
+  cenarioXmlEvento: CenarioXmlEvento;
+  /** invoiceIds pedidos em GET /xml?type=cancel, em ordem. */
+  pedidosXmlEvento: string[];
+  /** Ambiente do projeto na "Notaas": 1 produção, 2 homologação (padrão). */
+  ambienteProjeto: 1 | 2;
+  cenarioOrg: CenarioOrg;
+  /** Pedidos à Org API: id do projeto e token recebido. */
+  pedidosOrg: Array<{ projetoId: string; token: string | null }>;
   /** Atraso antes de responder à emissão (ms). */
   atrasoMs: number;
   /** Atraso antes de responder ao status (ms). */
@@ -177,6 +202,28 @@ export function xmlDe(n: NotaMock, ajuste: { chave?: string; tpAmb?: number; vNF
     prot + `</nfeProc>`;
 }
 
+/** procEventoNFe SINTÉTICO do cancelamento da nota do mock — nada real. */
+export function xmlEventoDe(
+  n: NotaMock,
+  ajuste: { chave?: string; protocoloAutorizacao?: string; tpAmb?: number; cStat?: number; raiz?: string } = {},
+): string {
+  const chave = ajuste.chave ?? n.chaveAcesso ?? '';
+  const tpAmb = ajuste.tpAmb ?? n.tpAmb;
+  const raiz = ajuste.raiz ?? 'procEventoNFe';
+  const cStat = ajuste.cStat ?? 135;
+  return `<?xml version="1.0" encoding="UTF-8"?><${raiz} xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">` +
+    `<evento versao="1.00"><infEvento Id="ID110111${chave}01"><cOrgao>31</cOrgao><tpAmb>${tpAmb}</tpAmb>` +
+    `<CNPJ>11444777000161</CNPJ><chNFe>${chave}</chNFe><dhEvento>2026-11-10T10:00:00-03:00</dhEvento>` +
+    `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
+    `<detEvento versao="1.00"><descEvento>Cancelamento</descEvento><nProt>${ajuste.protocoloAutorizacao ?? n.protocolo}</nProt>` +
+    `<xJust>Venda desfeita a pedido do cliente</xJust></detEvento></infEvento>` +
+    `<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>bW9jaw==</SignatureValue></Signature></evento>` +
+    `<retEvento versao="1.00"><infEvento><tpAmb>${tpAmb}</tpAmb><verAplic>SVRS-MOCK</verAplic><cOrgao>31</cOrgao>` +
+    `<cStat>${cStat}</cStat><xMotivo>Evento registrado e vinculado a NF-e</xMotivo><chNFe>${chave}</chNFe>` +
+    `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><dhRegEvento>2026-11-10T10:00:05-03:00</dhRegEvento>` +
+    `<nProt>135260000000999</nProt></infEvento></retEvento></${raiz}>`;
+}
+
 const reais = (payload: Record<string, unknown> | null) => {
   const pags = (payload?.pagamentos as Array<{ valor: number }> | undefined) ?? [];
   return Math.round(pags.reduce((s, p) => s + p.valor, 0) * 100) / 100;
@@ -220,6 +267,11 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     pedidosXml: [],
     cenarioCancelamento: 'normal',
     pedidosCancelamento: [],
+    cenarioXmlEvento: 'normal',
+    pedidosXmlEvento: [],
+    ambienteProjeto: 2,
+    cenarioOrg: 'normal',
+    pedidosOrg: [],
     atrasoMs: 0,
     atrasoStatusMs: 0,
     aoReceber: null,
@@ -268,6 +320,11 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
       mock.pedidosXml.length = 0;
       mock.cenarioCancelamento = 'normal';
       mock.pedidosCancelamento.length = 0;
+      mock.cenarioXmlEvento = 'normal';
+      mock.pedidosXmlEvento.length = 0;
+      mock.ambienteProjeto = 2;
+      mock.cenarioOrg = 'normal';
+      mock.pedidosOrg.length = 0;
       mock.atrasoMs = 0;
       mock.atrasoStatusMs = 0;
       mock.aoReceber = null;
@@ -300,7 +357,7 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
       ultimo = invoiceId;
     };
     switch (mock.cenario) {
-      case '202': registra(2); return responde(res, 202, { invoiceId, tpAmb: 2, ...base });
+      case '202': registra(mock.ambienteProjeto); return responde(res, 202, { invoiceId, tpAmb: mock.ambienteProjeto, ...base });
       case '202_tpamb1': registra(1); return responde(res, 202, { invoiceId, tpAmb: 1, ...base });
       case '202_sem_tpamb': registra(2); return responde(res, 202, { invoiceId, ...base });
       case '202_sem_invoice': return responde(res, 202, { tpAmb: 2, ...base });
@@ -395,6 +452,40 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
     }
   }
 
+  function xmlEvento(res: ServerResponse, invoiceId: string) {
+    mock.pedidosXmlEvento.push(invoiceId);
+    const comoXml = (corpo: string) => {
+      res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+      res.end(corpo);
+    };
+    if (mock.cenarioXmlEvento === '404') return responde(res, 404, { error: { message: 'Invoice não encontrada' } });
+    const n = notas.get(invoiceId);
+    if (!n) return responde(res, 404, { error: { message: 'Invoice não encontrada' } });
+    if (mock.cenarioXmlEvento === '409' || n.status !== 'cancelled') return responde(res, 409, { error: { message: 'Status incompatível' } });
+    switch (mock.cenarioXmlEvento) {
+      case 'outra_chave': return comoXml(xmlEventoDe(n, { chave: '3'.repeat(44) }));
+      case 'outro_protocolo': return comoXml(xmlEventoDe(n, { protocoloAutorizacao: '999999999999999' }));
+      case 'tpamb_trocado': return comoXml(xmlEventoDe(n, { tpAmb: n.tpAmb === 1 ? 2 : 1 }));
+      case 'cstat_rejeitado': return comoXml(xmlEventoDe(n, { cStat: 573 }));
+      case 'raiz_errada': return comoXml(xmlEventoDe(n, { raiz: 'envEvento' }));
+      default: return comoXml(xmlEventoDe(n));
+    }
+  }
+
+  function projeto(req: IncomingMessage, res: ServerResponse, projetoId: string) {
+    const token = (req.headers['x-api-key'] as string | undefined) ?? null;
+    mock.pedidosOrg.push({ projetoId, token });
+    switch (mock.cenarioOrg) {
+      case '401': return responde(res, 401, { error: { message: `token inválido: ${token}` } });
+      case '404': return responde(res, 404, { error: { message: 'Projeto não encontrado' } });
+      case '500': return responde(res, 500, { error: { message: 'Erro interno' } });
+      case 'timeout': pendentes.add(res); return;
+      case 'sem_ambiente': return responde(res, 200, { id: projetoId, name: 'Projeto de teste' });
+    }
+    if (projetoId !== PROJETO_ID) return responde(res, 404, { error: { message: 'Projeto não encontrado' } });
+    return responde(res, 200, { id: projetoId, name: 'Projeto de teste', cnpj: '11444777000161', ambiente: mock.ambienteProjeto });
+  }
+
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let corpo = '';
     req.on('data', (c) => (corpo += c));
@@ -405,6 +496,10 @@ export async function iniciarNotaasMock(): Promise<NotaasMock> {
       if (req.method === 'GET' && m) return status(req, res, decodeURIComponent(m[1]));
       const mx = /^\/api\/v1\/nfe\/invoices\/([^/]+)\/xml$/.exec(req.url ?? '');
       if (req.method === 'GET' && mx) return xml(res, decodeURIComponent(mx[1]));
+      const me = /^\/api\/v1\/nfe\/invoices\/([^/]+)\/xml\?type=cancel$/.exec(req.url ?? '');
+      if (req.method === 'GET' && me) return xmlEvento(res, decodeURIComponent(me[1]));
+      const mp = /^\/api\/v1\/org\/projects\/([^/?]+)$/.exec(req.url ?? '');
+      if (req.method === 'GET' && mp) return projeto(req, res, decodeURIComponent(mp[1]));
       return responde(res, 404, { error: 'rota do mock' });
     });
   });

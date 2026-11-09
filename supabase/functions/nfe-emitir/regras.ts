@@ -9,6 +9,8 @@
 //             (config inativa, ambiente, payload/hash ausentes ou divergentes).
 //             O documento vai para `error`, liberando o reenvio explícito.
 
+import { ehAmbienteNfe, EMISSAO_BLOQUEADA_DIVERGENCIA, recusaAmbiente, rotuloAmbiente } from '../_shared/ambiente-nfe.ts';
+
 export interface DocumentoParaEnvio {
   id: string;
   origem_tipo: string;
@@ -56,17 +58,34 @@ export function vereditoEstado(doc: DocumentoParaEnvio): Veredito | null {
   return null;
 }
 
+export interface CondicoesAmbiente {
+  /** NFE_PRODUCAO_AUTORIZADA === "true" nas Edge Functions. */
+  producaoLiberada: boolean;
+  /** Algum documento tem tpAmb informado diferente do seu ambiente. */
+  divergenciaPendente: boolean;
+}
+
 /** Segunda barreira: conteúdo e configuração. Recusa aqui = certeza de não envio. */
 export function vereditoConteudo(
   doc: DocumentoParaEnvio,
   config: ConfiguracaoFiscalAtiva | null,
   hashRecalculado: string | null,
   apiKeyConfigurada: boolean,
+  amb: CondicoesAmbiente = { producaoLiberada: false, divergenciaPendente: false },
 ): Veredito {
   if (doc.origem_tipo !== 'venda') return { acao: 'falhar', codigo: 'EDGE_ORIGEM_INVALIDA', mensagem: 'Origem do documento inválida.' };
-  if (doc.ambiente !== 'homologacao') return { acao: 'falhar', codigo: 'EDGE_AMBIENTE', mensagem: 'Documento fora de homologação; produção está bloqueada.' };
+  if (!ehAmbienteNfe(doc.ambiente)) return { acao: 'falhar', codigo: 'EDGE_AMBIENTE', mensagem: 'Documento com ambiente desconhecido.' };
   if (!config) return { acao: 'falhar', codigo: 'EDGE_CONFIG_INATIVA', mensagem: 'Não há configuração fiscal ativa.' };
-  if (config.ambiente !== 'homologacao') return { acao: 'falhar', codigo: 'EDGE_AMBIENTE', mensagem: 'Configuração fiscal fora de homologação; produção está bloqueada.' };
+  if (config.ambiente !== doc.ambiente) {
+    return {
+      acao: 'falhar',
+      codigo: 'EDGE_AMBIENTE',
+      mensagem: `Documento de ${rotuloAmbiente(doc.ambiente)}, mas a configuração fiscal ativa é de ${rotuloAmbiente(config.ambiente)}; nada foi enviado.`,
+    };
+  }
+  const recusa = recusaAmbiente(doc.ambiente, amb.producaoLiberada);
+  if (recusa) return { acao: 'falhar', codigo: 'EDGE_PRODUCAO_NAO_AUTORIZADA', mensagem: recusa };
+  if (amb.divergenciaPendente) return { acao: 'falhar', codigo: 'EDGE_AMBIENTE_DIVERGENTE', mensagem: EMISSAO_BLOQUEADA_DIVERGENCIA };
   if (doc.payload_envio === null || typeof doc.payload_envio !== 'object' || Array.isArray(doc.payload_envio)) {
     return { acao: 'falhar', codigo: 'EDGE_PAYLOAD_AUSENTE', mensagem: 'Documento sem payload de envio.' };
   }

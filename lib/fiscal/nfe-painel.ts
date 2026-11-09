@@ -25,7 +25,8 @@ import {
 } from './nfe-servico';
 import { CANCELAMENTO_DESABILITADO, EMISSAO_DESABILITADA, type GatewayNfe } from './nfe-gateway';
 import { prazoCancelamento, recusaCancelamento } from '@/supabase/functions/_shared/nfe-cancelamento';
-import { motivoRecusaArquivos } from './nfe-arquivos';
+import { PRODUCAO_NAO_AUTORIZADA, recusaAmbiente } from '@/supabase/functions/_shared/ambiente-nfe';
+import { motivoRecusaArquivos, motivoRecusaXmlCancelamento } from './nfe-arquivos';
 
 // ── Tipos da tela ────────────────────────────────────────────────────────────
 
@@ -43,12 +44,16 @@ export interface AcoesDocumentoNfe {
   arquivos: AcaoDisponivel;
   /** Pedir o cancelamento à SEFAZ (Etapa 7). */
   cancelar: AcaoDisponivel;
+  /** Baixar o XML do evento de cancelamento (Etapa 9). */
+  xmlCancelamento: AcaoDisponivel;
 }
 
 export interface TentativaNfeVisao {
   id: string;
   tentativa: number;
   status: StatusNfe;
+  /** Ambiente do documento: homologacao | producao. */
+  ambiente: string;
   situacao: SituacaoNfe;
   envioProcessando: boolean;
   envioIncerto: boolean;
@@ -114,6 +119,7 @@ export type EventoNfe =
   | 'NFE_NOVA_TENTATIVA'
   | 'NFE_ENVIO_ACEITO'
   | 'NFE_ALERTA_AMBIENTE_PRODUCAO'
+  | 'NFE_ALERTA_AMBIENTE_HOMOLOGACAO'
   | 'NFE_STATUS_ATUALIZADO'
   | 'NFE_DADOS_FISCAIS_COMPLEMENTADOS'
   | 'NFE_ERRO'
@@ -125,15 +131,18 @@ export type EventoNfe =
   | 'NFE_XML_ARMAZENADO'
   | 'NFE_DANFE_GERADO'
   | 'NFE_XML_BAIXADO'
+  | 'NFE_XML_CANCELAMENTO_ARMAZENADO'
+  | 'NFE_XML_CANCELAMENTO_BAIXADO'
   | 'NFE_CANCELAMENTO_SOLICITADO'
   | 'NFE_CANCELAMENTO_ACEITO'
   | 'NFE_CANCELAMENTO_RECUSADO'
   | 'NFE_CANCELAMENTO_INCERTO';
 
 const EVENTOS_VISIVEIS = new Set<string>([
-  'NFE_EMISSAO_INICIADA', 'NFE_NOVA_TENTATIVA', 'NFE_ENVIO_ACEITO', 'NFE_ALERTA_AMBIENTE_PRODUCAO', 'NFE_STATUS_ATUALIZADO',
-  'NFE_DADOS_FISCAIS_COMPLEMENTADOS', 'NFE_ERRO', 'NFE_ENVIO_INCERTO', 'NFE_CONCILIACAO_NECESSARIA', 'NFE_CONCILIACAO_RESOLVIDA',
-  'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA', 'NFE_XML_ARMAZENADO', 'NFE_DANFE_GERADO', 'NFE_XML_BAIXADO',
+  'NFE_EMISSAO_INICIADA', 'NFE_NOVA_TENTATIVA', 'NFE_ENVIO_ACEITO', 'NFE_ALERTA_AMBIENTE_PRODUCAO', 'NFE_ALERTA_AMBIENTE_HOMOLOGACAO',
+  'NFE_STATUS_ATUALIZADO', 'NFE_DADOS_FISCAIS_COMPLEMENTADOS', 'NFE_ERRO', 'NFE_ENVIO_INCERTO', 'NFE_CONCILIACAO_NECESSARIA',
+  'NFE_CONCILIACAO_RESOLVIDA', 'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA', 'NFE_XML_ARMAZENADO', 'NFE_DANFE_GERADO',
+  'NFE_XML_BAIXADO', 'NFE_XML_CANCELAMENTO_ARMAZENADO', 'NFE_XML_CANCELAMENTO_BAIXADO',
   'NFE_CANCELAMENTO_SOLICITADO', 'NFE_CANCELAMENTO_ACEITO', 'NFE_CANCELAMENTO_RECUSADO', 'NFE_CANCELAMENTO_INCERTO',
 ]);
 
@@ -238,6 +247,12 @@ interface ContextoAcoes {
   emissaoAutorizada: boolean;
   /** Trava NFE_CANCELAMENTO_AUTORIZADO do Worker. */
   cancelamentoAutorizado?: boolean;
+  /** Trava NFE_PRODUCAO_AUTORIZADA do Worker (conciliar/cancelar em produção; as Edges conferem a delas). */
+  producaoAutorizada?: boolean;
+  /** Produção liberada nos DOIS lados (Worker e Edges): reenviar em produção. */
+  producaoLiberada?: boolean;
+  /** Ambiente da configuração fiscal ativa: é o da tentativa que um reenvio criaria. */
+  ambienteAtivo?: string | null;
   /** Relógio (testes). */
   agora?: number;
   /** Esta é a última tentativa da venda. */
@@ -251,11 +266,11 @@ const nao = (motivo: string): AcaoDisponivel => ({ permitido: false, motivo });
 
 export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocumentoNfe {
   let consultarStatus = ok;
-  if (doc.ambiente !== 'homologacao') consultarStatus = nao('Documento fora de homologação.');
+  if (doc.ambiente !== 'homologacao' && doc.ambiente !== 'producao') consultarStatus = nao('Documento com ambiente desconhecido.');
   else if (doc.invoiceId && c.gatewayModo === 'desativado') consultarStatus = nao(INTEGRACAO_DESATIVADA);
 
   let conciliar: AcaoDisponivel;
-  const recusaConciliacao = motivoRecusaConciliacao(doc);
+  const recusaConciliacao = motivoRecusaConciliacao(doc, c.producaoAutorizada === true);
   if (recusaConciliacao) conciliar = nao(recusaConciliacao);
   else if (!c.podeConciliar) conciliar = nao('Seu perfil não tem acesso à conciliação fiscal.');
   else conciliar = ok;
@@ -267,6 +282,7 @@ export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocu
   else if (c.ativoNaVenda) reenviar = nao('Já existe NF-e ativa para esta venda.');
   else if (c.gatewayModo === 'desativado') reenviar = nao(INTEGRACAO_DESATIVADA);
   else if (!c.emissaoAutorizada) reenviar = nao(EMISSAO_DESABILITADA);
+  else if (c.ambienteAtivo && recusaAmbiente(c.ambienteAtivo, c.producaoLiberada === true)) reenviar = nao(PRODUCAO_NAO_AUTORIZADA);
   else reenviar = ok;
 
   let arquivos: AcaoDisponivel;
@@ -277,14 +293,20 @@ export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocu
 
   // Cancelar: mesmas regras da Edge, a trava do Worker e a tela fiscal (como conciliar).
   let cancelar: AcaoDisponivel;
-  const recusaCancelar = recusaCancelamento(doc, c.agora ?? Date.now());
+  const recusaCancelar = recusaCancelamento(doc, c.agora ?? Date.now(), c.producaoAutorizada === true);
   if (recusaCancelar) cancelar = nao(recusaCancelar.mensagem);
   else if (c.gatewayModo === 'desativado') cancelar = nao(INTEGRACAO_DESATIVADA);
   else if (c.cancelamentoAutorizado !== true) cancelar = nao(CANCELAMENTO_DESABILITADO);
   else if (!c.podeConciliar) cancelar = nao('Seu perfil não tem acesso ao cancelamento fiscal.');
   else cancelar = ok;
 
-  return { consultarStatus, conciliar, reenviar, arquivos, cancelar };
+  let xmlCancelamento: AcaoDisponivel;
+  const recusaXmlCanc = motivoRecusaXmlCancelamento(doc);
+  if (recusaXmlCanc) xmlCancelamento = nao(recusaXmlCanc);
+  else if (c.gatewayModo === 'desativado') xmlCancelamento = nao(INTEGRACAO_DESATIVADA);
+  else xmlCancelamento = ok;
+
+  return { consultarStatus, conciliar, reenviar, arquivos, cancelar, xmlCancelamento };
 }
 
 function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaNfeVisao {
@@ -292,6 +314,7 @@ function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaN
     id: doc.id,
     tentativa: doc.tentativa,
     status: doc.status as StatusNfe,
+    ambiente: doc.ambiente,
     situacao: situacaoDocumento(doc),
     envioProcessando: doc.envioProcessandoEm !== null,
     envioIncerto: doc.envioIncerto,
@@ -331,6 +354,12 @@ export interface OpcoesPainel {
   podeConciliar: boolean;
   emissaoAutorizada: boolean;
   cancelamentoAutorizado?: boolean;
+  /** Trava NFE_PRODUCAO_AUTORIZADA do Worker. */
+  producaoAutorizada?: boolean;
+  /** Produção liberada nos dois lados (Worker e Edges). */
+  producaoLiberada?: boolean;
+  /** Ambiente da configuração fiscal ativa. */
+  ambienteAtivo?: string | null;
 }
 
 /** Limite de documentos carregados de uma vez (a tabela filtra no navegador). */
@@ -513,6 +542,7 @@ export async function visaoPreparacao(
       : `Esta venda já tem NF-e em ${tentativas[0].status}; não é possível emitir outra.`);
   } else if (op.gatewayModo === 'desativado') emissao = nao(INTEGRACAO_DESATIVADA);
   else if (!op.emissaoAutorizada) emissao = nao(EMISSAO_DESABILITADA);
+  else if (s.emitente && recusaAmbiente(s.emitente.ambiente, op.producaoLiberada === true)) emissao = nao(PRODUCAO_NAO_AUTORIZADA);
 
   return {
     venda: {

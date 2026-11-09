@@ -5,7 +5,8 @@
 //   - prazo legal: 24 h a partir da autorização (dhRecbto → emitida_em),
 //     padrão nacional do Ajuste SINIEF 07/05, cl. 12ª — MG não tem janela
 //     estendida. A Notaas e a SEFAZ conferem de novo;
-//   - só nota de homologação autorizada (issued), com invoiceId e chave;
+//   - só nota autorizada (issued), com invoiceId e chave; de homologação, ou
+//     de produção com a trava NFE_PRODUCAO_AUTORIZADA (ambiente-nfe.ts);
 //   - um pedido aceito pela Notaas fica "em andamento" por ESPERA_NOVO_PEDIDO;
 //     depois disso pode ser repetido (cancelar duas vezes é idempotente na
 //     SEFAZ: 218/573 viram cancelamento confirmado).
@@ -17,6 +18,7 @@
 //   5xx, timeout, rede: incerto — pode ter sido pedido.
 
 import { limpaTexto, leRetryAfter, type ConfigNotaas } from './notaas.ts';
+import { recusaAmbiente } from './ambiente-nfe.ts';
 
 export const PRAZO_CANCELAMENTO_MS = 24 * 60 * 60_000;
 export const ESPERA_NOVO_PEDIDO_MS = 10 * 60_000;
@@ -50,9 +52,17 @@ export function prazoCancelamento(emitidaEm: Date | string | null): Date | null 
   return t === null || Number.isNaN(t) ? null : new Date(t + PRAZO_CANCELAMENTO_MS);
 }
 
-/** Por que o documento não pode ser cancelado agora (null = pode). */
-export function recusaCancelamento(doc: DocParaCancelamento, agora = Date.now()): { codigo: CodigoRecusaCancelamento; mensagem: string } | null {
-  if (doc.ambiente !== 'homologacao') return { codigo: 'ambiente', mensagem: 'Documento fora de homologação.' };
+/**
+ * Por que o documento não pode ser cancelado agora (null = pode).
+ * `producaoLiberada` = trava NFE_PRODUCAO_AUTORIZADA do lado de quem confere.
+ */
+export function recusaCancelamento(
+  doc: DocParaCancelamento,
+  agora = Date.now(),
+  producaoLiberada = false,
+): { codigo: CodigoRecusaCancelamento; mensagem: string } | null {
+  const recusaAmb = recusaAmbiente(doc.ambiente, producaoLiberada);
+  if (recusaAmb) return { codigo: 'ambiente', mensagem: recusaAmb };
   if (doc.status === 'cancelled') return { codigo: 'ja_cancelada', mensagem: 'A NF-e já está cancelada.' };
   if (doc.status !== 'issued') return { codigo: 'estado', mensagem: 'Só NF-e autorizada pode ser cancelada.' };
   if (!doc.invoiceId || !doc.chaveAcesso) {

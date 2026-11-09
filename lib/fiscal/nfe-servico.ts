@@ -1,5 +1,6 @@
-// Regra de negócio da emissão de NF-e (homologação): prepara, cria o documento
-// com segurança, envia pelo gateway, aplica status e controla o reenvio.
+// Regra de negócio da emissão de NF-e (homologação e, com as travas da Etapa
+// 9, produção): prepara, cria o documento com segurança, envia pelo gateway,
+// aplica status e controla o reenvio.
 //
 // Sem 'use server' e sem sessão: quem chama (app/actions/nfe.ts) já conferiu
 // login e permissão e passa o contexto pronto. Isso deixa o fluxo inteiro
@@ -37,6 +38,13 @@ import {
   type ResultadoStatusGateway,
 } from './nfe-gateway';
 import { planejaInforme, situacaoDocumento, type SituacaoNfe } from './nfe-status';
+import {
+  ambienteDiverge,
+  ehAmbienteNfe,
+  EMISSAO_BLOQUEADA_DIVERGENCIA,
+  recusaAmbiente,
+  SQL_DOCUMENTO_COM_AMBIENTE_DIVERGENTE,
+} from '@/supabase/functions/_shared/ambiente-nfe';
 
 // ── Contexto e resultados ────────────────────────────────────────────────────
 
@@ -60,6 +68,12 @@ export interface ContextoNfe {
   emissaoAutorizada: boolean;
   /** Cancelar só com `true` (ver cancelamentoAutorizado em nfe-gateway.ts). */
   cancelamentoAutorizado?: boolean;
+  /**
+   * Trava de PRODUÇÃO do Worker (producaoAutorizadaNoWorker). Ausente = só
+   * homologação. Emitir/reenviar em produção exige também a trava das Edges
+   * (nfe-prontidao); conciliar e cancelar, a das Edges conferida lá.
+   */
+  producaoAutorizada?: boolean;
 }
 
 export type CodigoErroNfe =
@@ -85,6 +99,9 @@ export type CodigoErroNfe =
   | 'CONFIRMACAO_INVALIDA'
   | 'CANCELAMENTO_RECUSADO'
   | 'CANCELAMENTO_INCERTO'
+  | 'PRODUCAO_NAO_AUTORIZADA'
+  | 'AMBIENTE_NAO_CONFIRMADO'
+  | 'AMBIENTE_DIVERGENTE'
   | 'FALHA_INTERNA';
 
 export type ResultadoNfe<T> =
@@ -253,13 +270,44 @@ function colunasDoSnapshot(prep: PreparacaoNfe) {
  *   1. Worker: NFE_EMISSAO_AUTORIZADA (ctx.emissaoAutorizada);
  *   2. Supabase: NFE_EMISSAO_HABILITADA, perguntada à Edge nfe-prontidao (o
  *      Next não enxerga os Secrets das Edges).
- * Sem resposta segura da Edge = bloqueado. null = pode seguir.
+ * Sem resposta segura da Edge = bloqueado. Também bloqueia enquanto houver
+ * documento com tpAmb divergente do seu ambiente (a Notaas pode estar no
+ * ambiente errado). Devolve se PRODUÇÃO está liberada dos dois lados
+ * (NFE_PRODUCAO_AUTORIZADA no Worker e nas Edges) — quem decide se a nota é
+ * de produção é a preparação, dentro da transação.
  */
-async function recusaSemAutorizacao<T>(ctx: ContextoNfe): Promise<ResultadoNfe<T> | null> {
-  if (ctx.emissaoAutorizada !== true) return erro('EMISSAO_NAO_AUTORIZADA', EMISSAO_DESABILITADA);
+async function autorizacaoEmissao<T>(ctx: ContextoNfe): Promise<{ erro: ResultadoNfe<T> } | { producaoLiberada: boolean }> {
+  if (ctx.emissaoAutorizada !== true) return { erro: erro('EMISSAO_NAO_AUTORIZADA', EMISSAO_DESABILITADA) };
   const prontidao = await verificarEmissaoPeloGateway(ctx.gateway);
-  if (prontidao.habilitada) return null;
-  return erro('EMISSAO_NAO_AUTORIZADA', prontidao.motivo === 'desabilitada' ? EMISSAO_DESABILITADA : EMISSAO_NAO_CONFIRMADA);
+  if (!prontidao.habilitada) {
+    return { erro: erro('EMISSAO_NAO_AUTORIZADA', prontidao.motivo === 'desabilitada' ? EMISSAO_DESABILITADA : EMISSAO_NAO_CONFIRMADA) };
+  }
+  const [divergente] = await ctx.db
+    .select({ id: nfeDocumentos.id })
+    .from(nfeDocumentos)
+    .where(sql.raw(SQL_DOCUMENTO_COM_AMBIENTE_DIVERGENTE))
+    .limit(1);
+  if (divergente) return { erro: erro('AMBIENTE_DIVERGENTE', EMISSAO_BLOQUEADA_DIVERGENCIA) };
+  return { producaoLiberada: ctx.producaoAutorizada === true && prontidao.producaoHabilitada };
+}
+
+/**
+ * Ambiente da nota que vai nascer (o da configuração ativa, vindo da
+ * preparação): produção exige a trava dos dois lados E a confirmação
+ * explícita de quem emite (`ambienteConfirmado` = 'producao', o ambiente que
+ * a pessoa viu na prévia). Homologação aceita confirmação ausente
+ * (compatível), mas nunca uma diferente.
+ */
+function recusaAmbienteDaEmissao<T>(ambiente: string, producaoLiberada: boolean, ambienteConfirmado: string | undefined): ResultadoNfe<T> | null {
+  const recusa = recusaAmbiente(ambiente, producaoLiberada);
+  if (recusa) return erro('PRODUCAO_NAO_AUTORIZADA', recusa);
+  if (ambiente === 'producao' && ambienteConfirmado !== 'producao') {
+    return erro('AMBIENTE_NAO_CONFIRMADO', 'Esta NF-e será emitida em PRODUÇÃO, com valor fiscal. Confirme o ambiente na prévia antes de emitir.');
+  }
+  if (ambienteConfirmado !== undefined && ambienteConfirmado !== ambiente) {
+    return erro('AMBIENTE_NAO_CONFIRMADO', 'O ambiente fiscal mudou desde a preparação. Prepare a NF-e novamente antes de emitir.');
+  }
+  return null;
 }
 
 // ── Preparação (somente leitura) ─────────────────────────────────────────────
@@ -311,10 +359,19 @@ export interface ResultadoEmissaoNfe {
   avisos: Ocorrencia[];
 }
 
+/**
+ * Emite a NF-e da venda no ambiente da configuração fiscal ativa
+ * (homologação, ou produção com as travas e a confirmação — Etapa 9). O nome
+ * ficou da fase em que só havia homologação.
+ *
+ * `ambienteConfirmado`: o ambiente que a pessoa viu na prévia. Obrigatório
+ * ('producao') para emitir em produção; em homologação pode faltar.
+ */
 export async function emitirNfeHomologacaoServico(
   ctx: ContextoNfe,
   vendaId: string,
   payloadHash: string,
+  ambienteConfirmado?: string,
 ): Promise<ResultadoNfe<ResultadoEmissaoNfe>> {
   if (!UUID.test(vendaId ?? '')) return erro('PARAMETRO_INVALIDO', 'Venda inválida.');
   if (!HASH.test(payloadHash ?? '')) return erro('PARAMETRO_INVALIDO', 'Identificador da preparação inválido. Prepare a NF-e novamente.');
@@ -322,8 +379,8 @@ export async function emitirNfeHomologacaoServico(
     return erro('INTEGRACAO_DESATIVADA', 'A emissão com a Notaas ainda não está habilitada neste ambiente.');
   }
   // Antes de travar a venda ou criar documento: sem autorização, nada é gravado.
-  const semAutorizacao = await recusaSemAutorizacao<ResultadoEmissaoNfe>(ctx);
-  if (semAutorizacao) return semAutorizacao;
+  const autorizacao = await autorizacaoEmissao<ResultadoEmissaoNfe>(ctx);
+  if ('erro' in autorizacao) return autorizacao.erro;
 
   type Decisao =
     | { tipo: 'criado'; doc: NfeDocumento }
@@ -368,6 +425,9 @@ export async function emitirNfeHomologacaoServico(
           r: erro('HASH_DIVERGENTE', 'Os dados da venda mudaram depois da preparação. Prepare a NF-e novamente antes de emitir.'),
         };
       }
+      // Ambiente da nota = o da configuração ativa (o banco confere de novo no INSERT).
+      const recusaAmb = recusaAmbienteDaEmissao<ResultadoEmissaoNfe>(prep.snapshot.emitente!.ambiente, autorizacao.producaoLiberada, ambienteConfirmado);
+      if (recusaAmb) return { tipo: 'erro', r: recusaAmb };
 
       // 5. Cria a tentativa 1. A chave de idempotência é gerada pelo banco.
       const [doc] = await tx
@@ -466,26 +526,30 @@ async function aplicarResultadoEmissao(
   avisos: Ocorrencia[],
   modoGateway: GatewayNfe['modo'],
 ): Promise<NfeDocumento> {
+  // Sempre relê o documento travado: o que vale é o que a Edge gravou, não a
+  // resposta (ou a falta dela) que chegou até aqui.
+  const antes = (await documentoPorId(tx, documentoId, true))!;
+
   // Avisos saem do resultado, quem quer que tenha gravado (a Edge grava
   // primeiro; aqui é a reserva).
-  // Só tpAmb 1 é produção. Nulo é "não informado": aviso, nunca alerta.
-  const alertaAmbiente = r.tipo === 'aceita' && r.tpAmb === 1;
+  // tpAmb diferente do ambiente do documento é alerta. Nulo é "não
+  // informado": aviso, nunca alerta.
+  const alertaAmbiente = r.tipo === 'aceita' && ambienteDiverge(antes.ambiente, r.tpAmb);
   if (r.tipo === 'aceita' && r.tpAmb === null) {
-    avisos.push({ codigo: 'AMBIENTE_NAO_INFORMADO', mensagem: 'A Notaas não informou o ambiente (tpAmb) no envio. Use "Consultar status" para confirmar a homologação.' });
+    avisos.push({ codigo: 'AMBIENTE_NAO_INFORMADO', mensagem: 'A Notaas não informou o ambiente (tpAmb) no envio. Use "Consultar status" para confirmá-lo.' });
   }
-  if (alertaAmbiente) {
-    // A Notaas não confirmou homologação (tpAmb ≠ 2): projeto/API key podem
-    // estar trocados. A nota existe e o invoiceId é mantido, mas alto lá.
-    avisos.push({ codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: 'A Notaas respondeu tpAmb = 1 (produção) para um documento de homologação. Verifique o projeto/API key na Notaas antes de qualquer nova emissão.' });
-    console.error('[nfe] tpAmb = 1 para documento de homologação', documentoId);
+  if (alertaAmbiente && r.tipo === 'aceita') {
+    // A Notaas não confirmou o ambiente do documento: o projeto na Notaas pode
+    // estar no ambiente errado. A nota existe e o invoiceId é mantido, mas
+    // as emissões novas ficam bloqueadas (autorizacaoEmissao) até análise.
+    avisos.push(r.tpAmb === 1
+      ? { codigo: 'ALERTA_AMBIENTE_PRODUCAO', mensagem: 'A Notaas respondeu tpAmb = 1 (produção) para um documento de homologação. Verifique o ambiente do projeto na Notaas antes de qualquer nova emissão.' }
+      : { codigo: 'ALERTA_AMBIENTE_HOMOLOGACAO', mensagem: 'A Notaas respondeu tpAmb = 2 (homologação) para um documento de produção. Verifique o ambiente do projeto na Notaas antes de qualquer nova emissão.' });
+    console.error(`[nfe] tpAmb = ${r.tpAmb} para documento de ${antes.ambiente}`, documentoId);
   }
   if (r.tipo === 'recusada' && r.retryAfterSegundos) {
     avisos.push({ codigo: 'LIMITE_REQUISICOES', mensagem: `A Notaas pediu para aguardar ${r.retryAfterSegundos} s antes de nova tentativa.` });
   }
-
-  // Sempre relê o documento travado: o que vale é o que a Edge gravou, não a
-  // resposta (ou a falta dela) que chegou até aqui.
-  const antes = (await documentoPorId(tx, documentoId, true))!;
   const preserva = () => {
     if (r.tipo === 'incerta') avisos.push(avisoSemConfirmacao(antes));
     return antes;
@@ -514,7 +578,7 @@ async function aplicarResultadoEmissao(
         retornoApi: { tipo: r.tipo, status: r.status, tpAmb: r.tpAmb, criadaEm: r.criadaEm ?? null, alertaAmbiente },
         ...(r.tpAmb !== null ? { tpAmb: r.tpAmb } : {}),
       };
-      evento = alertaAmbiente ? 'NFE_ALERTA_AMBIENTE_PRODUCAO' : 'NFE_ENVIO_ACEITO';
+      evento = alertaAmbiente ? (r.tpAmb === 1 ? 'NFE_ALERTA_AMBIENTE_PRODUCAO' : 'NFE_ALERTA_AMBIENTE_HOMOLOGACAO') : 'NFE_ENVIO_ACEITO';
       break;
     case 'rejeitada':
     case 'recusada':
@@ -648,7 +712,7 @@ async function aplicarStatusExterno(
     mensagemErro: r.mensagemErro,
   });
   avisos.push(...plano.avisos);
-  if (plano.alertaAmbiente) console.error('[nfe] status com tpAmb = 1 para documento de homologação', antes.id);
+  if (plano.alertaAmbiente) console.error(`[nfe] status com tpAmb = ${r.tpAmb} para documento de ${antes.ambiente}`, antes.id);
 
   const m = plano.mudanca;
   const set: Partial<typeof nfeDocumentos.$inferInsert> = { statusConsultadoEm: new Date() };
@@ -688,28 +752,28 @@ async function aplicarStatusExterno(
         ...(plano.divergencias.length ? { divergencias: plano.divergencias } : {}),
       }),
     );
-    // Efeito na venda: NENHUM. Decisão de negócio — em HOMOLOGAÇÃO a NF-e não
-    // mexe na venda (APROVADA continua APROVADA; sem estoque, sem contas a
-    // receber). Em PRODUÇÃO (futuro, não liberado) a regra será: NF-e
-    // autorizada → venda APROVADA passa a FATURADA. Essa ligação não existe
-    // e só entra com autorização explícita, junto com a liberação de produção.
+    // Efeito na venda: NENHUM, nos dois ambientes. Decisão de negócio — a
+    // NF-e não mexe na venda (APROVADA continua APROVADA; sem estoque, sem
+    // contas a receber). A ligação "NF-e de produção autorizada → venda
+    // FATURADA" NÃO entrou na Etapa 9: só com decisão e autorização próprias.
   }
-  if (plano.autorizacaoConfirmada) await validarConfiguracao(tx, ator, antes.id);
+  if (plano.autorizacaoConfirmada) await validarConfiguracao(tx, ator, antes.id, antes.ambiente);
   return { tipo: 'ok', doc: depois, alterado: depois.status !== antes.status };
 }
 
 /**
- * Primeira NF-e autorizada em homologação (cStat 100/150, tpAmb 2, chave
- * gravada): a configuração do emitente está comprovadamente certa. Só vira
- * uma vez — a condição fica no WHERE.
+ * Primeira NF-e autorizada no ambiente da configuração ativa (cStat 100/150,
+ * tpAmb do ambiente, chave gravada): o emitente está comprovadamente certo
+ * NESTE ambiente. Só vira uma vez — a condição fica no WHERE; trocar de
+ * ambiente zera a validação (gatilho da 0019).
  */
-async function validarConfiguracao(tx: Tx, ator: AtorNfe, documentoId: string) {
+async function validarConfiguracao(tx: Tx, ator: AtorNfe, documentoId: string, ambiente: string) {
   const [cfg] = await tx
     .update(fiscalConfiguracoes)
     .set({ configuracaoValidada: true, validadaEm: new Date(), updatedAt: sql`now()` })
     .where(and(
       eq(fiscalConfiguracoes.ativo, true),
-      eq(fiscalConfiguracoes.ambiente, 'homologacao'),
+      eq(fiscalConfiguracoes.ambiente, ambiente),
       eq(fiscalConfiguracoes.configuracaoValidada, false),
     ))
     .returning({ id: fiscalConfiguracoes.id });
@@ -718,6 +782,7 @@ async function validarConfiguracao(tx: Tx, ator: AtorNfe, documentoId: string) {
     ...auditoria(ator, 'UPDATE', cfg.id, { configuracao_validada: false }, {
       evento: 'NFE_CONFIGURACAO_VALIDADA',
       configuracao_validada: true,
+      ambiente,
       nfe_documento_id: documentoId,
       origem: 'status',
     }),
@@ -753,7 +818,8 @@ export async function consultarStatusNfeServico(ctx: ContextoNfe, documentoId: s
   if (!UUID.test(documentoId ?? '')) return erro('PARAMETRO_INVALIDO', 'Documento inválido.');
   const doc = await documentoPorId(ctx.db, documentoId);
   if (!doc) return erro('DOCUMENTO_NAO_ENCONTRADO', 'Documento fiscal não encontrado.');
-  if (doc.ambiente !== 'homologacao') return erro('ESTADO_NAO_PERMITE', 'Documento fora de homologação.');
+  // Consultar vale para os dois ambientes (só lê; o estado real é sempre registrado).
+  if (!ehAmbienteNfe(doc.ambiente)) return erro('ESTADO_NAO_PERMITE', 'Documento com ambiente desconhecido.');
   // Sem invoiceId não há o que consultar — e consultar nunca vira reenvio.
   if (!doc.invoiceId) return { success: true, data: { documento: resumo(doc), alterado: false, avisos: avisosSemInvoice(doc) } };
 
@@ -812,6 +878,7 @@ export async function reenviarNfeAposErroServico(
   documentoId: string,
   motivo: string,
   payloadHashConfirmado: string,
+  ambienteConfirmado?: string,
 ): Promise<ResultadoNfe<ResultadoReenvioNfe>> {
   if (!UUID.test(documentoId ?? '')) return erro('PARAMETRO_INVALIDO', 'Documento inválido.');
   const motivoLimpo = sanitizaTexto(typeof motivo === 'string' ? motivo.replace(/\s+/g, ' ') : '', 500) ?? '';
@@ -823,8 +890,8 @@ export async function reenviarNfeAposErroServico(
   if (ctx.gateway.modo === 'desativado') {
     return erro('INTEGRACAO_DESATIVADA', 'A emissão com a Notaas ainda não está habilitada neste ambiente.');
   }
-  const semAutorizacao = await recusaSemAutorizacao<ResultadoReenvioNfe>(ctx);
-  if (semAutorizacao) return semAutorizacao;
+  const autorizacao = await autorizacaoEmissao<ResultadoReenvioNfe>(ctx);
+  if ('erro' in autorizacao) return autorizacao.erro;
 
   const anterior = await documentoPorId(ctx.db, documentoId);
   if (!anterior) return erro('DOCUMENTO_NAO_ENCONTRADO', 'Documento fiscal não encontrado.');
@@ -841,6 +908,8 @@ export async function reenviarNfeAposErroServico(
       return erro('BLOQUEIOS_FISCAIS', 'A NF-e tem pendências que impedem o reenvio.', agora.bloqueios);
     }
     if (agora.payloadHash !== payloadHashConfirmado) return erro('HASH_DIVERGENTE', DADOS_ALTERADOS_REENVIO);
+    const recusaAmb = recusaAmbienteDaEmissao<ResultadoReenvioNfe>(agora.snapshot.emitente!.ambiente, autorizacao.producaoLiberada, ambienteConfirmado);
+    if (recusaAmb) return recusaAmb;
   }
 
   // Conferência externa: a Notaas reprocessa sozinha, e uma nota "em erro"
@@ -895,6 +964,10 @@ export async function reenviarNfeAposErroServico(
       if (prep.payloadHash !== payloadHashConfirmado) {
         return { tipo: 'erro', r: erro('HASH_DIVERGENTE', DADOS_ALTERADOS_REENVIO) };
       }
+      // t(n+1) nasce no ambiente da configuração ATIVA, que pode ser outro que
+      // o da anterior (ex.: anterior em erro na homologação, sem efeito fiscal).
+      const recusaAmb = recusaAmbienteDaEmissao<ResultadoReenvioNfe>(prep.snapshot.emitente!.ambiente, autorizacao.producaoLiberada, ambienteConfirmado);
+      if (recusaAmb) return { tipo: 'erro', r: recusaAmb };
 
       const [doc] = await tx
         .insert(nfeDocumentos)
@@ -954,8 +1027,13 @@ export async function reenviarNfeAposErroServico(
 
 const DADOS_ALTERADOS_REENVIO = 'Os dados da venda foram alterados desde a última preparação. Revise a NF-e novamente antes de reenviar.';
 
+/**
+ * Por que a tentativa não admite reenvio (null = admite). O ambiente da NOVA
+ * tentativa é o da configuração ativa e é conferido no reenvio (travas e
+ * confirmação), não aqui.
+ */
 export function motivoRecusaReenvio(doc: NfeDocumento): string | null {
-  if (doc.ambiente !== 'homologacao') return 'Documento fora de homologação.';
+  if (!ehAmbienteNfe(doc.ambiente)) return 'Documento com ambiente desconhecido.';
   switch (doc.status) {
     case 'error':
       return null;
@@ -1004,8 +1082,14 @@ export interface ResultadoConciliacaoNfe {
 
 const INVOICE_ID = /^[A-Za-z0-9_-]{8,100}$/;
 
-export function motivoRecusaConciliacao(doc: NfeDocumento): string | null {
-  if (doc.ambiente !== 'homologacao') return 'Documento fora de homologação.';
+/**
+ * Por que a tentativa não pode ser conciliada (null = pode). Produção exige
+ * a trava NFE_PRODUCAO_AUTORIZADA do Worker (`producaoLiberada`); a Edge
+ * nfe-conciliar confere a dela.
+ */
+export function motivoRecusaConciliacao(doc: NfeDocumento, producaoLiberada = false): string | null {
+  const recusaAmb = recusaAmbiente(doc.ambiente, producaoLiberada);
+  if (recusaAmb) return recusaAmb;
   if (doc.status !== 'submitting' || doc.invoiceId !== null || doc.envioIniciadoEm === null) {
     return 'Só uma tentativa enviada e ainda sem invoiceId pode ser conciliada.';
   }
@@ -1028,7 +1112,8 @@ export async function conciliarNfeServico(
 
   const doc = await documentoPorId(ctx.db, documentoId);
   if (!doc) return erro('DOCUMENTO_NAO_ENCONTRADO', 'Documento fiscal não encontrado.');
-  const recusa = motivoRecusaConciliacao(doc);
+  const producaoLiberada = ctx.producaoAutorizada === true;
+  const recusa = motivoRecusaConciliacao(doc, producaoLiberada);
   if (recusa) return erro('CONCILIACAO_NAO_PERMITIDA', recusa);
 
   if (decisao.tipo === 'VINCULAR_INVOICE') {
@@ -1044,7 +1129,7 @@ export async function conciliarNfeServico(
     }
     const atual = (await documentoPorId(ctx.db, doc.id))!;
     const avisos: Ocorrencia[] = r.configuracaoValidada
-      ? [{ codigo: 'CONFIGURACAO_VALIDADA', mensagem: 'Primeira NF-e autorizada em homologação: configuração fiscal validada.' }]
+      ? [{ codigo: 'CONFIGURACAO_VALIDADA', mensagem: 'Primeira NF-e autorizada neste ambiente: configuração fiscal validada.' }]
       : [];
     return { success: true, data: { resultado: 'CONCILIADA', documento: resumo(atual), avisos } };
   }
@@ -1052,7 +1137,7 @@ export async function conciliarNfeServico(
   // CONFIRMAR_INEXISTENTE — tudo numa transação, com o documento travado.
   const r = await ctx.db.transaction(async (tx): Promise<ResultadoNfe<ResultadoConciliacaoNfe>> => {
     const travado = (await documentoPorId(tx, doc.id, true))!;
-    const recusaAgora = motivoRecusaConciliacao(travado);
+    const recusaAgora = motivoRecusaConciliacao(travado, producaoLiberada);
     if (recusaAgora) return erro('CONCILIACAO_NAO_PERMITIDA', recusaAgora);
 
     const [orfaos] = await tx

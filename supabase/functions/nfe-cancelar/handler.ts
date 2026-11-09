@@ -4,7 +4,8 @@
 // O invoiceId vem SEMPRE do documento gravado.
 //
 // Fluxo (regras em _shared/nfe-cancelamento.ts, as mesmas do Next):
-//   1. trava a linha e confere: homologação, autorizada, com invoiceId e chave,
+//   1. trava a linha e confere: ambiente (produção só com a trava
+//      NFE_PRODUCAO_AUTORIZADA), autorizada, com invoiceId e chave,
 //      dentro do prazo legal de 24 h, sem pedido em andamento; grava o pedido
 //      (motivo, quando, quem) + auditoria NFE_CANCELAMENTO_SOLICITADO;
 //   2. POST /nfe/cancelar na Notaas (uma vez; nunca repete sozinha);
@@ -23,10 +24,13 @@ import type postgres from 'npm:postgres@3.4.9';
 import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import type { ConfigNotaas } from '../_shared/notaas.ts';
 import { cancelarNaNotaas, lePedidoCancelamento, recusaCancelamento, type DocParaCancelamento } from '../_shared/nfe-cancelamento.ts';
+import { producaoAutorizada } from '../_shared/ambiente-nfe.ts';
 
 export interface DepsCancelar {
   sql: postgres.Sql | null;
   notaas: ConfigNotaas | null;
+  /** Valor CRU de NFE_PRODUCAO_AUTORIZADA, lido a cada pedido. Ausente = só homologação. */
+  flagProducao?: () => string | undefined;
   log?: (linha: string) => void;
   agora?: () => number;
 }
@@ -70,7 +74,7 @@ export function criaHandlerCancelar(deps: DepsCancelar) {
                cancelamento_solicitado_em as "cancelamentoSolicitadoEm"
           from nfe_documentos where id = ${p.documentoId} for update`;
       if (!doc) return { ok: false as const, http: 404, motivo: 'nao_encontrado', mensagem: 'Documento não encontrado.' };
-      const r = recusaCancelamento(doc, agora());
+      const r = recusaCancelamento(doc, agora(), producaoAutorizada(deps.flagProducao?.()));
       if (r) return { ok: false as const, http: r.codigo === 'ambiente' ? 422 : 409, motivo: r.codigo, mensagem: r.mensagem };
       await tx`
         update nfe_documentos

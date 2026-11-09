@@ -357,8 +357,10 @@ export function prepararNfeVenda(origem: OrigemVendaNfe, regras: RegrasOperacaoN
       serie: emitente.serieNfe,
       naturezaOperacao: texto(emitente.naturezaOperacaoPadrao),
     };
-    if (emitente.ambiente !== 'homologacao') {
-      bloqueia('AMBIENTE_BLOQUEADO', 'Emissão liberada somente em HOMOLOGAÇÃO; produção está bloqueada.', { campo: 'emitente.ambiente' });
+    // Produção é um ambiente válido aqui (Etapa 9): quem libera ou recusa são as
+    // travas (NFE_PRODUCAO_AUTORIZADA) e a confirmação, no serviço e nas Edges.
+    if (emitente.ambiente !== 'homologacao' && emitente.ambiente !== 'producao') {
+      bloqueia('AMBIENTE_BLOQUEADO', 'Ambiente fiscal desconhecido na configuração.', { campo: 'emitente.ambiente' });
     }
     if (emitente.crt !== 1) {
       bloqueia('EMITENTE_CRT', `CRT ${emitente.crt} não é suportado: esta fase trata só CRT 1 (Simples Nacional, CSOSN).`, { campo: 'emitente.crt' });

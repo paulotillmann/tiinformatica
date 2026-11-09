@@ -12,7 +12,7 @@ import { and, eq, sql as dsql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import * as schema from '@/db/schema';
-import { nfeDocumentos, fiscalConfiguracoes } from '@/db/schema/fiscal';
+import { nfeDocumentos } from '@/db/schema/fiscal';
 import { vendas, vendaItens } from '@/db/schema/vendas';
 import { clientes } from '@/db/schema/clientes';
 import { produtos } from '@/db/schema/produtos';
@@ -322,15 +322,34 @@ describe.skipIf(!temBancoDescartavel)('E3 — fluxo transacional da NF-e (Postgr
       expect(d2).toMatchObject({ status: 'submitting', envioIncerto: true });
     });
 
-    it('tpAmb = 1 (produção) na resposta gera alerta', async () => {
-      const g = criarGatewayMock({ emitir: respostas.aceita('queued', 1) });
-      const { vendaId } = await criarVenda();
-      const hash = await hashPreparado(vendaId, g);
-      const r = await emitirNfeHomologacaoServico(ctx(g), vendaId, hash);
-      expect(r.success && r.data.avisos.map((a) => a.codigo)).toContain('ALERTA_AMBIENTE_PRODUCAO');
-      const [d] = await docs(vendaId);
-      expect(d.tpAmb).toBe(1);
-    });
+    it('tpAmb = 1 (produção) na resposta gera alerta e BLOQUEIA as emissões seguintes (Etapa 9)', async () => {
+      // Banco próprio: a divergência trava toda emissão nova no banco em que acontece.
+      const outro = await criarBancoDescartavel();
+      try {
+        await seedFiscal(outro.db, outro.sql);
+        const c = (g: GatewayMock) => ctx(g, REGRAS, outro.db);
+        const prepara = async (vendaId: string, g: GatewayMock) => {
+          const p = await prepararNfeServico(c(g), vendaId);
+          if (!p.success) throw new Error(p.error);
+          return p.data.payloadHash!;
+        };
+        const g = criarGatewayMock({ emitir: respostas.aceita('queued', 1) });
+        const { vendaId } = await criarVendaFixture(outro.db);
+        const r = await emitirNfeHomologacaoServico(c(g), vendaId, await prepara(vendaId, g));
+        expect(r.success && r.data.avisos.map((a) => a.codigo)).toContain('ALERTA_AMBIENTE_PRODUCAO');
+        const [d] = await outro.db.select().from(nfeDocumentos).where(eq(nfeDocumentos.origemId, vendaId));
+        expect(d.tpAmb).toBe(1);
+
+        // Outra venda: recusada antes de criar documento ou chamar a Notaas.
+        const { vendaId: v2 } = await criarVendaFixture(outro.db);
+        const r2 = await emitirNfeHomologacaoServico(c(g), v2, await prepara(v2, g));
+        expect(r2).toMatchObject({ success: false, codigo: 'AMBIENTE_DIVERGENTE' });
+        expect(await outro.db.select().from(nfeDocumentos).where(eq(nfeDocumentos.origemId, v2))).toEqual([]);
+        expect(g.chamadas.emitir).toHaveLength(1);
+      } finally {
+        await outro.encerrar();
+      }
+    }, 120_000);
 
     it('6D.10 — tpAmb ausente: "não informado", sem alerta; a consulta de status grava tp_amb 2', async () => {
       const aceitaSemTpAmb = { ...respostas.aceita('queued'), tpAmb: null };
@@ -492,23 +511,7 @@ describe.skipIf(!temBancoDescartavel)('E3 — fluxo transacional da NF-e (Postgr
       for (const proibido of ['payload_envio', 'snapshot', '"items"', '11222333000181', 'NOTEBOOK', 'ntaas_']) expect(json).not.toContain(proibido);
     });
 
-    it('27. ambiente ≠ homologação → emissão recusada (mesmo sem a trava do banco)', async () => {
-      const { vendaId } = await criarVenda();
-      const hash = await hashPreparado(vendaId, criarGatewayMock());
-      // Simula um futuro em que a trava da config foi removida: a aplicação ainda recusa.
-      await banco.sql`ALTER TABLE fiscal_configuracoes DROP CONSTRAINT fiscal_configuracoes_trava_homologacao`;
-      await banco.db.update(fiscalConfiguracoes).set({ ambiente: 'producao' });
-      try {
-        const r = await emitirNfeHomologacaoServico(ctx(criarGatewayMock()), vendaId, hash);
-        expect(r).toMatchObject({ success: false, codigo: 'BLOQUEIOS_FISCAIS' });
-        expect(!r.success && r.bloqueios?.map((b) => b.codigo)).toContain('AMBIENTE_BLOQUEADO');
-        expect(await docs(vendaId)).toHaveLength(0);
-        // e a trava de nfe_documentos (0011) continua recusando produção no banco
-        await expect(banco.sql`insert into nfe_documentos (origem_tipo, origem_id, ambiente) values ('venda', ${vendaId}, 'producao')`).rejects.toThrow(/trava_homologacao/);
-      } finally {
-        await banco.db.update(fiscalConfiguracoes).set({ ambiente: 'homologacao' });
-        await banco.sql`ALTER TABLE fiscal_configuracoes ADD CONSTRAINT fiscal_configuracoes_trava_homologacao CHECK (ambiente = 'homologacao')`;
-      }
-    });
+    // 27. ambiente de produção: coberto em tests/fiscal/nfe-producao.db.test.ts
+    // (Etapa 9: travas dos dois lados, confirmação, gatilhos da 0019).
   });
 });

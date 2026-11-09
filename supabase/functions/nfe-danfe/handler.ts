@@ -3,7 +3,7 @@
 // Entrada (x-fiscal-secret): { documentoId } e mais nada.
 //
 // Reaproveita INTEIRA a nfe-xml (mesmo handler, mesmas regras): segredo, corpo,
-// documento de homologação autorizado/cancelado, XML conferido contra o
+// documento autorizado/cancelado (homologação ou produção), XML conferido contra o
 // documento — do banco ou, na 1ª vez, da Notaas (e guardado). Só com o XML
 // aprovado por ela o PDF é gerado, na hora; nada do PDF é guardado.
 //
@@ -17,7 +17,7 @@
 // destinatário e sem segredos.
 
 import type postgres from 'npm:postgres@3.4.9';
-import { json } from '../_shared/fiscal.ts';
+import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import { geraDanfePdf } from '../_shared/danfe-pdf.ts';
 import { criaHandlerXml, type DepsXml } from '../nfe-xml/handler.ts';
 
@@ -29,8 +29,18 @@ export function criaHandlerDanfe(deps: DepsDanfe) {
 
   return async function handler(req: Request): Promise<Response> {
     const inicio = Date.now();
-    // O corpo é lido uma vez e repassado igual à nfe-xml (que o valida).
+    // O corpo é lido uma vez e repassado igual à nfe-xml (que o valida). O
+    // DANFE só sai do XML AUTORIZADO: o pedido do XML de cancelamento
+    // ({ documentoId, tipo }), aceito pela nfe-xml, é recusado aqui — depois
+    // da conferência do segredo, como lá.
     const corpo = req.method === 'POST' ? await req.text() : null;
+    if (corpo !== null && !exigeChamadaInterna(req)) {
+      let bruto: unknown = null;
+      try { bruto = JSON.parse(corpo); } catch { bruto = null; }
+      if (bruto !== null && typeof bruto === 'object' && !Array.isArray(bruto) && 'tipo' in bruto) {
+        return json({ tipo: 'falha', motivo: 'recusada', mensagem: 'Corpo inválido: envie somente { documentoId }.' }, 400);
+      }
+    }
     const respXml = await handlerXml(new Request(req.url, { method: req.method, headers: req.headers, body: corpo }));
     if (respXml.status !== 200) return respXml;
     const r = (await respXml.json()) as { tipo?: string; xml?: string; sha256?: string };

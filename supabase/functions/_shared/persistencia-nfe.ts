@@ -148,18 +148,19 @@ export async function aplicaInforme(
 
   let configuracaoValidada = false;
   if (plano.autorizacaoConfirmada) {
-    // Primeira NF-e autorizada em homologação: a configuração do emitente
-    // está comprovadamente certa. Só vira uma vez (condição no WHERE).
+    // Primeira NF-e autorizada no ambiente da configuração ativa: o emitente
+    // está comprovadamente certo NESTE ambiente. Só vira uma vez (condição no
+    // WHERE); trocar de ambiente zera a validação (gatilho da 0019).
     const [cfg] = await tx<{ id: string }[]>`
       update fiscal_configuracoes set configuracao_validada = true, validada_em = now(), updated_at = now()
-       where ativo = true and ambiente = 'homologacao' and configuracao_validada = false
+       where ativo = true and ambiente = ${doc.ambiente} and configuracao_validada = false
       returning id`;
     if (cfg) {
       configuracaoValidada = true;
       await tx`
         insert into audit_logs (tabela, registro_id, acao, dados_antigos, dados_novos, user_id, user_name, user_agent)
         values ('fiscal_configuracoes', ${cfg.id}, 'UPDATE', ${tx.json({ configuracao_validada: false })},
-                ${tx.json({ evento: 'NFE_CONFIGURACAO_VALIDADA', configuracao_validada: true, nfe_documento_id: doc.id, origem: inf.origem })},
+                ${tx.json({ evento: 'NFE_CONFIGURACAO_VALIDADA', configuracao_validada: true, ambiente: doc.ambiente, nfe_documento_id: doc.id, origem: inf.origem })},
                 ${ator.user_id}, ${ator.user_name}, ${ator.user_agent})`;
     }
   }

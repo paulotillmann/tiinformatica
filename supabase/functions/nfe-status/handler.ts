@@ -16,6 +16,7 @@ import type postgres from 'npm:postgres@3.4.9';
 import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import { consultarStatusNaNotaas, informeDoStatus, type ConfigNotaas } from '../_shared/notaas.ts';
 import { situacaoDocumento } from '../_shared/nfe-estado.ts';
+import { ambienteDiverge, ehAmbienteNfe, tpAmbEsperado } from '../_shared/ambiente-nfe.ts';
 import { aplicaInforme, type AtorEdge } from '../_shared/persistencia-nfe.ts';
 import { leCorpo } from '../nfe-emitir/regras.ts';
 
@@ -56,7 +57,9 @@ export function criaHandlerStatus(deps: DepsStatus) {
              envio_processando_em as "envioProcessandoEm", envio_incerto as "envioIncerto"
         from nfe_documentos where id = ${documentoId}`;
     if (!doc) return falha(404, 'recusada', 'Documento não encontrado.');
-    if (doc.ambiente !== 'homologacao') return falha(422, 'recusada', 'Documento fora de homologação.');
+    // Consultar vale para os dois ambientes: a nota existe, e o estado real
+    // dela é sempre registrado (produção sem trava também — só ler).
+    if (!ehAmbienteNfe(doc.ambiente)) return falha(422, 'recusada', 'Documento com ambiente desconhecido.');
 
     if (!doc.invoiceId) {
       const situacao = situacaoDocumento(doc);
@@ -82,7 +85,9 @@ export function criaHandlerStatus(deps: DepsStatus) {
       log(`[nfe-status] ALERTA documento=${doc.id} conflito=${aplicacao.tipo === 'conflito' ? aplicacao.motivo : aplicacao.tipo}`);
       return json({ tipo: 'falha', motivo: 'resposta_inesperada', mensagem: 'A Notaas informou dados que conflitam com outro documento; nada foi gravado.', conflito: true });
     }
-    if (informe.tpAmb === 1) log(`[nfe-status] ALERTA documento=${doc.id} tpAmb=1 (esperado 2 = homologação)`);
+    if (ambienteDiverge(doc.ambiente, informe.tpAmb)) {
+      log(`[nfe-status] ALERTA documento=${doc.id} tpAmb=${informe.tpAmb} (esperado ${tpAmbEsperado(doc.ambiente)})`);
+    }
     log(`[nfe-status] documento=${doc.id} resultado=ok status=${informe.status} decisao=${aplicacao.decisao} final=${aplicacao.statusDepois} ms=${Date.now() - inicio}`);
     return json({
       tipo: 'ok',

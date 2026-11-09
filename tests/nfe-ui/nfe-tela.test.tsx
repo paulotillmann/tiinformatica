@@ -251,7 +251,7 @@ describe('preparação', () => {
     expect(emitir).toHaveAttribute('aria-busy', 'true');
     expect(within(d).getByRole('status', { name: 'Emitindo' })).toBeInTheDocument();
     expect(acoesNfe.emitirNfeHomologacao).toHaveBeenCalledTimes(1);
-    expect(acoesNfe.emitirNfeHomologacao).toHaveBeenCalledWith(VENDA_ID, 'a'.repeat(64));
+    expect(acoesNfe.emitirNfeHomologacao).toHaveBeenCalledWith(VENDA_ID, 'a'.repeat(64), 'homologacao');
     acoesNfe.detalharNfe.mockResolvedValue(ok(detalhe([tentativa()])));
     await act(async () => conclui(falha('A emissão com a Notaas ainda não está habilitada neste ambiente.', 'INTEGRACAO_DESATIVADA')));
     expect(await within(d).findByText('A emissão com a Notaas ainda não está habilitada neste ambiente.')).toBeInTheDocument();
@@ -646,7 +646,7 @@ describe('reenvio após erro', () => {
     fireEvent.change(within(r).getByLabelText(/Motivo do reenvio/), { target: { value: 'NCM corrigido' } });
     fireEvent.click(within(r).getByRole('button', { name: 'Confirmar reenvio' }));
     // E5.1: a confirmação leva o payloadHash da prévia que foi mostrada
-    await waitFor(() => expect(acoesNfe.reenviarNfeAposErro).toHaveBeenCalledWith(DOC_ID, 'NCM corrigido', 'a'.repeat(64)));
+    await waitFor(() => expect(acoesNfe.reenviarNfeAposErro).toHaveBeenCalledWith(DOC_ID, 'NCM corrigido', 'a'.repeat(64), 'homologacao'));
     expect(acoesNfe.emitirNfeHomologacao).not.toHaveBeenCalled();
   });
 
@@ -662,7 +662,7 @@ describe('reenvio após erro', () => {
     acoesNfe.reenviarNfeAposErro.mockResolvedValueOnce(falha('Os dados da venda foram alterados desde a última preparação. Revise a NF-e novamente antes de reenviar.', 'HASH_DIVERGENTE'));
     fireEvent.click(within(r).getByRole('button', { name: 'Confirmar reenvio' }));
     expect(await within(r).findByText('Os dados da venda foram alterados desde a última preparação.')).toBeInTheDocument();
-    expect(acoesNfe.reenviarNfeAposErro).toHaveBeenLastCalledWith(DOC_ID, 'NCM corrigido', H1);
+    expect(acoesNfe.reenviarNfeAposErro).toHaveBeenLastCalledWith(DOC_ID, 'NCM corrigido', H1, 'homologacao');
     // a prévia vista não vale mais: sem resumo, sem motivo, sem como confirmar; nenhum código técnico na tela
     expect(r.querySelector('[data-previa]')).toBeNull();
     expect(within(r).queryByLabelText(/Motivo do reenvio/)).toBeNull();
@@ -686,7 +686,7 @@ describe('reenvio após erro', () => {
     acoesNfe.detalharNfe.mockResolvedValue(ok(detalhe([tentativa({ id: 'd2', tentativa: 2 }), comErro()])));
     fireEvent.change(motivo, { target: { value: 'NCM corrigido e revisado' } });
     fireEvent.click(within(r).getByRole('button', { name: 'Confirmar reenvio' }));
-    await waitFor(() => expect(acoesNfe.reenviarNfeAposErro).toHaveBeenLastCalledWith(DOC_ID, 'NCM corrigido e revisado', H2));
+    await waitFor(() => expect(acoesNfe.reenviarNfeAposErro).toHaveBeenLastCalledWith(DOC_ID, 'NCM corrigido e revisado', H2, 'homologacao'));
     expect(acoesNfe.reenviarNfeAposErro).toHaveBeenCalledTimes(2);
   });
 
