@@ -1,9 +1,10 @@
 'use client';
 
-// Tela /nfe — gestão de NF-e (homologação). Tudo o que aparece vem das server
+// Tela /nfe — gestão de NF-e. Tudo o que aparece vem das server
 // actions de app/actions/nfe.ts: lista, indicadores e situação da
 // configuração fiscal são dados reais; as ações disponíveis são as que o
 // servidor devolve. A tela não decide regra fiscal nem fala com a Notaas.
+// O selo do título mostra o ambiente da configuração fiscal ATIVA.
 
 import * as React from 'react';
 import { FilePlus2, Receipt, RefreshCw } from 'lucide-react';
@@ -55,14 +56,16 @@ export default function NfePage() {
 
   React.useEffect(() => buscar(), [buscar]);
 
+  const ambiente = painel?.configuracao?.ambiente ?? null;
+
   return (
     <div className="space-y-4 animate-in fade-in duration-300">
       <PageHeader
         title="NF-e"
         subtitle="Gerenciamento de Notas Fiscais Eletrônicas"
         icon={Receipt}
-        badge="Homologação"
-        badgeVariant="amber"
+        badge={ambiente === 'producao' ? 'Produção' : ambiente === 'homologacao' ? 'Homologação' : undefined}
+        badgeVariant={ambiente === 'producao' ? 'emerald' : 'amber'}
         breadcrumbs={[
           { label: 'Início', href: '/dashboard' },
           { label: 'Vendas' },

@@ -50,7 +50,7 @@ export function SeloConfiguracaoFiscal({ configuracao }: { configuracao: Configu
   ) : (
     <span
       className="inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning-bg px-3 py-1 text-xs font-semibold text-warning"
-      title="A configuração só é validada quando a primeira NF-e de homologação for autorizada."
+      title="A configuração só é validada quando a primeira NF-e do ambiente atual for autorizada."
     >
       <ShieldQuestion size={14} aria-hidden="true" />
       Configuração fiscal não validada · {ambiente}

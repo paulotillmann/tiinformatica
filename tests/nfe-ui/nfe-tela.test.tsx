@@ -758,3 +758,16 @@ describe('envio por e-mail', () => {
     expect(h.textContent).toMatch(/Cópia oculta: financeiro@tiinformatica.net/);
   });
 });
+
+// ── Etiqueta de ambiente no título ──────────────────────────────────────────
+describe('etiqueta de ambiente no título', () => {
+  it('segue a configuração fiscal ativa: Produção ou Homologação', async () => {
+    const { unmount } = await abrePagina(painel([], { configuracao: { ambiente: 'producao', validada: true, validadaEm: '2026-11-09T21:15:04.000Z' } }));
+    const titulo = screen.getByRole('heading', { name: /NF-e/ }).parentElement!.parentElement!;
+    expect(within(titulo).getByText('Produção')).toBeInTheDocument();
+    expect(within(titulo).queryByText('Homologação')).toBeNull();
+    unmount();
+    await abrePagina(painel([], { configuracao: { ambiente: 'homologacao', validada: true, validadaEm: null } }));
+    expect(screen.getAllByText('Homologação').length).toBeGreaterThan(0);
+  });
+});
