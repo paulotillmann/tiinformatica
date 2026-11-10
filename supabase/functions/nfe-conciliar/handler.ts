@@ -22,6 +22,7 @@ import { consultarStatusNaNotaas, informeDoStatus, type ConfigNotaas } from '../
 import { LIMITE_EXECUCAO_EDGE_MS } from '../_shared/nfe-estado.ts';
 import { aplicaInforme } from '../_shared/persistencia-nfe.ts';
 import { producaoAutorizada, recusaAmbiente } from '../_shared/ambiente-nfe.ts';
+import { pedeEmailAutomatico } from '../_shared/email-automatico.ts';
 import { confereEvidencia, lePedidoConciliacao, type DocConciliacao } from './regras.ts';
 
 export interface DepsConciliar {
@@ -30,6 +31,8 @@ export interface DepsConciliar {
   /** Valor CRU de NFE_PRODUCAO_AUTORIZADA, lido a cada pedido. Ausente = só homologação. */
   flagProducao?: () => string | undefined;
   log?: (linha: string) => void;
+  /** Etapa 8.4: chamado DEPOIS de gravar quando a nota fica autorizada/cancelada (envio automático do e-mail). */
+  aoAutorizarOuCancelar?: (documentoId: string) => void;
 }
 
 export function criaHandlerConciliar(deps: DepsConciliar) {
@@ -101,6 +104,7 @@ export function criaHandlerConciliar(deps: DepsConciliar) {
       return recusa(409, motivo, 'O documento mudou ou os dados conflitam com outro documento; nada foi gravado.');
     }
     log(`[nfe-conciliar] documento=${doc.id} resultado=conciliada status=${aplicacao.statusDepois}`);
+    if (pedeEmailAutomatico(aplicacao.alterado, aplicacao.statusDepois)) deps.aoAutorizarOuCancelar?.(doc.id);
     return json({ tipo: 'conciliada', statusFinal: aplicacao.statusDepois, configuracaoValidada: aplicacao.configuracaoValidada });
   };
 }

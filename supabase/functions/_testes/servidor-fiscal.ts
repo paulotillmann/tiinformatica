@@ -19,7 +19,7 @@ import { criaHandlerCancelar } from '../nfe-cancelar/handler.ts';
 import { criaHandlerEmail } from '../nfe-email/handler.ts';
 import { depsDoAmbiente as depsEmail } from '../nfe-email/ambiente.ts';
 import { TIMEOUT_CANCELAMENTO_MS } from '../_shared/nfe-cancelamento.ts';
-import { flagProducao, notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { aoAutorizarOuCancelarDoAmbiente, flagProducao, notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
 import { exigeChamadaInterna, NOTAAS_API_KEY, NOTAAS_ORG_TOKEN, NOTAAS_PROJECT_ID, NOTAAS_WEBHOOK_SECRET } from '../_shared/fiscal.ts';
 import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
 import { TIMEOUT_XML_MS } from '../_shared/nfe-xml.ts';
@@ -30,9 +30,9 @@ if (!Number.isInteger(porta) || porta <= 0) throw new Error('PORTA_TESTE ausente
 const statusNotaas = notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS);
 const rotas: Record<string, (req: Request) => Promise<Response>> = {
   '/nfe-emitir': criaHandlerEmitir(depsDoAmbiente()),
-  '/nfe-status': criaHandlerStatus({ sql: sqlDoAmbiente(), notaas: statusNotaas }),
-  '/nfe-webhook': criaHandlerWebhook({ sql: sqlDoAmbiente(), segredo: NOTAAS_WEBHOOK_SECRET }),
-  '/nfe-conciliar': criaHandlerConciliar({ sql: sqlDoAmbiente(), notaas: statusNotaas, flagProducao }),
+  '/nfe-status': criaHandlerStatus({ sql: sqlDoAmbiente(), notaas: statusNotaas, aoAutorizarOuCancelar: aoAutorizarOuCancelarDoAmbiente() }),
+  '/nfe-webhook': criaHandlerWebhook({ sql: sqlDoAmbiente(), segredo: NOTAAS_WEBHOOK_SECRET, aoAutorizarOuCancelar: aoAutorizarOuCancelarDoAmbiente() }),
+  '/nfe-conciliar': criaHandlerConciliar({ sql: sqlDoAmbiente(), notaas: statusNotaas, flagProducao, aoAutorizarOuCancelar: aoAutorizarOuCancelarDoAmbiente() }),
   '/nfe-prontidao': criaHandlerProntidao({
     exigeChamadaInterna,
     flagEmissao: () => Deno.env.get('NFE_EMISSAO_HABILITADA'),

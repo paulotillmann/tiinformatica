@@ -10,6 +10,8 @@
 //   NFE_EMAIL_COPIA            cópia oculta de cada envio; padrão = SMTP_USUARIO
 //   NFE_EMAIL_RESPONDER_PARA   Reply-To; padrão = SMTP_USUARIO
 //   SMTP_TIMEOUT_MS            opcional, 1000–60000 (padrão 30000)
+//   NFE_EMAIL_AUTOMATICO       Etapa 8.4: "true" liga o envio automático quando a
+//                              nota fica autorizada/cancelada (lido a cada pedido)
 //   SMTP_SEM_TLS_LOCAL         só TESTE: "true" com host 127.0.0.1/localhost
 //                              conecta sem TLS (servidor SMTP falso local)
 // Sem SMTP_USUARIO e SMTP_SENHA, o envio fica desligado (a Edge recusa).
@@ -44,5 +46,6 @@ export function depsDoAmbiente(): DepsEmail {
     remetente: { email: usuario ?? 'nao-configurado@localhost', nome: Deno.env.get('NFE_EMAIL_REMETENTE_NOME') || 'TI Informática' },
     copia,
     responderPara,
+    flagAutomatico: () => Deno.env.get('NFE_EMAIL_AUTOMATICO'),
   };
 }

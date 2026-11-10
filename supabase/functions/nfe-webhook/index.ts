@@ -7,7 +7,9 @@
 // handler.ts.
 
 import { criaHandlerWebhook } from './handler.ts';
-import { sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { aoAutorizarOuCancelarDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
 import { NOTAAS_WEBHOOK_SECRET } from '../_shared/fiscal.ts';
 
-Deno.serve(criaHandlerWebhook({ sql: sqlDoAmbiente(), segredo: NOTAAS_WEBHOOK_SECRET }));
+Deno.serve(criaHandlerWebhook({
+  sql: sqlDoAmbiente(), segredo: NOTAAS_WEBHOOK_SECRET, aoAutorizarOuCancelar: aoAutorizarOuCancelarDoAmbiente(),
+}));

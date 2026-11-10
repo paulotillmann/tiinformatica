@@ -9,12 +9,16 @@ import { dotStuff, enviarSmtp, type ConfigSmtp } from '@/supabase/functions/_sha
 import {
   ESPERA_REENVIO_MS,
   conteudoEmail,
+  emailAutomaticoHabilitado,
+  jaEnviadoAutomatico,
+  lePedidoEmailAutomatico,
   lePedidoEmail,
   mascaraEmail,
   planoEmail,
   recusaEnvioRepetido,
 } from '@/supabase/functions/_shared/nfe-email';
 import { conectarNode, iniciarSmtpFalso, type SmtpFalso } from '../helpers/smtp-falso';
+import { disparaEmailAutomatico, pedeEmailAutomatico } from '@/supabase/functions/_shared/email-automatico';
 
 const USUARIO = 'financeiro@tiinformatica.net';
 const SENHA = 'senha-de-teste-Ç-123';
@@ -165,5 +169,43 @@ describe('regras do envio', () => {
     expect(canc.assunto).toMatch(/^Cancelamento da NF-e nº 116/);
     expect(canc.texto).toContain('CANCELADA em 10/11/2026');
     expect(conteudoEmail({ ...base, tipo: 'autorizacao', ambiente: 'producao', emitente: '<script>' }).html).not.toContain('<script>');
+  });
+});
+
+describe('envio automático (Etapa 8.4)', () => {
+  it('trava só com o literal "true"; corpo exato { documentoId, automatico: true }', () => {
+    expect(emailAutomaticoHabilitado('true')).toBe(true);
+    for (const v of [undefined, '', 'TRUE', 'false', '1']) expect(emailAutomaticoHabilitado(v)).toBe(false);
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(lePedidoEmailAutomatico({ documentoId: id, automatico: true })).toEqual({ documentoId: id });
+    expect(lePedidoEmailAutomatico({ documentoId: id, automatico: 'true' })).toBeNull();
+    expect(lePedidoEmailAutomatico({ documentoId: id, automatico: true, destinatario: 'a@b.com' })).toBeNull();
+  });
+
+  it('dispara só na passagem para autorizada/cancelada; manda uma vez por tipo', () => {
+    expect(pedeEmailAutomatico(true, 'issued')).toBe(true);
+    expect(pedeEmailAutomatico(true, 'cancelled')).toBe(true);
+    expect(pedeEmailAutomatico(false, 'issued')).toBe(false);
+    expect(pedeEmailAutomatico(true, 'error')).toBe(false);
+    expect(jaEnviadoAutomatico([{ tipo: 'autorizacao', status: 'recusado' }], 'autorizacao')).toBe(false);
+    for (const status of ['enviado', 'enviando', 'incerto']) expect(jaEnviadoAutomatico([{ tipo: 'autorizacao', status }], 'autorizacao')).toBe(true);
+    expect(jaEnviadoAutomatico([{ tipo: 'autorizacao', status: 'enviado' }], 'cancelamento')).toBe(false);
+  });
+
+  it('o disparo chama a nfe-email com o segredo interno e nunca lança erro', async () => {
+    const chamadas: Array<{ url: string; corpo: string; segredo: string }> = [];
+    let tarefa: Promise<unknown> | null = null;
+    const f = (async (url: string, init: RequestInit) => {
+      chamadas.push({ url, corpo: String(init.body), segredo: (init.headers as Record<string, string>)['x-fiscal-secret'] });
+      return new Response('{"tipo":"enviado"}', { status: 200 });
+    }) as unknown as typeof fetch;
+    disparaEmailAutomatico({ urlFuncoes: 'http://local/functions/v1/', segredo: 's', fetch: f, log: () => {}, emSegundoPlano: (p) => { tarefa = p; } }, 'doc-1');
+    await tarefa;
+    expect(chamadas).toEqual([{ url: 'http://local/functions/v1/nfe-email', corpo: '{"documentoId":"doc-1","automatico":true}', segredo: 's' }]);
+    const quebrado = (async () => { throw new Error('rede'); }) as unknown as typeof fetch;
+    let t2: Promise<unknown> | null = null;
+    expect(() => disparaEmailAutomatico({ urlFuncoes: 'http://x', segredo: 's', fetch: quebrado, log: () => {}, emSegundoPlano: (p) => { t2 = p; } }, 'd')).not.toThrow();
+    await expect(t2).resolves.toBeUndefined();
+    expect(() => disparaEmailAutomatico(null, 'd')).not.toThrow();
   });
 });

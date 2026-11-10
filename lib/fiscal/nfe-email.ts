@@ -14,7 +14,7 @@ import { desc, eq, inArray } from 'drizzle-orm';
 import { nfeDocumentos, nfeEnviosEmail } from '@/db/schema/fiscal';
 import { clientes } from '@/db/schema/clientes';
 import { validaEmail } from '@/supabase/functions/_shared/email-mime';
-import { planoEmail, recusaEnvioRepetido } from '@/supabase/functions/_shared/nfe-email';
+import { SOLICITANTE_AUTOMATICO, planoEmail, recusaEnvioRepetido } from '@/supabase/functions/_shared/nfe-email';
 import { EMAIL_DESABILITADO, enviarEmailPeloGateway } from './nfe-gateway';
 import { sanitizaTexto, type BancoNfe, type ContextoNfe, type ResultadoNfe } from './nfe-servico';
 
@@ -36,6 +36,8 @@ export interface EnvioEmailVisao {
   status: 'enviando' | 'enviado' | 'recusado' | 'incerto';
   anexos: string[];
   resposta: string | null;
+  /** Etapa 8.4: disparado sozinho quando a nota ficou autorizada/cancelada. */
+  automatico: boolean;
   criadoEm: string;
   concluidoEm: string | null;
 }
@@ -67,6 +69,7 @@ export async function listarEnviosEmail(db: BancoNfe, documentoIds: string[]): P
       status: l.status as EnvioEmailVisao['status'],
       anexos: ((l.anexos as Array<{ nome?: unknown }>) ?? []).map((a) => String(a.nome ?? '')).filter(Boolean),
       resposta: l.resposta,
+      automatico: l.solicitadoPor === SOLICITANTE_AUTOMATICO,
       criadoEm: l.criadoEm.toISOString(),
       concluidoEm: l.concluidoEm?.toISOString() ?? null,
     }));

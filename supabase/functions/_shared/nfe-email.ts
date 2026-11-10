@@ -62,6 +62,31 @@ export function lePedidoEmail(corpo: unknown): PedidoEmail | null {
   return { documentoId: c.documentoId.toLowerCase(), destinatario, usuarioId: c.usuarioId };
 }
 
+/** solicitado_por dos envios automáticos (Etapa 8.4). */
+export const SOLICITANTE_AUTOMATICO = 'automatico';
+
+/** Envio automático ligado só com o literal "true" (Secret NFE_EMAIL_AUTOMATICO da Edge). */
+export function emailAutomaticoHabilitado(valor: string | null | undefined): boolean {
+  return valor === 'true';
+}
+
+/** Corpo do disparo automático: exatamente { documentoId, automatico: true }. */
+export function lePedidoEmailAutomatico(corpo: unknown): { documentoId: string } | null {
+  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return null;
+  const c = corpo as Record<string, unknown>;
+  if (Object.keys(c).sort().join(',') !== 'automatico,documentoId' || c.automatico !== true) return null;
+  return typeof c.documentoId === 'string' && UUID.test(c.documentoId) ? { documentoId: c.documentoId.toLowerCase() } : null;
+}
+
+/**
+ * O automático manda UMA vez por tipo (autorização / cancelamento): se já
+ * houve envio aceito, em andamento ou sem confirmação desse tipo, não manda
+ * de novo (o manual continua disponível).
+ */
+export function jaEnviadoAutomatico(envios: Array<{ tipo: string; status: string }>, tipo: TipoEnvioEmail): boolean {
+  return envios.some((e) => e.tipo === tipo && (e.status === 'enviado' || e.status === 'enviando' || e.status === 'incerto'));
+}
+
 /** Só a 1ª letra e o domínio: "fulano@gmail.com" → "f…@gmail.com". */
 export function mascaraEmail(e: string | null | undefined): string | null {
   if (!e) return null;

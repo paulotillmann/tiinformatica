@@ -56,6 +56,7 @@ const EVENTOS: Record<EventoNfe, string> = {
   NFE_EMAIL_ENVIADO: 'Enviada ao cliente por e-mail',
   NFE_EMAIL_RECUSADO: 'Envio por e-mail recusado',
   NFE_EMAIL_INCERTO: 'Envio por e-mail sem confirmação',
+  NFE_EMAIL_SEM_DESTINATARIO: 'Envio automático não feito: cliente sem e-mail no cadastro',
 };
 
 const STATUS_ENVIO = {
@@ -296,7 +297,7 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
                   <li key={e.id} className="rounded-4 border border-border/70 p-2.5" data-envio={e.status}>
                     <p className="font-semibold text-fg-primary">
                       {STATUS_ENVIO[e.status]} · {e.destinatario}
-                      <span className="font-normal text-fg-muted"> · {dataHora(e.criadoEm)}{e.tipo === 'cancelamento' ? ' · cancelamento' : ''}</span>
+                      <span className="font-normal text-fg-muted"> · {dataHora(e.criadoEm)} · {e.automatico ? 'automático' : 'manual'}{e.tipo === 'cancelamento' ? ' · cancelamento' : ''}</span>
                     </p>
                     {e.copia && <p className="text-fg-muted">Cópia oculta: {e.copia}</p>}
                     {e.status !== 'enviado' && e.resposta && <p className="text-fg-muted">Retorno: {e.resposta}</p>}

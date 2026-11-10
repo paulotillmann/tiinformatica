@@ -3,8 +3,16 @@
 // Entrega a NF-e ao destinatário por e-mail (Etapa 8), pelo SMTP do provedor
 // da empresa (Hostinger), com cópia oculta para a empresa.
 //
-// Entrada (x-fiscal-secret): { documentoId, destinatario, usuarioId } e mais
-// nada. O destinatário foi conferido pela pessoa na tela; o resto vem do banco.
+// Entrada (x-fiscal-secret), uma de duas:
+//   MANUAL      { documentoId, destinatario, usuarioId } — o destinatário foi
+//               conferido pela pessoa na tela;
+//   AUTOMÁTICO  { documentoId, automatico: true } — disparado pelas Edges que
+//               mudam o status (_shared/email-automatico.ts) quando a nota fica
+//               autorizada/cancelada (Etapa 8.4). Só com NFE_EMAIL_AUTOMATICO
+//               = "true"; destinatário = e-mail do cadastro do cliente (sem
+//               ele, registra NFE_EMAIL_SEM_DESTINATARIO e não envia); manda
+//               UMA vez por tipo — o manual continua disponível.
+// O resto vem do banco.
 //
 // Fluxo:
 //   1. regras (_shared/nfe-email.ts): autorizada → DANFE + XML autorizado;
@@ -24,7 +32,20 @@
 import type postgres from 'npm:postgres@3.4.9';
 import { exigeChamadaInterna, json } from '../_shared/fiscal.ts';
 import { montaMime, type AnexoEmail } from '../_shared/email-mime.ts';
-import { conteudoEmail, lePedidoEmail, mascaraEmail, planoEmail, recusaEnvioRepetido, type EnvioRecente } from '../_shared/nfe-email.ts';
+import {
+  SOLICITANTE_AUTOMATICO,
+  conteudoEmail,
+  emailAutomaticoHabilitado,
+  jaEnviadoAutomatico,
+  lePedidoEmail,
+  lePedidoEmailAutomatico,
+  mascaraEmail,
+  planoEmail,
+  recusaEnvioRepetido,
+  type EnvioRecente,
+  type TipoEnvioEmail,
+} from '../_shared/nfe-email.ts';
+import { validaEmail } from '../_shared/email-mime.ts';
 import { enviarSmtp, type ConfigSmtp } from '../_shared/smtp.ts';
 import { criaHandlerXml, type DepsXml } from '../nfe-xml/handler.ts';
 import { criaHandlerDanfe } from '../nfe-danfe/handler.ts';
@@ -37,6 +58,8 @@ export interface DepsEmail extends DepsXml {
   copia: string | null;
   /** Para onde o cliente responde. */
   responderPara: string | null;
+  /** Valor CRU de NFE_EMAIL_AUTOMATICO, lido a cada pedido. Ausente = automático desligado. */
+  flagAutomatico?: () => string | undefined;
   agora?: () => Date;
 }
 
@@ -45,6 +68,7 @@ const ATOR = { user_name: 'Edge nfe-email', user_agent: 'supabase-edge/nfe-email
 interface Doc {
   id: string; status: string; ambiente: string; invoiceId: string | null; chaveAcesso: string | null;
   numero: number | null; serie: number | null; valorTotal: string | null; emitidaEm: Date | null; canceladaEm: Date | null;
+  clienteId: string | null; emailSnapshot: string | null;
 }
 
 const enc = new TextEncoder();
@@ -95,22 +119,52 @@ export function criaHandlerEmail(deps: DepsEmail) {
     } catch {
       return falha(400, 'corpo_invalido', 'Corpo inválido.');
     }
-    const p = lePedidoEmail(corpo);
-    if (!p) return falha(400, 'corpo_invalido', 'Envie { documentoId, destinatario (e-mail válido), usuarioId }.');
+    const auto = lePedidoEmailAutomatico(corpo);
+    const manual = auto ? null : lePedidoEmail(corpo);
+    if (!auto && !manual) return falha(400, 'corpo_invalido', 'Envie { documentoId, destinatario (e-mail válido), usuarioId }.');
+    // O automático só roda com a trava dele; desligado não é erro.
+    if (auto && !emailAutomaticoHabilitado(deps.flagAutomatico?.())) return json({ tipo: 'ignorado', motivo: 'automatico_desligado' });
 
+    const documentoId = (auto ?? manual)!.documentoId;
     const [doc] = await sql<Doc[]>`
       select id, status, ambiente, invoice_id as "invoiceId", chave_acesso as "chaveAcesso", numero, serie,
-             valor_total as "valorTotal", emitida_em as "emitidaEm", cancelada_em as "canceladaEm"
-        from nfe_documentos where id = ${p.documentoId}`;
+             valor_total as "valorTotal", emitida_em as "emitidaEm", cancelada_em as "canceladaEm",
+             snapshot->'destinatario'->>'clienteId' as "clienteId", snapshot->'destinatario'->>'email' as "emailSnapshot"
+        from nfe_documentos where id = ${documentoId}`;
     if (!doc) return falha(404, 'nao_encontrado', 'Documento não encontrado.');
     const plano = planoEmail(doc);
     if ('recusa' in plano) return falha(409, 'estado', plano.recusa);
 
-    const recentes = await sql<EnvioRecente[]>`
-      select destinatario, status, criado_em as "criadoEm" from nfe_envios_email
+    const recentes = await sql<(EnvioRecente & { tipo: TipoEnvioEmail })[]>`
+      select tipo, destinatario, status, criado_em as "criadoEm" from nfe_envios_email
        where documento_id = ${doc.id} order by criado_em desc limit 20`;
-    const repetido = recusaEnvioRepetido(recentes, p.destinatario, agora().getTime());
-    if (repetido) return falha(409, 'repetido', repetido);
+
+    let destinatario: string;
+    let usuarioId: string;
+    if (auto) {
+      if (jaEnviadoAutomatico(recentes, plano.tipo)) return json({ tipo: 'ignorado', motivo: 'ja_enviado' });
+      const UUID = /^[0-9a-f-]{36}$/i;
+      const [cli] = doc.clienteId && UUID.test(doc.clienteId)
+        ? await sql<{ email: string | null }[]>`select email from clientes where id = ${doc.clienteId}`
+        : [];
+      const email = validaEmail(cli?.email ?? null) ?? validaEmail(doc.emailSnapshot);
+      if (!email) {
+        await sql`
+          insert into audit_logs (tabela, registro_id, acao, dados_novos, user_id, user_name, user_agent)
+          values ('nfe_documentos', ${doc.id}, 'UPDATE', ${sql.json({ evento: 'NFE_EMAIL_SEM_DESTINATARIO', tipo: plano.tipo })},
+                  ${null}, ${ATOR.user_name}, ${ATOR.user_agent})`;
+        log(`[nfe-email] documento=${doc.id} automatico=sem_email`);
+        return json({ tipo: 'ignorado', motivo: 'sem_email' });
+      }
+      destinatario = email;
+      usuarioId = SOLICITANTE_AUTOMATICO;
+    } else {
+      destinatario = manual!.destinatario;
+      usuarioId = manual!.usuarioId;
+      const repetido = recusaEnvioRepetido(recentes, destinatario, agora().getTime());
+      if (repetido) return falha(409, 'repetido', repetido);
+    }
+    const p = { documentoId: doc.id, destinatario, usuarioId };
 
     // ── Anexos (nada é enviado nem registrado se faltar algum) ─────────────
     const chave = doc.chaveAcesso!;
@@ -153,8 +207,8 @@ export function criaHandlerEmail(deps: DepsEmail) {
         await tx`
           insert into audit_logs (tabela, registro_id, acao, dados_novos, user_id, user_name, user_agent)
           values ('nfe_documentos', ${doc.id}, 'UPDATE',
-                  ${tx.json({ evento: 'NFE_EMAIL_SOLICITADO', envio_id: linha.id, tipo: plano.tipo, destinatario: mascaraEmail(p.destinatario), anexos: resumoAnexos.map((a) => a.nome) })},
-                  ${p.usuarioId}, ${ATOR.user_name}, ${ATOR.user_agent})`;
+                  ${tx.json({ evento: 'NFE_EMAIL_SOLICITADO', envio_id: linha.id, tipo: plano.tipo, destinatario: mascaraEmail(p.destinatario), anexos: resumoAnexos.map((a) => a.nome), automatico: !!auto })},
+                  ${auto ? null : p.usuarioId}, ${ATOR.user_name}, ${ATOR.user_agent})`;
         return linha.id;
       });
     } catch (err) {
@@ -176,10 +230,10 @@ export function criaHandlerEmail(deps: DepsEmail) {
       await tx`
         insert into audit_logs (tabela, registro_id, acao, dados_novos, user_id, user_name, user_agent)
         values ('nfe_documentos', ${doc.id}, 'UPDATE',
-                ${tx.json({ evento, envio_id: envioId, tipo: plano.tipo, destinatario: mascaraEmail(p.destinatario), ...(r.tipo !== 'enviado' ? { etapa: r.etapa } : {}) })},
-                ${p.usuarioId}, ${ATOR.user_name}, ${ATOR.user_agent})`;
+                ${tx.json({ evento, envio_id: envioId, tipo: plano.tipo, destinatario: mascaraEmail(p.destinatario), automatico: !!auto, ...(r.tipo !== 'enviado' ? { etapa: r.etapa } : {}) })},
+                ${auto ? null : p.usuarioId}, ${ATOR.user_name}, ${ATOR.user_agent})`;
     });
-    log(`[nfe-email] documento=${doc.id} envio=${envioId} resultado=${status} anexos=${anexos.length} bytes=${mime.length} ms=${Date.now() - inicio}`);
+    log(`[nfe-email] documento=${doc.id} envio=${envioId} ${auto ? 'automatico' : 'manual'} resultado=${status} anexos=${anexos.length} bytes=${mime.length} ms=${Date.now() - inicio}`);
 
     if (r.tipo === 'enviado') return json({ tipo: 'enviado', envioId, destinatario: p.destinatario, copia: deps.copia, anexos: resumoAnexos.map((a) => a.nome) });
     if (r.tipo === 'recusado') return json({ tipo: 'recusado', motivo: 'smtp', mensagem: `O servidor de e-mail recusou o envio (${r.etapa}): ${r.mensagem}`, envioId });

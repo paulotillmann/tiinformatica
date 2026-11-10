@@ -18,12 +18,15 @@ import { consultarStatusNaNotaas, informeDoStatus, type ConfigNotaas } from '../
 import { situacaoDocumento } from '../_shared/nfe-estado.ts';
 import { ambienteDiverge, ehAmbienteNfe, tpAmbEsperado } from '../_shared/ambiente-nfe.ts';
 import { aplicaInforme, type AtorEdge } from '../_shared/persistencia-nfe.ts';
+import { pedeEmailAutomatico } from '../_shared/email-automatico.ts';
 import { leCorpo } from '../nfe-emitir/regras.ts';
 
 export interface DepsStatus {
   sql: postgres.Sql | null;
   notaas: ConfigNotaas | null;
   log?: (linha: string) => void;
+  /** Etapa 8.4: chamado DEPOIS de gravar quando a nota fica autorizada/cancelada (envio automático do e-mail). */
+  aoAutorizarOuCancelar?: (documentoId: string) => void;
 }
 
 const ATOR: AtorEdge = { user_id: null, user_name: 'Edge nfe-status', user_agent: 'supabase-edge/nfe-status' };
@@ -85,6 +88,7 @@ export function criaHandlerStatus(deps: DepsStatus) {
       log(`[nfe-status] ALERTA documento=${doc.id} conflito=${aplicacao.tipo === 'conflito' ? aplicacao.motivo : aplicacao.tipo}`);
       return json({ tipo: 'falha', motivo: 'resposta_inesperada', mensagem: 'A Notaas informou dados que conflitam com outro documento; nada foi gravado.', conflito: true });
     }
+    if (pedeEmailAutomatico(aplicacao.alterado, aplicacao.statusDepois)) deps.aoAutorizarOuCancelar?.(doc.id);
     if (ambienteDiverge(doc.ambiente, informe.tpAmb)) {
       log(`[nfe-status] ALERTA documento=${doc.id} tpAmb=${informe.tpAmb} (esperado ${tpAmbEsperado(doc.ambiente)})`);
     }

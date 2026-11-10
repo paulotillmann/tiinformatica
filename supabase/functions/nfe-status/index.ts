@@ -6,7 +6,11 @@
 // handler.ts; regra de estado em _shared/nfe-estado.ts.
 
 import { criaHandlerStatus } from './handler.ts';
-import { notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
+import { aoAutorizarOuCancelarDoAmbiente, notaasDoAmbiente, sqlDoAmbiente } from '../_shared/ambiente-fiscal.ts';
 import { TIMEOUT_STATUS_MS } from '../_shared/notaas.ts';
 
-Deno.serve(criaHandlerStatus({ sql: sqlDoAmbiente(), notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS) }));
+Deno.serve(criaHandlerStatus({
+  sql: sqlDoAmbiente(),
+  notaas: notaasDoAmbiente('NOTAAS_TIMEOUT_STATUS_MS', TIMEOUT_STATUS_MS),
+  aoAutorizarOuCancelar: aoAutorizarOuCancelarDoAmbiente(),
+}));

@@ -31,11 +31,14 @@ import { assinaturaNotaasValida, descreveAssinatura } from '../_shared/assinatur
 import { json } from '../_shared/fiscal.ts';
 import { chaveValida, dataIsoValida, inteiroEntre, limpaExterno, protocoloValido, type InformeNotaas } from '../_shared/nfe-estado.ts';
 import { aplicaInforme, type AtorEdge } from '../_shared/persistencia-nfe.ts';
+import { pedeEmailAutomatico } from '../_shared/email-automatico.ts';
 
 export interface DepsWebhook {
   sql: postgres.Sql | null;
   segredo: string;
   log?: (linha: string) => void;
+  /** Etapa 8.4: chamado DEPOIS de gravar quando a nota fica autorizada/cancelada (envio automático do e-mail). */
+  aoAutorizarOuCancelar?: (documentoId: string) => void;
 }
 
 export const LIMITE_BYTES = 64 * 1024;
@@ -155,6 +158,7 @@ export function criaHandlerWebhook(deps: DepsWebhook) {
         // 3. Aplicação (mesma regra da consulta de status).
         const informe = informeDe(evento, entrega);
         let aplicado = 'incompleto';
+        let disparaEmail = false;
         if (informe) {
           const r = await aplicaInforme(tx, doc.id, informe, ATOR, { auditoriaExtra: { delivery_id: deliveryId } });
           if (r.tipo === 'conflito') {
@@ -166,13 +170,16 @@ export function criaHandlerWebhook(deps: DepsWebhook) {
                       ${ATOR.user_id}, ${ATOR.user_name}, ${ATOR.user_agent})`;
           } else if (r.tipo === 'aplicado') {
             aplicado = r.decisao;
+            disparaEmail = pedeEmailAutomatico(r.alterado, r.statusDepois);
           }
         }
         await tx`update nfe_eventos set processado_em = now() where id = ${eventoId}`;
-        return { resultado: 'processado' as const, documentoId: doc.id, aplicado };
+        return { resultado: 'processado' as const, documentoId: doc.id, aplicado, disparaEmail };
       });
+      if ('disparaEmail' in resultado && resultado.disparaEmail) deps.aoAutorizarOuCancelar?.(resultado.documentoId);
       log(`[nfe-webhook] evento=${evento} resultado=${resultado.resultado}${'aplicado' in resultado ? ` aplicado=${resultado.aplicado} documento=${resultado.documentoId}` : ''}`);
-      return responde({ recebido: true, evento, deliveryId, ...resultado });
+      const { disparaEmail: _d, ...publico } = resultado as typeof resultado & { disparaEmail?: boolean };
+      return responde({ recebido: true, evento, deliveryId, ...publico });
     } catch (err) {
       const codigo = (err as { code?: string })?.code ?? '';
       log(`[nfe-webhook] falha ao registrar evento=${evento} codigo=${codigo || 'desconhecido'}`);

@@ -195,4 +195,97 @@ describe.skipIf(!habilitado)('Etapa 8 — Edge nfe-email (Edge real + SMTP falso
     expect(edge.logs()).not.toContain(SENHA);
     expect(edge.logs()).not.toContain(SEGREDO);
   });
+
+  // ── Etapa 8.4: envio AUTOMÁTICO ─────────────────────────────────────────────
+  describe('envio automático (Etapa 8.4)', () => {
+    let edgeAuto: EdgeLocal;
+    const gwAuto = () => criarGatewayEdge({ urlFuncoes: edgeAuto.url, segredo: SEGREDO, timeoutMs: 15_000, timeoutConsultaMs: 15_000, timeoutCancelamentoMs: 15_000, timeoutEmailMs: 30_000 });
+    const ctxAuto = (): ContextoNfe => ({ ...ctx(), gateway: gwAuto() });
+    const esperaAte = async (cond: () => Promise<boolean>, ms = 15_000) => {
+      const fim = Date.now() + ms;
+      while (Date.now() < fim) { if (await cond()) return true; await new Promise((r) => setTimeout(r, 200)); }
+      return false;
+    };
+    const emailDoCliente = (email: string | null) => banco.sql`update clientes set email = ${email} where cpf_cnpj = '11.222.333/0001-81'`;
+    const auditoria = (id: string, evento: string) =>
+      banco.sql`select dados_novos from audit_logs where registro_id = ${id} and dados_novos->>'evento' = ${evento} order by created_at`;
+
+    /** Autoriza pela consulta de status NA Edge com o automático ligado. */
+    async function autorizadaAuto() {
+      const { vendaId } = await criarVenda(banco.db);
+      const prep = await prepararNfeServico(ctxAuto(), vendaId);
+      const r = await emitirNfeHomologacaoServico(ctxAuto(), vendaId, prep.success ? prep.data.payloadHash! : '');
+      if (!r.success) throw new Error(r.error);
+      const d = await linha(r.data.documento.id);
+      mock.autoriza(d.invoiceId!, new Date(Date.now() - 60_000).toISOString());
+      await consultarStatusNfeServico(ctxAuto(), d.id);
+      return linha(d.id);
+    }
+
+    beforeAll(async () => {
+      edgeAuto = await subirEdgeLocal({
+        segredoInterno: SEGREDO, apiKey: API_KEY, notaasBaseUrl: mock.baseUrl, bancoUrl: banco.url,
+        smtp: { porta: smtp.porta, usuario: USUARIO, senha: SENHA }, emailAutomatico: 'true',
+      });
+    }, 180_000);
+    afterAll(async () => { edgeAuto?.processo.kill(); await emailDoCliente(null); });
+
+    it('trava desligada: o disparo automático é ignorado, nada enviado', async () => {
+      const d = await autorizada();
+      const r = await fetch(`${edge.url}/nfe-email`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-fiscal-secret': SEGREDO },
+        body: JSON.stringify({ documentoId: d.id, automatico: true }),
+      });
+      expect(await r.json()).toEqual({ tipo: 'ignorado', motivo: 'automatico_desligado' });
+      expect(smtp.conexoes).toBe(0);
+    });
+
+    it('cliente sem e-mail: não envia; registra NFE_EMAIL_SEM_DESTINATARIO (para envio manual)', async () => {
+      await emailDoCliente(null);
+      const d = await autorizadaAuto();
+      expect(await esperaAte(async () => (await auditoria(d.id, 'NFE_EMAIL_SEM_DESTINATARIO')).length === 1)).toBe(true);
+      expect(await envios(d.id)).toHaveLength(0);
+      expect(smtp.conexoes).toBe(0);
+    });
+
+    it('autorizada: envia sozinha ao e-mail do cadastro, com cópia; uma vez só; o manual continua disponível', async () => {
+      await emailDoCliente(CLIENTE);
+      const d = await autorizadaAuto();
+      expect(await esperaAte(async () => (await envios(d.id)).some((e) => e.status === 'enviado'))).toBe(true);
+      const [reg] = await banco.sql`select destinatario, copia, solicitado_por, tipo from nfe_envios_email where documento_id = ${d.id}`;
+      expect(reg).toEqual({ destinatario: CLIENTE, copia: USUARIO, solicitado_por: 'automatico', tipo: 'autorizacao' });
+      expect(smtp.mensagens.at(-1)!.para).toEqual([CLIENTE, USUARIO]);
+      expect((await auditoria(d.id, 'NFE_EMAIL_ENVIADO'))[0].dados_novos).toMatchObject({ automatico: true });
+
+      // Nova consulta (sem mudança) e um disparo repetido: nada a mais.
+      await consultarStatusNfeServico(ctxAuto(), d.id);
+      const repetido = await fetch(`${edgeAuto.url}/nfe-email`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-fiscal-secret': SEGREDO },
+        body: JSON.stringify({ documentoId: d.id, automatico: true }),
+      });
+      expect(await repetido.json()).toEqual({ tipo: 'ignorado', motivo: 'ja_enviado' });
+      expect(await envios(d.id)).toHaveLength(1);
+
+      // Manual, para outro e-mail: segue funcionando.
+      expect(await enviarNfePorEmailServico(ctxAuto(), d.id, 'outro@exemplo.com.br')).toMatchObject({ success: true });
+      expect(await envios(d.id)).toHaveLength(2);
+    });
+
+    it('cancelada: o e-mail do cancelamento também sai sozinho', async () => {
+      await emailDoCliente(CLIENTE);
+      const d = await autorizadaAuto();
+      await esperaAte(async () => (await envios(d.id)).some((e) => e.status === 'enviado'));
+      expect(await cancelarNfeServico(ctxAuto(), d.id, 'Venda desfeita a pedido do cliente (teste)', String(d.numero))).toMatchObject({ success: true });
+      mock.muda(d.invoiceId!, 'cancelled');
+      await consultarStatusNfeServico(ctxAuto(), d.id);
+      expect(await esperaAte(async () => (await banco.sql`select 1 from nfe_envios_email where documento_id = ${d.id} and tipo = 'cancelamento' and status = 'enviado'`).length === 1)).toBe(true);
+      expect(smtp.mensagens.at(-1)!.dados).toContain('procEventoNFe-cancelamento.xml');
+    });
+
+    it('logs da Edge do automático sem senha nem segredo interno', () => {
+      expect(edgeAuto.logs()).not.toContain(SENHA);
+      expect(edgeAuto.logs()).not.toContain(SEGREDO);
+      expect(edgeAuto.logs()).toMatch(/\[email-automatico\] documento=[0-9a-f-]{36} http=200 resultado=enviado/);
+    });
+  });
 });

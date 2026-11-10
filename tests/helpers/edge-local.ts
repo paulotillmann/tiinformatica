@@ -58,6 +58,8 @@ export async function subirEdgeLocal(env: {
   org?: { token: string; projetoId: string } | null;
   /** SMTP falso local da Etapa 8 (sem TLS, só 127.0.0.1). Padrão: ausente. */
   smtp?: { porta: number; usuario: string; senha: string; copia?: string } | null;
+  /** NFE_EMAIL_AUTOMATICO da Edge (Etapa 8.4). Padrão: ausente (desligado). */
+  emailAutomatico?: string | null;
 }): Promise<EdgeLocal> {
   // Nada de apontar a Edge para fora da máquina, nem por engano.
   exigeHostLocal(env.notaasBaseUrl);
@@ -71,6 +73,9 @@ export async function subirEdgeLocal(env: {
     cwd: RAIZ,
     env: envMinimo({
       PORTA_TESTE: String(porta),
+      // O disparo do e-mail automático chama a nfe-email neste mesmo servidor.
+      NFE_FUNCOES_URL: url,
+      ...(env.emailAutomatico ? { NFE_EMAIL_AUTOMATICO: env.emailAutomatico } : {}),
       FISCAL_EDGE_SECRET: env.segredoInterno,
       NOTAAS_API_KEY: env.apiKey,
       NOTAAS_BASE_URL: env.notaasBaseUrl,

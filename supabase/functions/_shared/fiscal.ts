@@ -29,6 +29,9 @@ export const NOTAAS_PROJECT_ID = Deno.env.get('NOTAAS_PROJECT_ID') ?? '';
 export const SMTP_SENHA = Deno.env.get('SMTP_SENHA') ?? '';
 const FISCAL_EDGE_SECRET = Deno.env.get('FISCAL_EDGE_SECRET') ?? '';
 
+/** Segredo interno, para uma Edge chamar outra (envio automático do e-mail). Nunca em log/resposta. */
+export const segredoInterno = (): string => FISCAL_EDGE_SECRET;
+
 export function json(corpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(corpo), {
     status,
