@@ -22,6 +22,7 @@ const acoesNfe = vi.hoisted(() => ({
   reenviarNfeAposErro: vi.fn(),
   conciliarNfe: vi.fn(),
   cancelarNfe: vi.fn(),
+  enviarNfePorEmail: vi.fn(),
 }));
 vi.mock('@/app/actions/nfe', () => acoesNfe);
 
@@ -707,5 +708,53 @@ describe('reenvio após erro', () => {
     fireEvent.click(confirmar);
     expect(within(r).queryByLabelText(/Motivo do reenvio/)).toBeNull();
     expect(acoesNfe.reenviarNfeAposErro).not.toHaveBeenCalled();
+  });
+});
+
+// ── Etapa 8. Entrega ao cliente por e-mail ──────────────────────────────────
+describe('envio por e-mail', () => {
+  const liberada = () => autorizada({ acoes: acoes({ enviarEmail: { permitido: true, motivo: null } }) });
+
+  it('botão só quando o servidor libera; senão, o motivo aparece', async () => {
+    const d = await abreDetalhe([autorizada({ acoes: acoes({ enviarEmail: { permitido: false, motivo: 'Envio de NF-e por e-mail não autorizado neste ambiente (trava NFE_EMAIL_AUTORIZADO).' } }) })]);
+    expect(within(d).queryByRole('button', { name: 'Enviar por e-mail' })).toBeNull();
+    expect(within(d).getByText(/trava NFE_EMAIL_AUTORIZADO/)).toBeInTheDocument();
+  });
+
+  it('e-mail do cadastro vem preenchido; inválido não envia; válido envia uma vez com o e-mail conferido', async () => {
+    acoesNfe.enviarNfePorEmail.mockResolvedValue(ok({ resultado: 'ENVIADO', destinatario: 'novo@exemplo.com.br', copia: 'financeiro@tiinformatica.net', anexos: [] }));
+    const d = await abreDetalhe([liberada()]);
+    fireEvent.click(within(d).getByRole('button', { name: 'Enviar por e-mail' }));
+    const c = await screen.findByRole('dialog', { name: 'Enviar NF-e por e-mail' });
+    const campo = within(c).getByLabelText(/E-mail do cliente/) as HTMLInputElement;
+    expect(campo.value).toBe('cliente@exemplo.com.br');
+    expect(within(c).getByText('DANFE (PDF)')).toBeInTheDocument();
+    fireEvent.change(campo, { target: { value: 'invalido' } });
+    expect(within(c).getByRole('button', { name: /Enviar e-mail/ })).toBeDisabled();
+    fireEvent.change(campo, { target: { value: 'novo@exemplo.com.br' } });
+    fireEvent.click(within(c).getByRole('button', { name: /Enviar e-mail/ }));
+    await waitFor(() => expect(acoesNfe.enviarNfePorEmail).toHaveBeenCalledWith(DOC_ID, 'novo@exemplo.com.br'));
+    await waitFor(() => expect(avisosToast.success).toHaveBeenCalledWith(expect.stringMatching(/enviada para novo@exemplo.com.br/)));
+    expect(acoesNfe.enviarNfePorEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('cliente sem e-mail no cadastro: aviso para informar; recusa do servidor aparece no diálogo', async () => {
+    acoesNfe.enviarNfePorEmail.mockResolvedValue(falha('O servidor de e-mail recusou o envio (autenticacao): falhou', 'EMAIL_RECUSADO'));
+    const d = await abreDetalhe([liberada()], { emailCliente: null });
+    fireEvent.click(within(d).getByRole('button', { name: 'Enviar por e-mail' }));
+    const c = await screen.findByRole('dialog', { name: 'Enviar NF-e por e-mail' });
+    expect(c.querySelector('[data-aviso="sem-email"]')).not.toBeNull();
+    fireEvent.change(within(c).getByLabelText(/E-mail do cliente/), { target: { value: 'a@b.com.br' } });
+    fireEvent.click(within(c).getByRole('button', { name: /Enviar e-mail/ }));
+    expect(await within(c).findByText(/recusou o envio/)).toBeInTheDocument();
+  });
+
+  it('histórico de envios no detalhe', async () => {
+    const d = await abreDetalhe([liberada()], {
+      envios: [{ id: 'e1', documentoId: DOC_ID, tipo: 'autorizacao', destinatario: 'cliente@exemplo.com.br', copia: 'financeiro@tiinformatica.net', status: 'enviado', anexos: [], resposta: null, criadoEm: '2026-11-10T12:00:00.000Z', concluidoEm: '2026-11-10T12:00:02.000Z' }],
+    });
+    const h = d.querySelector('[data-historico="envios"]')!;
+    expect(h.textContent).toMatch(/Enviado · cliente@exemplo.com.br/);
+    expect(h.textContent).toMatch(/Cópia oculta: financeiro@tiinformatica.net/);
   });
 });

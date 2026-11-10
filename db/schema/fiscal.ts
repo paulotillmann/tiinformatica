@@ -360,6 +360,50 @@ export const nfeXmlEventos = pgTable(
   ],
 );
 
+// ── Entrega por e-mail ao destinatário (migration 0021) ──────
+// Um registro por envio (comprovante da entrega do XML ao destinatário).
+// Nasce em 'enviando' e muda UMA vez para o resultado; nada mais muda e nada
+// é apagado (gatilho nfe_envios_email_ciclo, fora do Drizzle). Só um envio
+// em andamento por documento (índice único parcial).
+export const STATUS_ENVIO_EMAIL = ['enviando', 'enviado', 'recusado', 'incerto'] as const;
+export type StatusEnvioEmail = (typeof STATUS_ENVIO_EMAIL)[number];
+
+export const nfeEnviosEmail = pgTable(
+  'nfe_envios_email',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    documentoId: uuid('documento_id')
+      .notNull()
+      .references(() => nfeDocumentos.id, { onDelete: 'restrict' }),
+    tipo: text('tipo').notNull(),
+    destinatario: text('destinatario').notNull(),
+    copia: text('copia'),
+    // [{ nome, tipo, sha256, bytes }] — nunca o conteúdo.
+    anexos: jsonb('anexos').notNull().default(sql`'[]'::jsonb`),
+    status: text('status').notNull().default('enviando'),
+    messageId: text('message_id'),
+    resposta: text('resposta'),
+    solicitadoPor: text('solicitado_por').notNull(),
+    criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
+    concluidoEm: timestamp('concluido_em', { withTimezone: true }),
+  },
+  (table) => [
+    index('nfe_envios_email_documento_idx').on(table.documentoId, table.criadoEm),
+    uniqueIndex('nfe_envios_email_um_em_andamento_idx').on(table.documentoId).where(sql`${table.status} = 'enviando'`),
+    check('nfe_envios_email_tipo_check', sql`${table.tipo} IN ('autorizacao', 'cancelamento')`),
+    check('nfe_envios_email_status_check', sql`${table.status} IN ('enviando', 'enviado', 'recusado', 'incerto')`),
+    check(
+      'nfe_envios_email_destinatario_check',
+      sql`char_length(${table.destinatario}) BETWEEN 6 AND 254 AND ${table.destinatario} ~ '^[^[:space:]@]+@[^[:space:]@]+$'`,
+    ),
+    check(
+      'nfe_envios_email_copia_check',
+      sql`${table.copia} IS NULL OR (char_length(${table.copia}) BETWEEN 6 AND 254 AND ${table.copia} ~ '^[^[:space:]@]+@[^[:space:]@]+$')`,
+    ),
+    check('nfe_envios_email_conclusao_check', sql`(${table.status} = 'enviando') = (${table.concluidoEm} IS NULL)`),
+  ],
+);
+
 // ── Tipos inferidos ──────────────────────────────────────────────────────────
 export type FiscalConfiguracao = typeof fiscalConfiguracoes.$inferSelect;
 export type NewFiscalConfiguracao = typeof fiscalConfiguracoes.$inferInsert;
@@ -367,3 +411,4 @@ export type NfeDocumento = typeof nfeDocumentos.$inferSelect;
 export type NfeEvento = typeof nfeEventos.$inferSelect;
 export type NfeXmlAutorizado = typeof nfeXmlAutorizados.$inferSelect;
 export type NfeXmlEvento = typeof nfeXmlEventos.$inferSelect;
+export type NfeEnvioEmail = typeof nfeEnviosEmail.$inferSelect;

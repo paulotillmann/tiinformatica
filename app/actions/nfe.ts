@@ -20,12 +20,14 @@ import { auth } from '@/lib/auth/server';
 import { userCanAccessRoute } from '@/lib/auth/permissions';
 import {
   cancelamentoAutorizado,
+  emailAutorizado,
   emissaoAutorizada,
   obterGatewayNfe,
   producaoAutorizadaNoWorker,
   verificarEmissaoPeloGateway,
 } from '@/lib/fiscal/nfe-gateway';
 import { cancelarNfeServico, type ResultadoCancelamentoNfe } from '@/lib/fiscal/nfe-cancelamento';
+import { enviarNfePorEmailServico, type ResultadoEnvioEmailNfe } from '@/lib/fiscal/nfe-email';
 import { regrasOperacaoNfe } from '@/lib/fiscal/nfe-regras';
 import {
   detalharNfeVenda,
@@ -88,7 +90,7 @@ function contexto(ator: AtorNfe): ContextoNfe {
   return {
     db, gateway: obterGatewayNfe(), ator, regras: regrasOperacaoNfe(),
     emissaoAutorizada: emissaoAutorizada(), cancelamentoAutorizado: cancelamentoAutorizado(),
-    producaoAutorizada: producaoAutorizadaNoWorker(),
+    producaoAutorizada: producaoAutorizadaNoWorker(), emailAutorizado: emailAutorizado(),
   };
 }
 
@@ -111,6 +113,7 @@ async function opcoesPainel(ator: AtorNfe) {
     producaoAutorizada: ctx.producaoAutorizada === true,
     producaoLiberada: ctx.producaoAutorizada === true && prontidao?.habilitada === true && prontidao.producaoHabilitada,
     ambienteAtivo: cfg?.ambiente ?? null,
+    emailAutorizado: ctx.emailAutorizado === true,
   };
 }
 
@@ -230,6 +233,21 @@ export async function conciliarNfe(documentoId: string, decisao: DecisaoConcilia
     return await conciliarNfeServico(contexto(ator), documentoId, decisao, motivo);
   } catch (err) {
     return falha('conciliarNfe', err, 'Falha ao conciliar a NF-e.');
+  }
+}
+
+/**
+ * Envia ao destinatário, por e-mail, o DANFE e o XML da NF-e (ou, se
+ * cancelada, o XML do cancelamento e o DANFE cancelado), com cópia oculta
+ * para a empresa (Etapa 8). Exige a trava NFE_EMAIL_AUTORIZADO; o e-mail foi
+ * conferido pela pessoa na tela e é validado de novo aqui e na Edge.
+ */
+export async function enviarNfePorEmail(documentoId: string, destinatario: string): Promise<ResultadoNfe<ResultadoEnvioEmailNfe>> {
+  try {
+    const ator = await exigeAcessoNfe();
+    return await enviarNfePorEmailServico(contexto(ator), documentoId, destinatario);
+  } catch (err) {
+    return falha('enviarNfePorEmail', err, 'Falha ao enviar a NF-e por e-mail.');
   }
 }
 

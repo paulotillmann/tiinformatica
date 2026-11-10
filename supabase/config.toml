@@ -43,6 +43,11 @@ verify_jwt = false
 [functions.nfe-xml]
 verify_jwt = false
 
+# Etapa 8: entrega da NF-e ao destinatário por e-mail (SMTP da empresa).
+# Chamada interna do servidor Next, autenticada pelo x-fiscal-secret.
+[functions.nfe-email]
+verify_jwt = false
+
 # Público: quem chama é a Notaas. Autentica pelo HMAC do header
 # X-Notaas-Signature (secret NOTAAS_WEBHOOK_SECRET) e recusa tudo sem ele.
 [functions.nfe-webhook]

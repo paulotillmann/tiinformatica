@@ -11,10 +11,11 @@
 // fiscal); diálogo com motivo e confirmação dupla. XML do cancelamento (Etapa
 // 9): só para nota cancelada; na 1ª vez a Edge busca na Notaas e guarda.
 // O ambiente do documento (homologação/produção) fica sempre visível, e
-// tpAmb diferente dele aparece como alerta.
+// tpAmb diferente dele aparece como alerta. Enviar por e-mail (Etapa 8): o
+// cliente recebe DANFE + XML; o histórico de envios fica no detalhe.
 
 import * as React from 'react';
-import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, Eye, FileCode, FileText, HelpCircle, Loader2, Printer, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, Eye, FileCode, FileText, HelpCircle, Loader2, Mail, Printer, RefreshCw, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
 import { consultarStatusNfe, detalharNfe } from '@/app/actions/nfe';
@@ -23,6 +24,7 @@ import { Alerta, Carregando, Dialogo } from './dialogo';
 import { ConciliacaoDialogo } from './conciliacao-dialogo';
 import { ReenvioDialogo } from './reenvio-dialogo';
 import { CancelamentoDialogo } from './cancelamento-dialogo';
+import { EmailDialogo } from './email-dialogo';
 import { STATUS_ROTULO, SeloEnvioIncerto, SeloSituacao } from './situacao';
 import { chaveEmBlocos, dataHora, moeda, numeroSerie, numeroVenda } from './formato';
 import { buscarArquivoNfe, imprimirBlob, mostrarNaAba, salvarBlob, type AcaoArquivo } from './arquivos-nfe';
@@ -50,11 +52,19 @@ const EVENTOS: Record<EventoNfe, string> = {
   NFE_CANCELAMENTO_ACEITO: 'Cancelamento aceito pela Notaas (aguardando SEFAZ)',
   NFE_CANCELAMENTO_RECUSADO: 'Cancelamento recusado',
   NFE_CANCELAMENTO_INCERTO: 'Cancelamento sem confirmação da Notaas',
+  NFE_EMAIL_SOLICITADO: 'Envio por e-mail solicitado',
+  NFE_EMAIL_ENVIADO: 'Enviada ao cliente por e-mail',
+  NFE_EMAIL_RECUSADO: 'Envio por e-mail recusado',
+  NFE_EMAIL_INCERTO: 'Envio por e-mail sem confirmação',
 };
+
+const STATUS_ENVIO = {
+  enviando: 'Enviando', enviado: 'Enviado', recusado: 'Recusado', incerto: 'Sem confirmação',
+} as const;
 
 const ACOES_ROTULO = {
   consultarStatus: 'Consultar status', conciliar: 'Conciliar NF-e', reenviar: 'Reenviar NF-e', arquivos: 'DANFE e XML', cancelar: 'Cancelar NF-e',
-  xmlCancelamento: 'XML do cancelamento',
+  xmlCancelamento: 'XML do cancelamento', enviarEmail: 'Enviar por e-mail',
 } as const;
 
 const BOTOES_ARQUIVO: Array<{ acao: AcaoArquivo; rotulo: string; Icone: typeof Eye }> = [
@@ -80,6 +90,7 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
   const [reenviando, setReenviando] = React.useState(false);
   const [arquivoEmAndamento, setArquivoEmAndamento] = React.useState<AcaoArquivo | null>(null);
   const [cancelando, setCancelando] = React.useState(false);
+  const [enviandoEmail, setEnviandoEmail] = React.useState(false);
 
   const carregar = React.useCallback(async (id: string) => {
     setErro(null);
@@ -212,6 +223,12 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
                 Reenviar NF-e
               </Button>
             )}
+            {atual.acoes.enviarEmail.permitido && (
+              <Button variant="outline" size="sm" onClick={() => setEnviandoEmail(true)} className="gap-1.5" data-acao="enviar-email">
+                <Mail size={14} aria-hidden="true" />
+                Enviar por e-mail
+              </Button>
+            )}
             {atual.acoes.cancelar.permitido && (
               <Button size="sm" variant="destructive" onClick={() => setCancelando(true)} className="gap-1.5" data-acao="cancelar">
                 <Ban size={14} aria-hidden="true" />
@@ -269,6 +286,25 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
 
           {/* Dados da NF-e */}
           <DadosFiscais t={atual} onCopiar={copiarChave} />
+
+          {/* Envios por e-mail (Etapa 8) */}
+          {detalhe.envios.length > 0 && (
+            <section aria-labelledby="nfe-envios">
+              <h3 id="nfe-envios" className="mb-2 text-sm font-bold text-fg-primary">Envios ao cliente por e-mail</h3>
+              <ul className="space-y-1.5 text-xs" data-historico="envios">
+                {detalhe.envios.map((e) => (
+                  <li key={e.id} className="rounded-4 border border-border/70 p-2.5" data-envio={e.status}>
+                    <p className="font-semibold text-fg-primary">
+                      {STATUS_ENVIO[e.status]} · {e.destinatario}
+                      <span className="font-normal text-fg-muted"> · {dataHora(e.criadoEm)}{e.tipo === 'cancelamento' ? ' · cancelamento' : ''}</span>
+                    </p>
+                    {e.copia && <p className="text-fg-muted">Cópia oculta: {e.copia}</p>}
+                    {e.status !== 'enviado' && e.resposta && <p className="text-fg-muted">Retorno: {e.resposta}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {/* Histórico de tentativas */}
           <section aria-labelledby="nfe-tentativas">
@@ -329,6 +365,16 @@ export function DetalheNfe({ vendaId, onFechar, onAlterado }: Props) {
           tentativa={atual}
           rotuloVenda={rotuloVenda}
           onConcluido={(msg) => { setCancelando(false); void depoisDeMudar(msg); }}
+        />
+      )}
+      {detalhe && atual && enviandoEmail && (
+        <EmailDialogo
+          aberto={enviandoEmail}
+          onFechar={() => setEnviandoEmail(false)}
+          tentativa={atual}
+          rotuloVenda={rotuloVenda}
+          emailCliente={detalhe.emailCliente}
+          onConcluido={(msg) => { setEnviandoEmail(false); void depoisDeMudar(msg); }}
         />
       )}
       {detalhe && atual && reenviando && (

@@ -13,6 +13,7 @@
 //   NOTAAS_WEBHOOK_SECRET   segredo configurado no webhook da Notaas
 //   NOTAAS_ORG_TOKEN        opcional; token de organização (conferência de ambiente)
 //   NOTAAS_PROJECT_ID       opcional; id do projeto na Notaas (idem)
+//   SMTP_SENHA              senha da caixa de saída da entrega por e-mail (Etapa 8)
 //   FISCAL_EDGE_SECRET      segredo compartilhado com o servidor Next
 // Nenhum deles pode ir para log, resposta HTTP ou mensagem de erro.
 
@@ -25,6 +26,7 @@ export const NOTAAS_API_KEY = Deno.env.get('NOTAAS_API_KEY') ?? '';
 export const NOTAAS_WEBHOOK_SECRET = Deno.env.get('NOTAAS_WEBHOOK_SECRET') ?? '';
 export const NOTAAS_ORG_TOKEN = Deno.env.get('NOTAAS_ORG_TOKEN') ?? '';
 export const NOTAAS_PROJECT_ID = Deno.env.get('NOTAAS_PROJECT_ID') ?? '';
+export const SMTP_SENHA = Deno.env.get('SMTP_SENHA') ?? '';
 const FISCAL_EDGE_SECRET = Deno.env.get('FISCAL_EDGE_SECRET') ?? '';
 
 export function json(corpo: unknown, status = 200): Response {
@@ -67,7 +69,7 @@ export function mascaraChave(chave: string): string | null {
  */
 export function sanitiza(texto: string): string {
   let limpo = texto;
-  for (const segredo of [NOTAAS_API_KEY, NOTAAS_WEBHOOK_SECRET, NOTAAS_ORG_TOKEN, FISCAL_EDGE_SECRET]) {
+  for (const segredo of [NOTAAS_API_KEY, NOTAAS_WEBHOOK_SECRET, NOTAAS_ORG_TOKEN, SMTP_SENHA, FISCAL_EDGE_SECRET]) {
     if (segredo) limpo = limpo.split(segredo).join('[redacted]');
   }
   return limpo.replace(/ntaas_[A-Za-z0-9_-]+/g, 'ntaas_[redacted]').slice(0, 500);

@@ -40,6 +40,8 @@ export interface ConfigGatewayEdge {
   timeoutArquivoMs?: number;
   /** Cancelamento: maior que o timeout da Edge com a Notaas (25 s). */
   timeoutCancelamentoMs?: number;
+  /** Entrega por e-mail (anexos + SMTP); padrão 90 s. */
+  timeoutEmailMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -121,6 +123,33 @@ export function criarGatewayEdge(cfg: ConfigGatewayEdge): GatewayNfe {
     },
     async obterXmlCancelamento({ documentoId }) {
       return chamaConsulta(`${cfg.urlFuncoes}/nfe-xml`, { documentoId, tipo: 'cancelamento' }, cfg.timeoutArquivoMs ?? 30_000);
+    },
+    async enviarEmail(pedido) {
+      const controle = new AbortController();
+      const timer = setTimeout(() => controle.abort(), cfg.timeoutEmailMs ?? 90_000);
+      try {
+        const resp = await f(`${cfg.urlFuncoes}/nfe-email`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-fiscal-secret': cfg.segredo },
+          body: JSON.stringify(pedido),
+          signal: controle.signal,
+        });
+        const texto = await resp.text();
+        try {
+          const lido = JSON.parse(texto);
+          if (lido && typeof lido === 'object' && 'tipo' in lido) return lido;
+        } catch {
+          // cai nos retornos abaixo
+        }
+        if (RECUSA_ANTES_DE_ENVIAR.has(resp.status)) {
+          return { tipo: 'recusado', motivo: 'chamada_recusada', mensagem: 'A função de e-mail recusou a chamada.' };
+        }
+        return { tipo: 'incerto', mensagem: `Função de e-mail respondeu HTTP ${resp.status}.` };
+      } catch {
+        return { tipo: 'incerto', mensagem: controle.signal.aborted ? 'Sem resposta da função de e-mail.' : 'Falha de comunicação com a função de e-mail.' };
+      } finally {
+        clearTimeout(timer);
+      }
     },
     async cancelar(pedido) {
       const controle = new AbortController();

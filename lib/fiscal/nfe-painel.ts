@@ -27,6 +27,9 @@ import { CANCELAMENTO_DESABILITADO, EMISSAO_DESABILITADA, type GatewayNfe } from
 import { prazoCancelamento, recusaCancelamento } from '@/supabase/functions/_shared/nfe-cancelamento';
 import { PRODUCAO_NAO_AUTORIZADA, recusaAmbiente } from '@/supabase/functions/_shared/ambiente-nfe';
 import { motivoRecusaArquivos, motivoRecusaXmlCancelamento } from './nfe-arquivos';
+import { planoEmail } from '@/supabase/functions/_shared/nfe-email';
+import { emailSugerido, listarEnviosEmail, type EnvioEmailVisao } from './nfe-email';
+import { EMAIL_DESABILITADO } from './nfe-gateway';
 
 // ── Tipos da tela ────────────────────────────────────────────────────────────
 
@@ -46,6 +49,8 @@ export interface AcoesDocumentoNfe {
   cancelar: AcaoDisponivel;
   /** Baixar o XML do evento de cancelamento (Etapa 9). */
   xmlCancelamento: AcaoDisponivel;
+  /** Enviar DANFE e XML ao destinatário por e-mail (Etapa 8). */
+  enviarEmail: AcaoDisponivel;
 }
 
 export interface TentativaNfeVisao {
@@ -136,7 +141,11 @@ export type EventoNfe =
   | 'NFE_CANCELAMENTO_SOLICITADO'
   | 'NFE_CANCELAMENTO_ACEITO'
   | 'NFE_CANCELAMENTO_RECUSADO'
-  | 'NFE_CANCELAMENTO_INCERTO';
+  | 'NFE_CANCELAMENTO_INCERTO'
+  | 'NFE_EMAIL_SOLICITADO'
+  | 'NFE_EMAIL_ENVIADO'
+  | 'NFE_EMAIL_RECUSADO'
+  | 'NFE_EMAIL_INCERTO';
 
 const EVENTOS_VISIVEIS = new Set<string>([
   'NFE_EMISSAO_INICIADA', 'NFE_NOVA_TENTATIVA', 'NFE_ENVIO_ACEITO', 'NFE_ALERTA_AMBIENTE_PRODUCAO', 'NFE_ALERTA_AMBIENTE_HOMOLOGACAO',
@@ -144,6 +153,7 @@ const EVENTOS_VISIVEIS = new Set<string>([
   'NFE_CONCILIACAO_RESOLVIDA', 'NFE_WEBHOOK_REJEITADO', 'NFE_CONFIGURACAO_VALIDADA', 'NFE_XML_ARMAZENADO', 'NFE_DANFE_GERADO',
   'NFE_XML_BAIXADO', 'NFE_XML_CANCELAMENTO_ARMAZENADO', 'NFE_XML_CANCELAMENTO_BAIXADO',
   'NFE_CANCELAMENTO_SOLICITADO', 'NFE_CANCELAMENTO_ACEITO', 'NFE_CANCELAMENTO_RECUSADO', 'NFE_CANCELAMENTO_INCERTO',
+  'NFE_EMAIL_SOLICITADO', 'NFE_EMAIL_ENVIADO', 'NFE_EMAIL_RECUSADO', 'NFE_EMAIL_INCERTO',
 ]);
 
 export interface EventoNfeVisao {
@@ -161,6 +171,9 @@ export interface DetalheNfeVenda {
   tentativas: TentativaNfeVisao[];
   eventos: EventoNfeVisao[];
   podeConciliar: boolean;
+  /** Etapa 8: e-mail sugerido (cadastro do cliente) e envios já feitos. */
+  emailCliente: string | null;
+  envios: EnvioEmailVisao[];
 }
 
 export interface VendaElegivelNfe {
@@ -249,6 +262,8 @@ interface ContextoAcoes {
   cancelamentoAutorizado?: boolean;
   /** Trava NFE_PRODUCAO_AUTORIZADA do Worker (conciliar/cancelar em produção; as Edges conferem a delas). */
   producaoAutorizada?: boolean;
+  /** Trava NFE_EMAIL_AUTORIZADO do Worker. */
+  emailAutorizado?: boolean;
   /** Produção liberada nos DOIS lados (Worker e Edges): reenviar em produção. */
   producaoLiberada?: boolean;
   /** Ambiente da configuração fiscal ativa: é o da tentativa que um reenvio criaria. */
@@ -306,7 +321,14 @@ export function acoesDoDocumento(doc: NfeDocumento, c: ContextoAcoes): AcoesDocu
   else if (c.gatewayModo === 'desativado') xmlCancelamento = nao(INTEGRACAO_DESATIVADA);
   else xmlCancelamento = ok;
 
-  return { consultarStatus, conciliar, reenviar, arquivos, cancelar, xmlCancelamento };
+  let enviarEmail: AcaoDisponivel;
+  const planoEnvio = planoEmail(doc);
+  if ('recusa' in planoEnvio) enviarEmail = nao(planoEnvio.recusa);
+  else if (c.gatewayModo === 'desativado') enviarEmail = nao(INTEGRACAO_DESATIVADA);
+  else if (c.emailAutorizado !== true) enviarEmail = nao(EMAIL_DESABILITADO);
+  else enviarEmail = ok;
+
+  return { consultarStatus, conciliar, reenviar, arquivos, cancelar, xmlCancelamento, enviarEmail };
 }
 
 function visaoTentativa(doc: NfeDocumento, acoes: AcoesDocumentoNfe): TentativaNfeVisao {
@@ -360,6 +382,8 @@ export interface OpcoesPainel {
   producaoLiberada?: boolean;
   /** Ambiente da configuração fiscal ativa. */
   ambienteAtivo?: string | null;
+  /** Trava NFE_EMAIL_AUTORIZADO do Worker. */
+  emailAutorizado?: boolean;
 }
 
 /** Limite de documentos carregados de uma vez (a tabela filtra no navegador). */
@@ -466,6 +490,7 @@ export async function detalharNfeVenda(db: BancoNfe, vendaId: string, op: Opcoes
   }
 
   const recente = [...docs].sort((a, b) => b.tentativa - a.tentativa)[0];
+  const envios = await listarEnviosEmail(db, ids);
   return {
     venda: {
       id: venda.id,
@@ -478,6 +503,8 @@ export async function detalharNfeVenda(db: BancoNfe, vendaId: string, op: Opcoes
     tentativas,
     eventos,
     podeConciliar: op.podeConciliar,
+    emailCliente: recente ? await emailSugerido(db, recente) : null,
+    envios,
   };
 }
 

@@ -56,6 +56,8 @@ export async function subirEdgeLocal(env: {
   producaoAutorizada?: string | null;
   /** NOTAAS_ORG_TOKEN + NOTAAS_PROJECT_ID (conferência de ambiente). Padrão: ausentes. */
   org?: { token: string; projetoId: string } | null;
+  /** SMTP falso local da Etapa 8 (sem TLS, só 127.0.0.1). Padrão: ausente. */
+  smtp?: { porta: number; usuario: string; senha: string; copia?: string } | null;
 }): Promise<EdgeLocal> {
   // Nada de apontar a Edge para fora da máquina, nem por engano.
   exigeHostLocal(env.notaasBaseUrl);
@@ -79,6 +81,10 @@ export async function subirEdgeLocal(env: {
       ...(env.emissaoHabilitada === null ? {} : { NFE_EMISSAO_HABILITADA: env.emissaoHabilitada ?? 'true' }),
       ...(env.producaoAutorizada ? { NFE_PRODUCAO_AUTORIZADA: env.producaoAutorizada } : {}),
       ...(env.org ? { NOTAAS_ORG_TOKEN: env.org.token, NOTAAS_PROJECT_ID: env.org.projetoId, NOTAAS_TIMEOUT_ORG_MS: '1500' } : {}),
+      ...(env.smtp ? {
+        SMTP_HOST: '127.0.0.1', SMTP_PORTA: String(env.smtp.porta), SMTP_SEM_TLS_LOCAL: 'true', SMTP_TIMEOUT_MS: '1500',
+        SMTP_USUARIO: env.smtp.usuario, SMTP_SENHA: env.smtp.senha, ...(env.smtp.copia ? { NFE_EMAIL_COPIA: env.smtp.copia } : {}),
+      } : {}),
       SUPABASE_DB_URL: env.bancoUrl,
       NO_COLOR: '1',
     }),

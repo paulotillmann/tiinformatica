@@ -74,6 +74,8 @@ export interface ContextoNfe {
    * (nfe-prontidao); conciliar e cancelar, a das Edges conferida lá.
    */
   producaoAutorizada?: boolean;
+  /** Entrega por e-mail só com `true` (ver emailAutorizado em nfe-gateway.ts). */
+  emailAutorizado?: boolean;
 }
 
 export type CodigoErroNfe =
@@ -102,6 +104,10 @@ export type CodigoErroNfe =
   | 'PRODUCAO_NAO_AUTORIZADA'
   | 'AMBIENTE_NAO_CONFIRMADO'
   | 'AMBIENTE_DIVERGENTE'
+  | 'EMAIL_NAO_AUTORIZADO'
+  | 'EMAIL_INVALIDO'
+  | 'EMAIL_RECUSADO'
+  | 'EMAIL_INCERTO'
   | 'FALHA_INTERNA';
 
 export type ResultadoNfe<T> =

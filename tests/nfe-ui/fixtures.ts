@@ -25,6 +25,7 @@ export const acoes = (extra: Partial<AcoesDocumentoNfe> = {}): AcoesDocumentoNfe
   arquivos: nao('DANFE e XML só existem para NF-e autorizada ou cancelada.'),
   cancelar: nao('Só NF-e autorizada pode ser cancelada.'),
   xmlCancelamento: nao('O XML do cancelamento só existe para NF-e cancelada.'),
+  enviarEmail: nao('Só NF-e autorizada ou cancelada é enviada ao cliente.'),
   ...extra,
 });
 
@@ -93,6 +94,8 @@ export const detalhe = (tentativas: TentativaNfeVisao[], extra: Partial<DetalheN
   tentativas,
   eventos: [],
   podeConciliar: true,
+  emailCliente: 'cliente@exemplo.com.br',
+  envios: [],
   ...extra,
 });
 

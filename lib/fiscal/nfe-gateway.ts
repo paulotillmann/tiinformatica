@@ -171,6 +171,45 @@ export interface GatewayNfe {
   cancelar?(pedido: PedidoCancelamentoGateway): Promise<unknown>;
   /** XML do evento de cancelamento (Edge nfe-xml, tipo 'cancelamento'). Lido por nfe-arquivos.ts. */
   obterXmlCancelamento?(pedido: { documentoId: string }): Promise<unknown>;
+  /** Entrega ao destinatário por e-mail (Edge nfe-email). Lido por nfe-email.ts. */
+  enviarEmail?(pedido: PedidoEmailGateway): Promise<unknown>;
+}
+
+export interface PedidoEmailGateway {
+  documentoId: string;
+  destinatario: string;
+  usuarioId: string;
+}
+
+/**
+ * Resultado da entrega por e-mail (Edge nfe-email):
+ *   enviado   o servidor de e-mail aceitou a mensagem (com cópia para a empresa);
+ *   recusado  nada foi aceito (estado, anexos, servidor recusou...);
+ *   incerto   a mensagem foi transmitida e a confirmação não chegou.
+ */
+export const resultadoEmailSchema = z.discriminatedUnion('tipo', [
+  z.object({
+    tipo: z.literal('enviado'),
+    envioId: z.string().uuid(),
+    destinatario: z.string().max(254),
+    copia: z.string().max(254).nullable(),
+    anexos: z.array(z.string().max(200)).max(10),
+  }),
+  z.object({ tipo: z.literal('recusado'), motivo: z.string().max(60), mensagem: texto, envioId: z.string().uuid().optional() }),
+  z.object({ tipo: z.literal('incerto'), mensagem: texto, envioId: z.string().uuid().optional() }),
+]);
+export type ResultadoEmailGateway = z.infer<typeof resultadoEmailSchema>;
+
+/** Fora do contrato, erro ou timeout = incerto (a Edge pode ter enviado). Nunca "enviado" presumido. */
+export async function enviarEmailPeloGateway(gateway: GatewayNfe, pedido: PedidoEmailGateway): Promise<ResultadoEmailGateway> {
+  if (!gateway.enviarEmail) return { tipo: 'recusado', motivo: 'indisponivel', mensagem: 'Envio por e-mail indisponível neste ambiente.' };
+  try {
+    const lido = resultadoEmailSchema.safeParse(await gateway.enviarEmail(pedido));
+    if (lido.success) return lido.data;
+    return { tipo: 'incerto', mensagem: 'Resposta da função de e-mail fora do contrato.' };
+  } catch {
+    return { tipo: 'incerto', mensagem: 'Falha ao chamar a função de e-mail.' };
+  }
 }
 
 export interface PedidoCancelamentoGateway {
@@ -325,6 +364,17 @@ export function cancelamentoAutorizado(env: Record<string, string | undefined> =
 export function emissaoAutorizada(env: Record<string, string | undefined> = process.env): boolean {
   try {
     return env.NFE_EMISSAO_AUTORIZADA === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export const EMAIL_DESABILITADO = 'Envio de NF-e por e-mail não autorizado neste ambiente (trava NFE_EMAIL_AUTORIZADO).';
+
+/** Trava do envio por e-mail no Worker (Etapa 8): só o literal "true" libera. */
+export function emailAutorizado(env: Record<string, string | undefined> = process.env): boolean {
+  try {
+    return env.NFE_EMAIL_AUTORIZADO === 'true';
   } catch {
     return false;
   }
