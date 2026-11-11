@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { fornecedores } from './fornecedores';
 import { formasPagamento } from './formas-pagamento';
+import { users } from './auth';
 
 // ── Enums ────────────────────────────────────────────────────────────────────
 export const statusContaPagarEnum = pgEnum('status_conta_pagar', [
@@ -86,6 +87,36 @@ export const contasPagar = pgTable('contas_pagar', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ── Log dos resumos financeiros enviados no WhatsApp ─────────────────────────
+// Preenchida pela Edge Function `resumo-financeiro-diario` (cron diário às 07:00
+// ou disparo manual). Uma linha por tentativa de envio (por usuário e por tipo:
+// CONTAS_PAGAR ou CONTAS_RECEBER).
+export const financeiroNotificacoes = pgTable('financeiro_notificacoes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+
+  // Tipo de resumo: 'CONTAS_PAGAR' | 'CONTAS_RECEBER'
+  tipo: text('tipo').notNull(),
+  // Origem do disparo: 'CRON' | 'MANUAL'
+  origem: text('origem').notNull().default('CRON'),
+  dataReferencia: date('data_referencia').notNull(),
+  qtdVencendoHoje: integer('qtd_vencendo_hoje').notNull().default(0),
+  qtdEmAtraso: integer('qtd_em_atraso').notNull().default(0),
+  valorTotal: numeric('valor_total', { precision: 15, scale: 2 }).notNull().default('0'),
+
+  // Destinatário
+  usuarioId: text('usuario_id').references(() => users.id, { onDelete: 'set null' }),
+  usuarioNome: text('usuario_nome'),
+  telefone: text('telefone'),
+
+  // Resultado do envio: ENVIADO | ERRO | SEM_TELEFONE
+  status: text('status').notNull(),
+  erro: text('erro'),
+  providerId: text('provider_id'),
+
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── Tipos inferidos ──────────────────────────────────────────────────────────
 export type ContaPagar = typeof contasPagar.$inferSelect;
 export type NewContaPagar = typeof contasPagar.$inferInsert;
+export type FinanceiroNotificacao = typeof financeiroNotificacoes.$inferSelect;

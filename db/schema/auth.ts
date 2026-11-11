@@ -12,6 +12,10 @@ export const users = pgTable('users', {
   isAdmin: boolean('is_admin').notNull().default(false),
   // Recebe notificação no WhatsApp quando uma nova OS é aberta no sistema
   recebeWhatsappOs: boolean('recebe_whatsapp_os').notNull().default(false),
+  // Recebe resumo diário (07:00) das Contas a Pagar vencendo no dia e em atraso
+  recebeWhatsappContasPagar: boolean('recebe_whatsapp_contas_pagar').notNull().default(false),
+  // Recebe resumo diário (07:00) das Contas a Receber vencendo no dia e em atraso
+  recebeWhatsappContasReceber: boolean('recebe_whatsapp_contas_receber').notNull().default(false),
   // Número que recebe esses avisos, no formato (00) 00000-0000
   whatsapp: text('whatsapp'),
   createdAt: timestamp('created_at').notNull().defaultNow(),

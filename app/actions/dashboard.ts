@@ -66,9 +66,17 @@ export interface DashboardRecentSale {
 export interface DashboardAlertItem {
   id: string;
   type: 'stock' | 'finance' | 'fiscal';
+  category?: 'payable' | 'receivable';
+  statusTag?: 'overdue' | 'today' | 'week';
   severity: 'high' | 'medium' | 'low';
   title: string;
   description: string;
+  partyName?: string;
+  documento?: string;
+  parcelaLabel?: string;
+  dueDate?: string;
+  dueDateFormatted?: string;
+  amount?: number;
   actionLabel: string;
   actionHref: string;
 }
@@ -179,6 +187,22 @@ function formatDateBR(dateObj: Date): string {
   const day = dateObj.getDate().toString().padStart(2, '0');
   const month = (dateObj.getMonth() + 1).toString().padStart(2, '0');
   return `${day}/${month}`;
+}
+
+/**
+ * Extrai ano e mês (0-11) sem deslocamento de fuso horário em datas YYYY-MM-DD ou timestamps UTC 00:00:00
+ */
+function extractYearMonth(dateInput: Date | string | null | undefined): { year: number; month: number } | null {
+  if (!dateInput) return null;
+  if (typeof dateInput === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateInput.trim());
+    if (match) {
+      return { year: parseInt(match[1], 10), month: parseInt(match[2], 10) - 1 };
+    }
+  }
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return null;
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
 }
 
 /**
@@ -379,8 +403,15 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       // Contas a Receber próximos 7 dias
       db
         .select({
+          id: contasReceber.id,
+          documento: contasReceber.documento,
+          parcela: contasReceber.parcela,
+          totalParcelas: contasReceber.totalParcelas,
+          clienteNome: contasReceber.clienteNome,
+          categoria: contasReceber.categoria,
           saldoDevedor: contasReceber.saldoDevedor,
           valorOriginal: contasReceber.valorOriginal,
+          dataVencimento: contasReceber.dataVencimento,
         })
         .from(contasReceber)
         .where(
@@ -390,7 +421,8 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
             gte(contasReceber.dataVencimento, todayStr),
             lte(contasReceber.dataVencimento, next7DaysEndStr),
           ),
-        ),
+        )
+        .orderBy(asc(contasReceber.dataVencimento)),
 
       // Contas a Pagar do período (vencimento no período)
       db
@@ -421,8 +453,15 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       // Contas a Pagar próximos 7 dias
       db
         .select({
+          id: contasPagar.id,
+          documento: contasPagar.documento,
+          parcela: contasPagar.parcela,
+          totalParcelas: contasPagar.totalParcelas,
+          fornecedorNome: contasPagar.fornecedorNome,
+          categoria: contasPagar.categoria,
           saldoDevedor: contasPagar.saldoDevedor,
           valorOriginal: contasPagar.valorOriginal,
+          dataVencimento: contasPagar.dataVencimento,
         })
         .from(contasPagar)
         .where(
@@ -432,7 +471,8 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
             gte(contasPagar.dataVencimento, todayStr),
             lte(contasPagar.dataVencimento, next7DaysEndStr),
           ),
-        ),
+        )
+        .orderBy(asc(contasPagar.dataVencimento)),
 
       // Produtos com estoque crítico (abaixo do estoque mínimo)
       db
@@ -470,7 +510,11 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
       db
         .select({
           id: contasReceber.id,
+          documento: contasReceber.documento,
+          parcela: contasReceber.parcela,
+          totalParcelas: contasReceber.totalParcelas,
           clienteNome: contasReceber.clienteNome,
+          categoria: contasReceber.categoria,
           saldoDevedor: contasReceber.saldoDevedor,
           valorOriginal: contasReceber.valorOriginal,
           dataVencimento: contasReceber.dataVencimento,
@@ -483,13 +527,17 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
             sql`${contasReceber.dataVencimento} < ${todayStr}`,
           ),
         )
-        .limit(5),
+        .orderBy(asc(contasReceber.dataVencimento)),
 
       // Títulos a Pagar Vencidos
       db
         .select({
           id: contasPagar.id,
+          documento: contasPagar.documento,
+          parcela: contasPagar.parcela,
+          totalParcelas: contasPagar.totalParcelas,
           fornecedorNome: contasPagar.fornecedorNome,
+          categoria: contasPagar.categoria,
           saldoDevedor: contasPagar.saldoDevedor,
           valorOriginal: contasPagar.valorOriginal,
           dataVencimento: contasPagar.dataVencimento,
@@ -502,7 +550,7 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
             sql`${contasPagar.dataVencimento} < ${todayStr}`,
           ),
         )
-        .limit(5),
+        .orderBy(asc(contasPagar.dataVencimento)),
     ]);
 
     // ── 3. Cálculos de KPIs de Faturamento e Vendas ─────────────────────────────
@@ -724,22 +772,23 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
     const currentYearNum = params.year || now.getFullYear();
     const flowPointsMap = new Map<string, { inflow: number; outflow: number }>();
 
-    MONTH_NAMES_SHORT.forEach((mName, mIdx) => {
+    MONTH_NAMES_SHORT.forEach((mName) => {
       const key = `${mName}/${String(currentYearNum).slice(-2)}`;
       flowPointsMap.set(key, { inflow: 0, outflow: 0 });
     });
 
     // Somar recebimentos por mês
     contasReceberGeral.forEach((cr) => {
-      const dateStr = cr.dataLiquidacao ? new Date(cr.dataLiquidacao) : new Date(cr.dataVencimento);
-      if (dateStr.getFullYear() === currentYearNum) {
-        const mIdx = dateStr.getMonth();
-        const key = `${MONTH_NAMES_SHORT[mIdx]}/${String(currentYearNum).slice(-2)}`;
+      const ym = extractYearMonth(cr.dataLiquidacao || cr.dataVencimento);
+      if (ym && ym.year === currentYearNum) {
+        const key = `${MONTH_NAMES_SHORT[ym.month]}/${String(currentYearNum).slice(-2)}`;
         if (flowPointsMap.has(key)) {
           const curr = flowPointsMap.get(key)!;
           const val =
             cr.status === 'LIQUIDADO'
               ? parseFloat(cr.valorPago || cr.valorOriginal || '0')
+              : cr.status === 'LIQUIDADO_PARCIAL'
+              ? parseFloat(cr.valorPago || '0') + parseFloat(cr.saldoDevedor || '0')
               : parseFloat(cr.saldoDevedor || cr.valorOriginal || '0');
           curr.inflow += val;
         }
@@ -748,28 +797,29 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
 
     // Somar pagamentos por mês
     contasPagarGeral.forEach((cp) => {
-      const dateStr = cp.dataLiquidacao ? new Date(cp.dataLiquidacao) : new Date(cp.dataVencimento);
-      if (dateStr.getFullYear() === currentYearNum) {
-        const mIdx = dateStr.getMonth();
-        const key = `${MONTH_NAMES_SHORT[mIdx]}/${String(currentYearNum).slice(-2)}`;
+      const ym = extractYearMonth(cp.dataLiquidacao || cp.dataVencimento);
+      if (ym && ym.year === currentYearNum) {
+        const key = `${MONTH_NAMES_SHORT[ym.month]}/${String(currentYearNum).slice(-2)}`;
         if (flowPointsMap.has(key)) {
           const curr = flowPointsMap.get(key)!;
           const val =
             cp.status === 'LIQUIDADO'
               ? parseFloat(cp.valorPago || cp.valorOriginal || '0')
+              : cp.status === 'LIQUIDADO_PARCIAL'
+              ? parseFloat(cp.valorPago || '0') + parseFloat(cp.saldoDevedor || '0')
               : parseFloat(cp.saldoDevedor || cp.valorOriginal || '0');
           curr.outflow += val;
         }
       }
     });
 
-    const financialFlowPoints: DashboardFlowItem[] = Array.from(flowPointsMap.entries())
-      .slice(0, 8)
-      .map(([period, data]) => ({
+    const financialFlowPoints: DashboardFlowItem[] = Array.from(flowPointsMap.entries()).map(
+      ([period, data]) => ({
         period,
         inflow: Math.round(data.inflow),
         outflow: Math.round(data.outflow),
-      }));
+      }),
+    );
 
     const totalInflow = financialFlowPoints.reduce((acc, p) => acc + p.inflow, 0);
     const totalOutflow = financialFlowPoints.reduce((acc, p) => acc + p.outflow, 0);
@@ -942,81 +992,126 @@ export async function getDashboardDataAction(params: DashboardFilterParams): Pro
         };
       });
 
-    // ── 11. Alertas Críticos Operacionais ───────────────────────────────────────
+    // ── 11. Alertas Críticos Operacionais (Apenas Contas a Pagar e a Receber Vencidas ou na Semana) ──
     const criticalAlerts: DashboardAlertItem[] = [];
 
-    // Alertas de estoque (ruptura)
-    produtosEstoqueCritico.forEach((p) => {
+    const formatarDataISO = (iso: string | null | undefined) => {
+      if (!iso) return '—';
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso).trim());
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+    };
+
+    // 1. Contas a Pagar: Vencidas
+    contasPagarVencidas.forEach((cp) => {
+      const val = parseFloat(cp.saldoDevedor || cp.valorOriginal || '0');
+      const favorecido = cp.fornecedorNome?.trim() || cp.categoria?.trim() || 'Sem fornecedor';
+      const parcelaLabel =
+        cp.totalParcelas && cp.totalParcelas > 1 ? `${cp.parcela}/${cp.totalParcelas}` : undefined;
+      const vencBR = formatarDataISO(cp.dataVencimento);
+
       criticalAlerts.push({
-        id: `alert-stock-${p.id}`,
-        type: 'stock',
+        id: `payable-overdue-${cp.id}`,
+        type: 'finance',
+        category: 'payable',
+        statusTag: 'overdue',
         severity: 'high',
-        title: `Ruptura de Estoque: ${p.descricao.slice(0, 32)}...`,
-        description: `Saldo atual: ${p.estoqueAtual || 0} un (Mínimo: ${p.estoqueMinimo || 1} un)`,
-        actionLabel: 'Ver Produto',
-        actionHref: '/produtos',
+        title: favorecido,
+        description: `Doc: ${cp.documento}${parcelaLabel ? ` (${parcelaLabel})` : ''} • Venc: ${vencBR}`,
+        partyName: favorecido,
+        documento: cp.documento,
+        parcelaLabel,
+        dueDate: String(cp.dataVencimento),
+        dueDateFormatted: vencBR,
+        amount: val,
+        actionLabel: 'Ver Conta a Pagar',
+        actionHref: '/contas-pagar',
       });
     });
 
-    // Alertas de títulos a pagar vencidos
-    if (contasPagarVencidas.length > 0) {
-      const totalPagarVencido = contasPagarVencidas.reduce(
-        (acc, cp) => acc + parseFloat(cp.saldoDevedor || cp.valorOriginal || '0'),
-        0,
-      );
+    // 2. Contas a Pagar: Próximos 7 dias (incluindo hoje)
+    contasPagarProx7Dias.forEach((cp) => {
+      const val = parseFloat(cp.saldoDevedor || cp.valorOriginal || '0');
+      const favorecido = cp.fornecedorNome?.trim() || cp.categoria?.trim() || 'Sem fornecedor';
+      const parcelaLabel =
+        cp.totalParcelas && cp.totalParcelas > 1 ? `${cp.parcela}/${cp.totalParcelas}` : undefined;
+      const vencStr = String(cp.dataVencimento);
+      const vencBR = formatarDataISO(vencStr);
+      const isToday = vencStr === todayStr;
+
       criticalAlerts.push({
-        id: 'alert-payable-overdue',
+        id: `payable-week-${cp.id}`,
         type: 'finance',
-        severity: 'high',
-        title: `${contasPagarVencidas.length} ${contasPagarVencidas.length === 1 ? 'Título a Pagar Vencido' : 'Títulos a Pagar Vencidos'}`,
-        description: `Total de R$ ${totalPagarVencido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} com pagamento em atraso`,
-        actionLabel: 'Ver Contas a Pagar',
+        category: 'payable',
+        statusTag: isToday ? 'today' : 'week',
+        severity: isToday ? 'high' : 'medium',
+        title: favorecido,
+        description: `Doc: ${cp.documento}${parcelaLabel ? ` (${parcelaLabel})` : ''} • Venc: ${vencBR}`,
+        partyName: favorecido,
+        documento: cp.documento,
+        parcelaLabel,
+        dueDate: vencStr,
+        dueDateFormatted: vencBR,
+        amount: val,
+        actionLabel: 'Ver Conta a Pagar',
         actionHref: '/contas-pagar',
       });
-    }
+    });
 
-    // Alertas de títulos a receber vencidos
-    if (contasReceberVencidas.length > 0) {
-      const totalReceberVencido = contasReceberVencidas.reduce(
-        (acc, cr) => acc + parseFloat(cr.saldoDevedor || cr.valorOriginal || '0'),
-        0,
-      );
+    // 3. Contas a Receber: Vencidas
+    contasReceberVencidas.forEach((cr) => {
+      const val = parseFloat(cr.saldoDevedor || cr.valorOriginal || '0');
+      const cliente = cr.clienteNome?.trim() || cr.categoria?.trim() || 'Sem cliente';
+      const parcelaLabel =
+        cr.totalParcelas && cr.totalParcelas > 1 ? `${cr.parcela}/${cr.totalParcelas}` : undefined;
+      const vencBR = formatarDataISO(cr.dataVencimento);
+
       criticalAlerts.push({
-        id: 'alert-receivable-overdue',
+        id: `receivable-overdue-${cr.id}`,
         type: 'finance',
+        category: 'receivable',
+        statusTag: 'overdue',
         severity: 'high',
-        title: `${contasReceberVencidas.length} ${contasReceberVencidas.length === 1 ? 'Título a Receber Vencido' : 'Títulos a Receber Vencidos'}`,
-        description: `Total de R$ ${totalReceberVencido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em atraso aguardando cobrança`,
-        actionLabel: 'Ver Contas a Receber',
+        title: cliente,
+        description: `Doc: ${cr.documento}${parcelaLabel ? ` (${parcelaLabel})` : ''} • Venc: ${vencBR}`,
+        partyName: cliente,
+        documento: cr.documento,
+        parcelaLabel,
+        dueDate: String(cr.dataVencimento),
+        dueDateFormatted: vencBR,
+        amount: val,
+        actionLabel: 'Ver Conta a Receber',
         actionHref: '/contas-receber',
       });
-    }
+    });
 
-    // Alertas de títulos a pagar nos próximos 7 dias
-    if (payableNext7Days > 0) {
-      criticalAlerts.push({
-        id: 'alert-payable-7d',
-        type: 'finance',
-        severity: 'medium',
-        title: `Contas a Pagar nos Próximos 7 Dias`,
-        description: `Total de R$ ${payableNext7Days.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} com vencimento próximo`,
-        actionLabel: 'Ver Contas a Pagar',
-        actionHref: '/contas-pagar',
-      });
-    }
+    // 4. Contas a Receber: Próximos 7 dias (incluindo hoje)
+    contasReceberProx7Dias.forEach((cr) => {
+      const val = parseFloat(cr.saldoDevedor || cr.valorOriginal || '0');
+      const cliente = cr.clienteNome?.trim() || cr.categoria?.trim() || 'Sem cliente';
+      const parcelaLabel =
+        cr.totalParcelas && cr.totalParcelas > 1 ? `${cr.parcela}/${cr.totalParcelas}` : undefined;
+      const vencStr = String(cr.dataVencimento);
+      const vencBR = formatarDataISO(vencStr);
+      const isToday = vencStr === todayStr;
 
-    // Alertas de títulos a receber nos próximos 7 dias
-    if (receivableNext7Days > 0) {
       criticalAlerts.push({
-        id: 'alert-receivable-7d',
+        id: `receivable-week-${cr.id}`,
         type: 'finance',
-        severity: 'low',
-        title: `Previsão de Recebimentos nos Próximos 7 Dias`,
-        description: `Total de R$ ${receivableNext7Days.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} a entrar em caixa`,
-        actionLabel: 'Ver Contas a Receber',
+        category: 'receivable',
+        statusTag: isToday ? 'today' : 'week',
+        severity: isToday ? 'medium' : 'low',
+        title: cliente,
+        description: `Doc: ${cr.documento}${parcelaLabel ? ` (${parcelaLabel})` : ''} • Venc: ${vencBR}`,
+        partyName: cliente,
+        documento: cr.documento,
+        parcelaLabel,
+        dueDate: vencStr,
+        dueDateFormatted: vencBR,
+        amount: val,
+        actionLabel: 'Ver Conta a Receber',
         actionHref: '/contas-receber',
       });
-    }
+    });
 
     return {
       periodLabel,

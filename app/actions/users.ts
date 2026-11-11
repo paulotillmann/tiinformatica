@@ -22,6 +22,8 @@ export interface UserRow {
   email: string;
   isAdmin: boolean;
   recebeWhatsappOs: boolean;
+  recebeWhatsappContasPagar: boolean;
+  recebeWhatsappContasReceber: boolean;
   whatsapp: string;
   perfilId: string | null;
   perfilNome: string;
@@ -97,6 +99,8 @@ export async function getUsersAction(): Promise<UsersResponse> {
         email: users.email,
         isAdmin: users.isAdmin,
         recebeWhatsappOs: users.recebeWhatsappOs,
+        recebeWhatsappContasPagar: users.recebeWhatsappContasPagar,
+        recebeWhatsappContasReceber: users.recebeWhatsappContasReceber,
         whatsapp: users.whatsapp,
         createdAt: users.createdAt,
         perfilId: usuarioPerfis.perfilId,
@@ -142,6 +146,8 @@ export async function getUsersAction(): Promise<UsersResponse> {
         email: u.email,
         isAdmin: u.isAdmin,
         recebeWhatsappOs: u.recebeWhatsappOs,
+        recebeWhatsappContasPagar: u.recebeWhatsappContasPagar,
+        recebeWhatsappContasReceber: u.recebeWhatsappContasReceber,
         whatsapp: u.whatsapp || '',
         perfilId: u.perfilId,
         perfilNome,
@@ -298,6 +304,8 @@ export async function updateUserProfileAction(
     perfilId: string;
     isAdmin?: boolean;
     recebeWhatsappOs?: boolean;
+    recebeWhatsappContasPagar?: boolean;
+    recebeWhatsappContasReceber?: boolean;
     whatsapp?: string;
     newPassword?: string;
   },
@@ -352,6 +360,10 @@ export async function updateUserProfileAction(
 
     // Mantém o valor atual quando o campo não é enviado pelo chamador
     const recebeWhatsappOsFinal = data.recebeWhatsappOs ?? oldUser.recebeWhatsappOs;
+    const recebeWhatsappContasPagarFinal =
+      data.recebeWhatsappContasPagar ?? oldUser.recebeWhatsappContasPagar;
+    const recebeWhatsappContasReceberFinal =
+      data.recebeWhatsappContasReceber ?? oldUser.recebeWhatsappContasReceber;
     const whatsappFinal =
       data.whatsapp === undefined ? oldUser.whatsapp : data.whatsapp.trim() || null;
 
@@ -364,6 +376,8 @@ export async function updateUserProfileAction(
           email,
           isAdmin: isAdminFinal,
           recebeWhatsappOs: recebeWhatsappOsFinal,
+          recebeWhatsappContasPagar: recebeWhatsappContasPagarFinal,
+          recebeWhatsappContasReceber: recebeWhatsappContasReceberFinal,
           whatsapp: whatsappFinal,
           updatedAt: new Date(),
         })
@@ -393,6 +407,8 @@ export async function updateUserProfileAction(
           email: oldUser.email,
           is_admin: oldUser.isAdmin,
           recebe_whatsapp_os: oldUser.recebeWhatsappOs,
+          recebe_whatsapp_contas_pagar: oldUser.recebeWhatsappContasPagar,
+          recebe_whatsapp_contas_receber: oldUser.recebeWhatsappContasReceber,
           whatsapp: oldUser.whatsapp,
         },
         dadosNovos: {
@@ -400,10 +416,21 @@ export async function updateUserProfileAction(
           email,
           is_admin: isAdminFinal,
           recebe_whatsapp_os: recebeWhatsappOsFinal,
+          recebe_whatsapp_contas_pagar: recebeWhatsappContasPagarFinal,
+          recebe_whatsapp_contas_receber: recebeWhatsappContasReceberFinal,
           whatsapp: whatsappFinal,
           perfil_id: data.perfilId,
         },
-        camposAlterados: ['name', 'email', 'is_admin', 'recebe_whatsapp_os', 'whatsapp', 'perfil_id'],
+        camposAlterados: [
+          'name',
+          'email',
+          'is_admin',
+          'recebe_whatsapp_os',
+          'recebe_whatsapp_contas_pagar',
+          'recebe_whatsapp_contas_receber',
+          'whatsapp',
+          'perfil_id',
+        ],
         userId: currentUserId,
         userName: currentUserName,
         userEmail: currentUserEmail,

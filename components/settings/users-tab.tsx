@@ -51,6 +51,8 @@ export function UsersTab() {
   const [editPerfilId, setEditPerfilId] = React.useState('');
   const [editIsAdmin, setEditIsAdmin] = React.useState(false);
   const [editRecebeWhatsappOs, setEditRecebeWhatsappOs] = React.useState(false);
+  const [editRecebeWhatsappContasPagar, setEditRecebeWhatsappContasPagar] = React.useState(false);
+  const [editRecebeWhatsappContasReceber, setEditRecebeWhatsappContasReceber] = React.useState(false);
   const [editWhatsapp, setEditWhatsapp] = React.useState('');
   const [isSavingEdit, setIsSavingEdit] = React.useState(false);
 
@@ -117,6 +119,8 @@ export function UsersTab() {
     setEditPerfilId(u.perfilId || (availableProfiles[0]?.id ?? ''));
     setEditIsAdmin(u.isAdmin);
     setEditRecebeWhatsappOs(u.recebeWhatsappOs);
+    setEditRecebeWhatsappContasPagar(u.recebeWhatsappContasPagar);
+    setEditRecebeWhatsappContasReceber(u.recebeWhatsappContasReceber);
     setEditWhatsapp(u.whatsapp);
   };
 
@@ -135,6 +139,8 @@ export function UsersTab() {
         perfilId: editPerfilId,
         isAdmin: editIsAdmin,
         recebeWhatsappOs: editRecebeWhatsappOs,
+        recebeWhatsappContasPagar: editRecebeWhatsappContasPagar,
+        recebeWhatsappContasReceber: editRecebeWhatsappContasReceber,
         whatsapp: editWhatsapp,
       });
 
@@ -673,7 +679,7 @@ export function UsersTab() {
                 </label>
               </div>
 
-              {/* Notificação de nova OS no WhatsApp */}
+              {/* Notificações no WhatsApp */}
               <div className="p-3 rounded-3 bg-brand-50 border border-border/80 space-y-3">
                 <div className="flex items-start gap-2.5">
                   <input
@@ -691,7 +697,39 @@ export function UsersTab() {
                   </label>
                 </div>
 
-                <div>
+                <div className="flex items-start gap-2.5 pt-2 border-t border-border/60">
+                  <input
+                    type="checkbox"
+                    id="edit-recebe-whatsapp-contas-pagar"
+                    checked={editRecebeWhatsappContasPagar}
+                    onChange={(e) => setEditRecebeWhatsappContasPagar(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-border text-purple-600 focus:ring-purple-600 cursor-pointer"
+                  />
+                  <label htmlFor="edit-recebe-whatsapp-contas-pagar" className="text-[9pt] font-semibold text-fg-primary cursor-pointer select-none">
+                    Receber Contas a Pagar Diariamente às 07:00 (<code>recebe_whatsapp_contas_pagar = true</code>)
+                    <span className="block font-normal text-fg-muted text-[8.5pt] mt-0.5">
+                      Envia todos os dias às 07:00 o resumo das contas a pagar vencendo no dia e em atraso via instância TI Informatica.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-start gap-2.5 pt-2 border-t border-border/60">
+                  <input
+                    type="checkbox"
+                    id="edit-recebe-whatsapp-contas-receber"
+                    checked={editRecebeWhatsappContasReceber}
+                    onChange={(e) => setEditRecebeWhatsappContasReceber(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-border text-purple-600 focus:ring-purple-600 cursor-pointer"
+                  />
+                  <label htmlFor="edit-recebe-whatsapp-contas-receber" className="text-[9pt] font-semibold text-fg-primary cursor-pointer select-none">
+                    Receber Contas a Receber Diariamente às 07:00 (<code>recebe_whatsapp_contas_receber = true</code>)
+                    <span className="block font-normal text-fg-muted text-[8.5pt] mt-0.5">
+                      Envia todos os dias às 07:00 o resumo das contas a receber vencendo no dia e em atraso via instância TI Informatica.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="pt-2 border-t border-border/60">
                   <label htmlFor="edit-whatsapp" className="block text-[9pt] font-bold text-fg-primary mb-1">
                     WhatsApp para Avisos:
                   </label>
@@ -704,12 +742,13 @@ export function UsersTab() {
                     onChange={(e) => setEditWhatsapp(maskPhone(e.target.value))}
                     className="h-8.5 w-full rounded-3 border border-border bg-surface px-3 text-xs text-fg-primary focus:border-accent-9"
                   />
-                  {editRecebeWhatsappOs && !editWhatsapp.trim() && (
-                    <span className="mt-1.5 flex items-start gap-1.5 text-[8.5pt] font-semibold text-amber-600 dark:text-amber-400">
-                      <AlertCircle size={12} className="mt-px shrink-0" />
-                      Sem um número informado, o aviso não será enviado para este usuário.
-                    </span>
-                  )}
+                  {(editRecebeWhatsappOs || editRecebeWhatsappContasPagar || editRecebeWhatsappContasReceber) &&
+                    !editWhatsapp.trim() && (
+                      <span className="mt-1.5 flex items-start gap-1.5 text-[8.5pt] font-semibold text-amber-600 dark:text-amber-400">
+                        <AlertCircle size={12} className="mt-px shrink-0" />
+                        Sem um número informado, os avisos não serão enviados para este usuário.
+                      </span>
+                    )}
                 </div>
               </div>
 

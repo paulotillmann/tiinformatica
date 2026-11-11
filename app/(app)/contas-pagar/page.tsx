@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
+  MessageSquare,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ import {
   cancelarContaPagarAction,
   getItensContaPagarAction,
 } from '@/app/actions/contas-pagar';
+import { enviarResumoFinanceiroWhatsappAction } from '@/app/actions/resumo-financeiro-whatsapp';
 import { toast } from '@/lib/toast';
 
 function formatCurrencyBRL(val: number): string {
@@ -47,6 +49,7 @@ export default function ContasPagarPage() {
   const [contas, setContas] = React.useState<ContaPagarRow[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const [isSendingWhatsapp, setIsSendingWhatsapp] = React.useState(false);
 
   // Month & Year Filter state (defaults to current month)
   const [selectedYear, setSelectedYear] = React.useState<number>(new Date().getFullYear());
@@ -295,6 +298,28 @@ export default function ContasPagarPage() {
     }
   };
 
+  const handleEnviarResumoWhatsapp = async () => {
+    if (isSendingWhatsapp) return;
+    setIsSendingWhatsapp(true);
+    try {
+      const res = await enviarResumoFinanceiroWhatsappAction('CONTAS_PAGAR');
+      if (res.success) {
+        if (res.semTitulos) {
+          toast.info(res.message);
+        } else {
+          toast.success(res.message);
+        }
+      } else {
+        toast.error(res.message);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar resumo no WhatsApp.';
+      toast.error(msg);
+    } finally {
+      setIsSendingWhatsapp(false);
+    }
+  };
+
   return (
     <div className="space-y-4 sm:space-y-4.5 animate-in fade-in duration-300">
 
@@ -339,7 +364,7 @@ export default function ContasPagarPage() {
         }
         actions={
           viewMode === 'list' ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <MonthPicker
                 year={selectedYear}
                 month={selectedMonth}
@@ -348,6 +373,16 @@ export default function ContasPagarPage() {
                   setSelectedMonth(m);
                 }}
               />
+              <Button
+                variant="outline"
+                onClick={handleEnviarResumoWhatsapp}
+                disabled={isSendingWhatsapp}
+                className="gap-2 cursor-pointer border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10"
+                title="Enviar agora o resumo de Contas a Pagar (vencendo hoje e em atraso) no WhatsApp"
+              >
+                <MessageSquare size={15} />
+                <span>{isSendingWhatsapp ? 'Enviando...' : 'Enviar Resumo no WhatsApp Agora'}</span>
+              </Button>
               <Button onClick={handleOpenCreate} className="gap-2 cursor-pointer">
                 <Plus size={16} />
                 <span>Novo Título a Pagar</span>

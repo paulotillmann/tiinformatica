@@ -21,7 +21,6 @@ export const fontMono = JetBrains_Mono({
 
 export const fontInterTight = Inter_Tight({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
   variable: '--font-inter-tight',
   display: 'swap',
 });

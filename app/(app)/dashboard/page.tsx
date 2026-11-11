@@ -220,7 +220,7 @@ export default function DashboardPage() {
             periodBadge={dashboardData?.periodBadge}
             masked={hideValues}
           />
-          <CriticalAlertsCard alerts={dashboardData?.criticalAlerts} />
+          <CriticalAlertsCard alerts={dashboardData?.criticalAlerts} masked={hideValues} />
         </div>
       </div>
     </div>

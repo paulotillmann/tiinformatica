@@ -141,6 +141,13 @@
       "when": 1794300000000,
       "tag": "0021_nfe_envios_email",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794400000000,
+      "tag": "0022_resumo_financeiro_diario_whatsapp",
+      "breakpoints": true
     }
   ]
 }

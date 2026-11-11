@@ -12,6 +12,11 @@ verify_jwt = false
 [functions.lembrete-agenda]
 verify_jwt = false
 
+# Disparada pelo job resumo-financeiro-diario do pg_cron às 07:00 BRT (10:00 UTC)
+# ou manualmente pelo app Next.js. Autenticada por x-webhook-secret ou Service Role.
+[functions.resumo-financeiro-diario]
+verify_jwt = false
+
 # ── Módulo fiscal (NF-e via Notaas) ─────────────────────────────────────────
 # O app autentica com Better-Auth, não com Supabase Auth: não existe JWT do
 # Supabase para validar. As funções abaixo são chamadas só pelo servidor Next,
