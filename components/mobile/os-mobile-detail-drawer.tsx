@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   X,
   Clock,
@@ -16,9 +16,12 @@ import {
   FileText,
   Loader2,
   AlertTriangle,
+  Save,
+  Printer,
 } from 'lucide-react';
 import type { OSRow, StatusOS, PrioridadeOS } from '@/components/ordens-servico/types';
-import { updateStatusOSAction } from '@/app/actions/ordens-servico';
+import { updateStatusOSAction, updateSolucaoOSAction } from '@/app/actions/ordens-servico';
+import { imprimirOSConcluidaPdf } from '@/lib/ordens-servico/impressao-os';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/cn';
 
@@ -39,8 +42,35 @@ export function OSMobileDetailDrawer({
   const [showSolutionModal, setShowSolutionModal] = useState(false);
   const [targetStatus, setTargetStatus] = useState<StatusOS | null>(null);
   const [solutionText, setSolutionText] = useState('');
+  const [inlineSolucao, setInlineSolucao] = useState('');
+  const [savingInlineSolucao, setSavingInlineSolucao] = useState(false);
+
+  useEffect(() => {
+    setInlineSolucao(os?.solucaoAplicada || '');
+  }, [os?.id, os?.solucaoAplicada]);
 
   if (!isOpen || !os) return null;
+
+  const canEditSolucao = os.status !== 'FECHADO' && os.status !== 'CANCELADO';
+  const hasInlineSolucaoChanges = inlineSolucao.trim() !== (os.solucaoAplicada || '').trim();
+
+  async function handleSaveInlineSolucao() {
+    if (!os) return;
+    setSavingInlineSolucao(true);
+    try {
+      const res = await updateSolucaoOSAction(os.id, inlineSolucao);
+      if (!res.success) {
+        toast.error(res.error || 'Erro ao salvar solução da OS.');
+      } else {
+        toast.success('Solução da OS salva com sucesso!');
+        onStatusUpdated?.();
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro inesperado.');
+    } finally {
+      setSavingInlineSolucao(false);
+    }
+  }
 
   async function handleStatusChange(novoStatus: StatusOS, observacao?: string) {
     if (!os) return;
@@ -214,15 +244,47 @@ export function OSMobileDetailDrawer({
             )}
           </div>
 
-          {/* Solução Aplicada se já existir */}
-          {os.solucaoAplicada && (
-            <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 space-y-1 text-xs">
-              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+          {/* Solução da OS */}
+          {canEditSolucao ? (
+            <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 space-y-2 text-xs">
+              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Solução Aplicada
+                Solução da OS
               </span>
-              <p className="text-emerald-900 dark:text-emerald-100">{os.solucaoAplicada}</p>
+              <textarea
+                rows={3}
+                value={inlineSolucao}
+                onChange={(e) => setInlineSolucao(e.target.value)}
+                disabled={savingInlineSolucao}
+                placeholder="Informe a solução técnica aplicada neste atendimento..."
+                className="w-full rounded-xl border border-emerald-300/70 dark:border-emerald-500/30 bg-white dark:bg-[#050811] p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:border-emerald-500 focus:outline-none resize-none"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingInlineSolucao || !hasInlineSolucaoChanges}
+                  onClick={handleSaveInlineSolucao}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50 active:scale-95 transition-all cursor-pointer"
+                >
+                  {savingInlineSolucao ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span>{savingInlineSolucao ? 'Salvando...' : 'Salvar Solução'}</span>
+                </button>
+              </div>
             </div>
+          ) : (
+            os.solucaoAplicada && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 space-y-1 text-xs">
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Solução Aplicada
+                </span>
+                <p className="text-emerald-900 dark:text-emerald-100 whitespace-pre-wrap">{os.solucaoAplicada}</p>
+              </div>
+            )
           )}
         </div>
 
@@ -295,14 +357,26 @@ export function OSMobileDetailDrawer({
             )}
 
             {os.status === 'CONCLUIDO' && (
-              <button
-                disabled={loadingStatus}
-                onClick={() => handleStatusChange('EM_ANDAMENTO')}
-                className="flex-1 flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/40 dark:text-amber-300 font-bold text-xs active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
-              >
-                <PlayCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                <span>Reabrir Atendimento</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => imprimirOSConcluidaPdf(os)}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 dark:bg-sky-500/20 dark:border-sky-500/40 dark:text-sky-300 font-bold text-xs active:scale-95 cursor-pointer shadow-xs"
+                  title="Imprimir Detalhes da OS em PDF"
+                >
+                  <Printer className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                  <span>Imprimir OS (PDF)</span>
+                </button>
+
+                <button
+                  disabled={loadingStatus}
+                  onClick={() => handleStatusChange('EM_ANDAMENTO')}
+                  className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/40 dark:text-amber-300 font-bold text-xs active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
+                >
+                  <PlayCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  <span>Reabrir</span>
+                </button>
+              </>
             )}
 
             {os.status !== 'CANCELADO' && os.status !== 'FECHADO' && (

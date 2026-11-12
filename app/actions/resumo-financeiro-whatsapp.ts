@@ -33,21 +33,36 @@ export async function enviarResumoFinanceiroWhatsappAction(
     }
 
     const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '');
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+    const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '')
+      .replace(/^["']|["']$/g, '')
+      .trim();
+    const webhookSecret = (
+      process.env.RESUMO_FINANCEIRO_SECRET ||
+      process.env.LEMBRETE_AGENDA_SECRET ||
+      ''
+    ).trim();
 
-    if (!supabaseUrl || !serviceRoleKey) {
+    if (!supabaseUrl || (!serviceRoleKey && !webhookSecret)) {
       return {
         success: false,
         message: 'Configuração do Supabase ausente no servidor.',
       };
     }
 
+    const headersToSend: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (serviceRoleKey) {
+      headersToSend.Authorization = `Bearer ${serviceRoleKey}`;
+      headersToSend.apikey = serviceRoleKey;
+    }
+    if (webhookSecret) {
+      headersToSend['x-webhook-secret'] = webhookSecret;
+    }
+
     const resp = await fetch(`${supabaseUrl}/functions/v1/resumo-financeiro-diario`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${serviceRoleKey}`,
-      },
+      headers: headersToSend,
       body: JSON.stringify({
         tipo,
         origem: 'MANUAL',

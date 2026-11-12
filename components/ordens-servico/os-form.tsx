@@ -37,6 +37,9 @@ export function OSForm({
 
   const [titulo, setTitulo] = React.useState(initialData?.titulo || '');
   const [descricao, setDescricao] = React.useState(initialData?.descricao || '');
+  const [solucaoAplicada, setSolucaoAplicada] = React.useState(
+    initialData?.solucaoAplicada || '',
+  );
   const [tipoServico, setTipoServico] = React.useState<TipoServico>(
     (initialData?.tipoServico as TipoServico) || 'SUPORTE_TECNICO',
   );
@@ -69,6 +72,7 @@ export function OSForm({
       const result = await onSave({
         titulo: titulo.trim(),
         descricao: descricao.trim() || undefined,
+        solucaoAplicada: isEdit ? solucaoAplicada.trim() : undefined,
         tipoServico,
         prioridade,
         clienteId: clienteId || undefined,
@@ -221,7 +225,21 @@ export function OSForm({
         />
       </div>
 
-      {/* Linha 6: Observações Internas */}
+      {/* Linha 6: Solução da OS (na Edição) */}
+      {isEdit && (
+        <div>
+          <label className={labelClass}>Solução da OS</label>
+          <textarea
+            value={solucaoAplicada}
+            onChange={(e) => setSolucaoAplicada(e.target.value)}
+            placeholder="Informe a solução técnica aplicada neste atendimento..."
+            rows={3}
+            className="w-full rounded-3 border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs xl:text-[13px] text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50 transition-all resize-none"
+          />
+        </div>
+      )}
+
+      {/* Linha 7: Observações Internas */}
       <div>
         <label className={labelClass}>Observações Internas</label>
         <textarea

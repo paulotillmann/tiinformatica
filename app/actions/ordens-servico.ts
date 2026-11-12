@@ -8,6 +8,8 @@ import { auditLogs } from '@/db/schema/audit-logs';
 import { auth } from '@/lib/auth/server';
 import { headers } from 'next/headers';
 import { eq, desc, sql, and } from 'drizzle-orm';
+import { createVendaAction } from '@/app/actions/vendas';
+import type { VendaFormData } from '@/components/vendas/types';
 import type {
   OSFormData,
   OrdensServicoResponse,
@@ -289,6 +291,10 @@ export async function updateOrdemServicoAction(
         .set({
           titulo: formData.titulo.trim(),
           descricao: formData.descricao?.trim() || null,
+          solucaoAplicada:
+            formData.solucaoAplicada !== undefined
+              ? formData.solucaoAplicada.trim() || null
+              : existing.solucaoAplicada,
           tipoServico: formData.tipoServico || existing.tipoServico,
           prioridade: formData.prioridade || existing.prioridade,
           clienteId: formData.clienteId || null,
@@ -307,7 +313,11 @@ export async function updateOrdemServicoAction(
         registroId: id,
         acao: 'UPDATE',
         dadosAntigos: existing,
-        dadosNovos: { titulo: formData.titulo, tipoServico: formData.tipoServico },
+        dadosNovos: {
+          titulo: formData.titulo,
+          tipoServico: formData.tipoServico,
+          solucaoAplicada: formData.solucaoAplicada?.trim() || null,
+        },
         userId: actor.currentUserId,
         userName: actor.currentUserName,
         userEmail: actor.currentUserEmail,
@@ -320,6 +330,68 @@ export async function updateOrdemServicoAction(
   } catch (err: unknown) {
     console.error('[updateOrdemServicoAction] Erro:', err);
     const errorMsg = err instanceof Error ? err.message : 'Erro ao atualizar ordem de serviço.';
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Atualiza apenas a solução aplicada da OS (mantendo o status atual)
+ */
+export async function updateSolucaoOSAction(
+  id: string,
+  solucaoAplicada: string,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await getAuditActor();
+
+    const [existing] = await db
+      .select()
+      .from(ordensServico)
+      .where(eq(ordensServico.id, id))
+      .limit(1);
+
+    if (!existing) {
+      return { success: false, error: 'Ordem de serviço não encontrada.' };
+    }
+
+    if (existing.status === 'FECHADO') {
+      return { success: false, error: 'OS fechada não permite alterar a solução.' };
+    }
+
+    if (existing.status === 'CANCELADO') {
+      return { success: false, error: 'OS cancelada não permite alterar a solução.' };
+    }
+
+    const novaSolucao = solucaoAplicada.trim() || null;
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(ordensServico)
+        .set({
+          solucaoAplicada: novaSolucao,
+          updatedAt: new Date(),
+        })
+        .where(eq(ordensServico.id, id));
+
+      await tx.insert(auditLogs).values({
+        tabela: 'ordens_servico',
+        registroId: id,
+        acao: 'UPDATE',
+        dadosAntigos: { solucaoAplicada: existing.solucaoAplicada },
+        dadosNovos: { solucaoAplicada: novaSolucao },
+        camposAlterados: ['solucaoAplicada'],
+        userId: actor.currentUserId,
+        userName: actor.currentUserName,
+        userEmail: actor.currentUserEmail,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    });
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('[updateSolucaoOSAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao salvar solução da OS.';
     return { success: false, error: errorMsg };
   }
 }
@@ -594,5 +666,69 @@ export async function getClientesForOSSelectAction(): Promise<{
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : 'Erro ao consultar clientes.';
     return { success: false, data: [], error: errorMsg };
+  }
+}
+
+/**
+ * Gera uma Pré-Venda a partir de uma OS concluída, mantendo o status da OS como CONCLUIDO
+ * e registrando o vínculo no histórico da OS.
+ */
+export async function gerarPreVendaFromOSAction(
+  osId: string,
+  vendaFormData: VendaFormData,
+): Promise<{ success: boolean; vendaNumero?: number | null; vendaId?: string; error?: string }> {
+  try {
+    const actor = await getAuditActor();
+
+    const [os] = await db
+      .select()
+      .from(ordensServico)
+      .where(eq(ordensServico.id, osId))
+      .limit(1);
+
+    if (!os) {
+      return { success: false, error: 'Ordem de serviço não encontrada.' };
+    }
+
+    if (os.status !== 'CONCLUIDO') {
+      return {
+        success: false,
+        error: 'Apenas Ordens de Serviço com status "Concluído" podem gerar Pré-Venda.',
+      };
+    }
+
+    const createRes = await createVendaAction({
+      ...vendaFormData,
+      tipo: 'PRE_VENDA',
+    });
+
+    if (!createRes.success || !createRes.data) {
+      return {
+        success: false,
+        error: createRes.error || 'Erro ao criar a Pré-Venda.',
+      };
+    }
+
+    const vendaCriada = createRes.data;
+    const numFormatado = String(vendaCriada.numero ?? '').padStart(4, '0');
+
+    await db.insert(osHistorico).values({
+      osId: os.id,
+      statusAnterior: 'CONCLUIDO',
+      statusNovo: 'CONCLUIDO',
+      observacao: `Pré-Venda #${numFormatado} gerada a partir desta OS.`,
+      userId: actor.currentUserId,
+      userName: actor.currentUserName,
+    });
+
+    return {
+      success: true,
+      vendaNumero: vendaCriada.numero,
+      vendaId: vendaCriada.id,
+    };
+  } catch (err: unknown) {
+    console.error('[gerarPreVendaFromOSAction] Erro:', err);
+    const errorMsg = err instanceof Error ? err.message : 'Erro ao gerar Pré-Venda da OS.';
+    return { success: false, error: errorMsg };
   }
 }

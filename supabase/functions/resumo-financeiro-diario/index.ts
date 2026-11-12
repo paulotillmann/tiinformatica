@@ -69,10 +69,10 @@ interface ResultadoTipo {
 }
 
 function autorizado(req: Request): boolean {
-  const headerSecret = req.headers.get('x-webhook-secret') ?? '';
-  const secretProprio = Deno.env.get('RESUMO_FINANCEIRO_SECRET') ?? '';
-  const secretLembrete = Deno.env.get('LEMBRETE_AGENDA_SECRET') ?? '';
-  const secretWebhook = Deno.env.get('WEBHOOK_SECRET') ?? '';
+  const headerSecret = (req.headers.get('x-webhook-secret') ?? '').trim();
+  const secretProprio = (Deno.env.get('RESUMO_FINANCEIRO_SECRET') ?? '').trim();
+  const secretLembrete = (Deno.env.get('LEMBRETE_AGENDA_SECRET') ?? '').trim();
+  const secretWebhook = (Deno.env.get('WEBHOOK_SECRET') ?? '').trim();
 
   if (headerSecret) {
     if (secretProprio && headerSecret === secretProprio) return true;
@@ -80,10 +80,28 @@ function autorizado(req: Request): boolean {
     if (secretWebhook && headerSecret === secretWebhook) return true;
   }
 
-  const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const authHeader = req.headers.get('authorization') ?? '';
-  if (serviceRole && authHeader === `Bearer ${serviceRole}`) {
+  const serviceRole = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').replace(/^["']|["']$/g, '').trim();
+  const authHeader = (req.headers.get('authorization') ?? '').trim();
+  const token = authHeader.replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim();
+
+  if (serviceRole && token && (token === serviceRole || authHeader === `Bearer ${serviceRole}`)) {
     return true;
+  }
+
+  // Verifica se o token JWT possui role de service_role
+  if (token && token.includes('.')) {
+    try {
+      const parts = token.split('.');
+      if (parts.length === 3) {
+        const payloadBase64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payloadJson = JSON.parse(atob(payloadBase64));
+        if (payloadJson?.role === 'service_role') {
+          return true;
+        }
+      }
+    } catch (_e) {
+      // ignora erro de parse
+    }
   }
 
   return false;

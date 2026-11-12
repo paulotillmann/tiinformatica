@@ -68,7 +68,7 @@ function generateParcelasFromCondicao(
 }
 
 interface VendaFormProps {
-  initialData?: VendaComItens | null;
+  initialData?: Partial<VendaComItens> | null;
   clientes: ClienteOption[];
   produtos: ProdutoOption[];
   formasPagamento: { id: string; nome: string }[];
@@ -84,7 +84,7 @@ export function VendaForm({
   onSave,
   onCancel,
 }: VendaFormProps) {
-  const isEditing = !!initialData;
+  const isEditing = Boolean(initialData?.id);
 
   // Form state
   const [tipo, setTipo] = React.useState<TipoVenda>(initialData?.tipo as TipoVenda || 'PRE_VENDA');

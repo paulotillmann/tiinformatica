@@ -12,11 +12,17 @@ import {
   ArrowRightLeft,
   Trash2,
   Pencil,
+  Save,
+  CheckCircle2,
+  Loader2,
+  ShoppingBag,
+  Printer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils/cn';
 import { format, formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { imprimirOSConcluidaPdf } from '@/lib/ordens-servico/impressao-os';
 import type { OSComHistorico, StatusOS, TipoServico, PrioridadeOS } from './types';
 import {
   STATUS_CONFIG,
@@ -29,6 +35,8 @@ interface OSDetailSheetProps {
   os: OSComHistorico | null;
   onClose: () => void;
   onChangeStatus?: (novoStatus: StatusOS) => void;
+  onSaveSolucao?: (osId: string, solucaoAplicada: string) => Promise<{ success: boolean; error?: string }>;
+  onGerarPreVenda?: (os: OSComHistorico) => void;
   onEdit?: (os: OSComHistorico) => void;
   onDelete?: (os: OSComHistorico) => void;
 }
@@ -38,10 +46,32 @@ export function OSDetailSheet({
   os,
   onClose,
   onChangeStatus,
+  onSaveSolucao,
+  onGerarPreVenda,
   onEdit,
   onDelete,
 }: OSDetailSheetProps) {
+  const [solucaoText, setSolucaoText] = React.useState('');
+  const [isSavingSolucao, setIsSavingSolucao] = React.useState(false);
+
+  React.useEffect(() => {
+    setSolucaoText(os?.solucaoAplicada || '');
+  }, [os?.id, os?.solucaoAplicada]);
+
   if (!isOpen || !os) return null;
+
+  const canEditSolucao = os.status !== 'FECHADO' && os.status !== 'CANCELADO';
+  const hasSolucaoChanges = solucaoText.trim() !== (os.solucaoAplicada || '').trim();
+
+  const handleSaveSolucao = async () => {
+    if (!onSaveSolucao) return;
+    setIsSavingSolucao(true);
+    try {
+      await onSaveSolucao(os.id, solucaoText);
+    } finally {
+      setIsSavingSolucao(false);
+    }
+  };
 
   const statusConfig = STATUS_CONFIG[os.status as StatusOS];
   const prioridadeConfig = PRIORIDADE_CONFIG[os.prioridade as PrioridadeOS];
@@ -188,16 +218,61 @@ export function OSDetailSheet({
             </div>
           )}
 
-          {/* Solução */}
-          {os.solucaoAplicada && (
-            <div>
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">
-                Solução Aplicada
-              </h4>
-              <p className="text-xs text-fg-secondary leading-relaxed whitespace-pre-wrap rounded-3 border border-emerald-500/20 bg-emerald-500/5 p-3">
-                {os.solucaoAplicada}
-              </p>
+          {/* Solução da OS */}
+          {canEditSolucao && onSaveSolucao ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-fg-muted">
+                  <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
+                  Solução da OS
+                </h4>
+                {os.solucaoAplicada && !hasSolucaoChanges && (
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    Preenchida
+                  </span>
+                )}
+              </div>
+              <textarea
+                value={solucaoText}
+                onChange={(e) => setSolucaoText(e.target.value)}
+                placeholder="Informe a solução técnica aplicada neste atendimento..."
+                rows={3}
+                disabled={isSavingSolucao}
+                className="w-full rounded-3 border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-fg-primary placeholder:text-fg-muted/60 outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50 transition-all resize-none"
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleSaveSolucao}
+                  disabled={isSavingSolucao || !hasSolucaoChanges}
+                  className="gap-1.5 text-[11px] h-8 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  {isSavingSolucao ? (
+                    <>
+                      <Loader2 size={12} className="animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    <>
+                      <Save size={12} />
+                      Salvar Solução
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
+          ) : (
+            os.solucaoAplicada && (
+              <div>
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">
+                  Solução Aplicada
+                </h4>
+                <p className="text-xs text-fg-secondary leading-relaxed whitespace-pre-wrap rounded-3 border border-emerald-500/20 bg-emerald-500/5 p-3">
+                  {os.solucaoAplicada}
+                </p>
+              </div>
+            )
           )}
 
           {/* Observações Internas */}
@@ -212,32 +287,60 @@ export function OSDetailSheet({
             </div>
           )}
 
-          {/* Ações de Status */}
-          {transicoesPermitidas.length > 0 && onChangeStatus && (
+          {/* Ações de Status e Comercial */}
+          {((transicoesPermitidas.length > 0 && onChangeStatus) ||
+            (os.status === 'CONCLUIDO')) && (
             <div>
               <h4 className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-2">
                 Ações
               </h4>
               <div className="flex flex-wrap gap-2">
-                {transicoesPermitidas.map((status) => {
-                  const config = STATUS_CONFIG[status];
-                  return (
-                    <Button
-                      key={status}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onChangeStatus(status)}
-                      className={cn(
-                        'gap-1.5 text-[11px] cursor-pointer',
-                        status === 'CANCELADO' && 'border-rose-500/30 text-rose-600 hover:bg-rose-500/10',
-                      )}
-                    >
-                      <ArrowRightLeft size={12} />
-                      {config.label}
-                    </Button>
-                  );
-                })}
+                {os.status === 'CONCLUIDO' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => imprimirOSConcluidaPdf(os)}
+                    className="gap-1.5 text-[11px] cursor-pointer border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 hover:border-sky-500/50"
+                    title="Imprimir Detalhes da OS em PDF"
+                  >
+                    <Printer size={13} />
+                    Imprimir OS (PDF)
+                  </Button>
+                )}
+
+                {os.status === 'CONCLUIDO' && onGerarPreVenda && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => onGerarPreVenda(os)}
+                    className="gap-1.5 text-[11px] cursor-pointer bg-accent-9 hover:bg-accent-9/90 text-white"
+                  >
+                    <ShoppingBag size={13} />
+                    Gerar Pré-Venda
+                  </Button>
+                )}
+
+                {onChangeStatus &&
+                  transicoesPermitidas.map((status) => {
+                    const config = STATUS_CONFIG[status];
+                    return (
+                      <Button
+                        key={status}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onChangeStatus(status)}
+                        className={cn(
+                          'gap-1.5 text-[11px] cursor-pointer',
+                          status === 'CANCELADO' && 'border-rose-500/30 text-rose-600 hover:bg-rose-500/10',
+                        )}
+                      >
+                        <ArrowRightLeft size={12} />
+                        {config.label}
+                      </Button>
+                    );
+                  })}
               </div>
             </div>
           )}

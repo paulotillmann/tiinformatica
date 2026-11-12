@@ -22,8 +22,10 @@ import { OSForm } from '@/components/ordens-servico/os-form';
 import { OSDetailSheet } from '@/components/ordens-servico/os-detail-sheet';
 import { OSStatusChangeModal } from '@/components/ordens-servico/os-status-change-modal';
 import { OSDeleteConfirmModal } from '@/components/ordens-servico/os-delete-confirm-modal';
+import { OSGerarPreVendaModal } from '@/components/ordens-servico/os-gerar-prevenda-modal';
 import { OSDateFilter, type OSDatePreset } from '@/components/ordens-servico/os-date-filter';
 import { KpiCard } from '@/components/dashboard/kpi-card';
+import type { VendaFormData } from '@/components/vendas/types';
 import type {
   ViewMode,
   OSRow,
@@ -38,6 +40,8 @@ import {
   getOrdensServicoAction,
   createOrdemServicoAction,
   updateOrdemServicoAction,
+  updateSolucaoOSAction,
+  gerarPreVendaFromOSAction,
   updateOrdemKanbanAction,
   updateStatusOSAction,
   deleteOrdemServicoAction,
@@ -95,6 +99,12 @@ export default function CRMPage() {
   const [deleteModal, setDeleteModal] = React.useState<{
     isOpen: boolean;
     os: OSRow | null;
+  }>({ isOpen: false, os: null });
+
+  // Gerar Pré-Venda Modal
+  const [preVendaModal, setPreVendaModal] = React.useState<{
+    isOpen: boolean;
+    os: OSComHistorico | null;
   }>({ isOpen: false, os: null });
 
   // ── Handlers do Filtro de Data ─────────────────────────────────────────────
@@ -399,6 +409,38 @@ export default function CRMPage() {
     }
   };
 
+  const handleSaveSolucao = async (osId: string, solucaoAplicada: string) => {
+    const res = await updateSolucaoOSAction(osId, solucaoAplicada);
+    if (res.success) {
+      toast.success('Solução da OS salva com sucesso!');
+      await Promise.all([refreshDetailIfOpen(osId), loadData(true)]);
+      return { success: true };
+    } else {
+      toast.error(res.error || 'Erro ao salvar solução da OS.');
+      return { success: false, error: res.error };
+    }
+  };
+
+  const handleOpenGerarPreVenda = (os: OSComHistorico) => {
+    setPreVendaModal({ isOpen: true, os });
+  };
+
+  const handleConfirmGerarPreVenda = async (vendaFormData: VendaFormData) => {
+    if (!preVendaModal.os) return { success: false, error: 'OS não selecionada.' };
+    const targetOsId = preVendaModal.os.id;
+    const res = await gerarPreVendaFromOSAction(targetOsId, vendaFormData);
+    if (res.success) {
+      const numStr = String(res.vendaNumero ?? '').padStart(4, '0');
+      toast.success(`Pré-Venda #${numStr} gerada com sucesso a partir da OS #${preVendaModal.os.numero}!`);
+      setPreVendaModal({ isOpen: false, os: null });
+      await Promise.all([refreshDetailIfOpen(targetOsId), loadData(true)]);
+      return { success: true };
+    } else {
+      toast.error(res.error || 'Erro ao gerar Pré-Venda.');
+      return { success: false, error: res.error };
+    }
+  };
+
   const isListView = viewMode === 'kanban' || viewMode === 'grid';
 
   return (
@@ -627,6 +669,8 @@ export default function CRMPage() {
         os={detailOS}
         onClose={() => { setIsDetailOpen(false); setDetailOS(null); }}
         onChangeStatus={handleOpenStatusModal}
+        onSaveSolucao={handleSaveSolucao}
+        onGerarPreVenda={handleOpenGerarPreVenda}
         onEdit={(os) => {
           setIsDetailOpen(false);
           setDetailOS(null);
@@ -635,6 +679,14 @@ export default function CRMPage() {
         onDelete={(os) => {
           handleDelete(os);
         }}
+      />
+
+      {/* Gerar Pré-Venda Modal */}
+      <OSGerarPreVendaModal
+        isOpen={preVendaModal.isOpen}
+        os={preVendaModal.os}
+        onClose={() => setPreVendaModal({ isOpen: false, os: null })}
+        onConfirm={handleConfirmGerarPreVenda}
       />
 
       {/* Status Change Modal */}

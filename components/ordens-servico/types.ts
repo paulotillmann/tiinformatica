@@ -208,6 +208,7 @@ export interface OrdensServicoResponse {
 export interface OSFormData {
   titulo: string;
   descricao?: string;
+  solucaoAplicada?: string;
   tipoServico: TipoServico;
   prioridade: PrioridadeOS;
   clienteId?: string;
