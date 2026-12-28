@@ -35,7 +35,6 @@ export function generateVendaPdf(venda: VendaComItens) {
 
   // Dados do Cliente
   const clienteNome = (venda.clienteRazaoSocial || venda.clienteNome || 'CONSUMIDOR FINAL').toUpperCase();
-  const clienteDisplay = venda.clienteCodigo ? `${venda.clienteCodigo} ${clienteNome}` : clienteNome;
 
   const enderecoParts: string[] = [];
   if (venda.clienteEndereco) {
@@ -631,7 +630,7 @@ export function generateVendaPdf(venda: VendaComItens) {
       <div class="cliente-card">
         <div class="c-line">
           <span class="c-lbl">CLIENTE:</span>
-          <span class="c-txt">${clienteDisplay}</span>
+          <span class="c-txt">${clienteNome}</span>
         </div>
         <div class="c-line">
           <span class="c-lbl">ENDEREÇO:</span>
